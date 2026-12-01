@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed - UI Phase 13A: QA Matrix & Accessibility Audit
+- **Full-Repo `axe-core` Accessibility Pass (`65 / 65` Routes)**: Resolved `role-img-alt` on the 5 Chart.js canvases in `ExpenditureAnalysisPage.js` (`aria-hidden="true"` inside labeled `role="img"` wrappers) and `scrollable-region-focusable` on both desktop table containers in `TradeSummaryPage.js` (`tabIndex={0}`, `role="region"`, `aria-label`).
+- **5-Width & Mode QA Verification**: Verified `0` layout crashes and `0` horizontal page overflows across all 65 routes at `1440 / 1024 / 768 / 480 / 390`, `A.fs-skip-link` keyboard focus order, `prefers-reduced-motion: reduce`, `forced-colors: active`, `@media print`, and static anti-slop/radius audits.
+
 ### Changed - UI Phase 12A: Cleanup & Consolidation
 - **Unconditional Dark Theme (D22 Constraint 4)**: Removed `THEMED_PATTERNS` / `isThemedRoute` allowlist gating from `ProtectedRoute.js` and the per-page theme toggle from `LandingPage.js`; `App.js` now applies `document.documentElement.dataset.fsTheme = 'dark'` unconditionally on every route and `<main>` always receives `.fs-page`.
 - **Theme Consolidation**: Merged `theme-components.css` into `theme.css`, deleted `theme-components.css` and its `index.js` import, removed the `stylelint-disable` block and fallback hex/pill literals from `theme.css`, and centralized shared component tone/accent rules in `theme.css`.

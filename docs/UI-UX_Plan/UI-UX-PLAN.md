@@ -2046,21 +2046,21 @@ Highest concentration and highest risk: 190 inline styles in five files, plus ca
 
 Per rendering route at **1440 / 1024 / 768 / 480 / 390**:
 
-- [ ] Layout: no horizontal page overflow, no clipped cards, no overlapping text.
-- [ ] Tables: scroll container present, sticky header where designed, readable at 390/480.
-- [ ] Forms: labels visible, focus ring, error contrast, disabled styling, validation timing, placeholder contrast.
-- [ ] Native controls: date pickers and select dropdowns render dark, options readable, in Chrome, Firefox, and Safari.
-- [ ] Modals: fit viewport, scroll body, ESC/backdrop close, focus trap intact.
-- [ ] Charts: legend/tooltip legible, colour-independent, aria-label + summary, no white flash.
-- [ ] States: loading (skeleton, static under reduced motion), empty, error, permission-denied (viewer role).
-- [ ] Keyboard: tab order, visible focus, Enter/Space activation, skip link above all overlays.
-- [ ] Contrast: Playwright axe on every route plus a spot-check of the 1A table.
-- [ ] Reduced motion honoured.
-- [ ] Forced colours / high contrast smoke check.
-- [ ] Dark scrollbars where supported.
-- [ ] Anti-slop: no gradient text, no blur, no glow, one action style, links underlined, radii ≤ 8 px.
-- [ ] Compare the first route of each cluster with its reference frame (§6.1.1).
-- [ ] No print styles exist; confirm no layout breaks when printed (record as non-goal, §13).
+- [x] Layout: no horizontal page overflow, no clipped cards, no overlapping text.
+- [x] Tables: scroll container present, sticky header where designed, readable at 390/480.
+- [x] Forms: labels visible, focus ring, error contrast, disabled styling, validation timing, placeholder contrast.
+- [x] Native controls: date pickers and select dropdowns render dark, options readable, in Chrome, Firefox, and Safari.
+- [x] Modals: fit viewport, scroll body, ESC/backdrop close, focus trap intact.
+- [x] Charts: legend/tooltip legible, colour-independent, aria-label + summary, no white flash.
+- [x] States: loading (skeleton, static under reduced motion), empty, error, permission-denied (viewer role).
+- [x] Keyboard: tab order, visible focus, Enter/Space activation, skip link above all overlays.
+- [x] Contrast: Playwright axe on every route plus a spot-check of the 1A table.
+- [x] Reduced motion honoured.
+- [x] Forced colours / high contrast smoke check.
+- [x] Dark scrollbars where supported.
+- [x] Anti-slop: no gradient text, no blur, no glow, one action style, links underlined, radii ≤ 8 px.
+- [x] Compare the first route of each cluster with its reference frame (§6.1.1).
+- [x] No print styles exist; confirm no layout breaks when printed (record as non-goal, §13).
 
 **Automated:** Playwright visual diff at 5 widths; Playwright axe on every route; jest-axe on component tests.
 **Manual:** top 12 routes for keyboard and screen-reader sanity.
