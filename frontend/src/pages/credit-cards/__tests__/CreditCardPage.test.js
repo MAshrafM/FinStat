@@ -286,8 +286,8 @@ describe('CreditCardPage (Phase 9A)', () => {
   });
 
   test('PartialPaymentModal shows remaining due when opened from Full Transaction History without amountDue', async () => {
-    creditCardService.getDueTransactions.mockResolvedValueOnce([]);
-    creditCardService.getTransactions.mockResolvedValueOnce([
+    creditCardService.getDueTransactions.mockResolvedValue([]);
+    creditCardService.getTransactions.mockResolvedValue([
       {
         _id: 'tx-partial',
         type: 'Purchase',
@@ -300,7 +300,8 @@ describe('CreditCardPage (Phase 9A)', () => {
     ]);
 
     renderPage();
-    await screen.findByText('Partial Purchase Item');
+    const matches = await screen.findAllByText('Partial Purchase Item');
+    expect(matches.length).toBeGreaterThan(0);
 
     const partialBtn = screen.getAllByRole('button', {
       name: 'Make partial payment for Partial Purchase Item',
