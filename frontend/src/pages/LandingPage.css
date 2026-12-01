@@ -1,476 +1,361 @@
-/* LandingPage.css */
+/* frontend/src/pages/LandingPage.css */
 
-.landing-container {
-    min-height: 100vh;
-    background: linear-gradient(135deg, #1e293b 0%, #581c87 50%, #1e293b 100%);
-    position: relative;
-    overflow: hidden;
-    display: flex;
+html[data-fs-theme] .fs-page.landing-container {
+  min-height: 100dvh;
+  background: var(--fs-bg);
+  color: var(--fs-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  box-sizing: border-box;
 }
 
-.background-effects {
-    position: absolute;
-    inset: 0;
+html[data-fs-theme] .fs-page.landing-container .landing-shell {
+  width: 100%;
+  max-width: 1040px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 420px);
+  grid-template-areas:
+    "brand divider auth"
+    "features divider auth";
+  column-gap: 48px;
+  row-gap: 28px;
+  align-items: center;
 }
 
-.bg-blur-1 {
-    position: absolute;
-    top: 80px;
-    left: 80px;
-    width: 288px;
-    height: 288px;
-    background: rgba(168, 85, 247, 0.2);
-    border-radius: 50%;
-    filter: blur(60px);
-    animation: pulse 2s infinite;
+/* Editorial Brand Column */
+html[data-fs-theme] .fs-page.landing-container .landing-brand-block {
+  grid-area: brand;
+  align-self: end;
 }
 
-.bg-blur-2 {
-    position: absolute;
-    bottom: 160px;
-    right: 128px;
-    width: 384px;
-    height: 384px;
-    background: rgba(59, 130, 246, 0.2);
-    border-radius: 50%;
-    filter: blur(60px);
-    animation: pulse 2s infinite;
-    animation-delay: 0.5s;
+html[data-fs-theme] .fs-page.landing-container .landing-brand-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
-.bg-blur-3 {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 256px;
-    height: 256px;
-    background: rgba(16, 185, 129, 0.1);
-    border-radius: 50%;
-    filter: blur(60px);
-    animation: pulse 2s infinite;
-    animation-delay: 1s;
+html[data-fs-theme] .fs-page.landing-container .landing-brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--fs-radius-md);
+  background: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border-strong);
+  color: var(--fs-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.grid-overlay {
-    position: absolute;
-    inset: 0;
-    background-image: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZGVmcz48cGF0dGVybiBpZD0iZ3JpZCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48cGF0aCBkPSJNIDQwIDAgTCAwIDAgMCA0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJyZ2JhKDI1NSwgMjU1LCAyNTUsIDAuMDMpIiBzdHJva2Utd2lkdGg9IjEiLz48L3BhdHRlcm4+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbGw9InVybCgjZ3JpZCkiLz48L3N2Zz4=');
-    opacity: 0.5;
+html[data-fs-theme] .fs-page.landing-container .landing-brand-name {
+  margin: 0;
+  font-size: var(--fs-text-xl);
+  font-weight: var(--fs-weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--fs-text);
 }
 
-.content-wrapper {
-    position: relative;
-    z-index: 10;
-    display: flex;
-    min-height: 100vh;
-    margin: auto;
+html[data-fs-theme] .fs-page.landing-container .landing-hero-title {
+  margin: 0 0 14px;
+  font-size: 40px;
+  line-height: 1.12;
+  font-weight: var(--fs-weight-semibold);
+  letter-spacing: -0.03em;
+  color: var(--fs-text);
 }
 
-.hero-section {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 32px;
+html[data-fs-theme] .fs-page.landing-container .landing-hero-sub {
+  display: block;
+  color: var(--fs-text-2);
 }
 
-.hero-content {
-    max-width: 512px;
-    transform: translateX(0);
-    opacity: 1;
-    transition: all 1s ease-out;
+html[data-fs-theme] .fs-page.landing-container .landing-hero-desc {
+  margin: 0;
+  max-width: 440px;
+  font-size: var(--fs-text-base);
+  line-height: 1.6;
+  color: var(--fs-text-2);
 }
 
-    .hero-content.animate-in {
-        animation: slideInLeft 1s ease-out;
-    }
-
-.brand-header {
-    display: flex;
-    align-items: center;
-    margin-bottom: 32px;
+/* Architectural Hairline Divider */
+html[data-fs-theme] .fs-page.landing-container .landing-divider {
+  grid-area: divider;
+  width: 1px;
+  height: 100%;
+  min-height: 420px;
+  background: var(--fs-border);
 }
 
-.brand-icon {
-    width: 48px;
-    height: 48px;
-    background: linear-gradient(135deg, #a855f7 0%, #3b82f6 100%);
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-right: 16px;
+/* Capabilities List */
+html[data-fs-theme] .fs-page.landing-container .landing-features-block {
+  grid-area: features;
+  align-self: start;
 }
 
-.brand-title {
-    font-size: 30px;
-    font-weight: bold;
-    background: linear-gradient(135deg, #ffffff 0%, #e9d5ff 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+html[data-fs-theme] .fs-page.landing-container .landing-features-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.hero-title {
-    font-size: 48px;
-    font-weight: bold;
-    color: #ffffff;
-    margin-bottom: 24px;
-    line-height: 1.2;
+html[data-fs-theme] .fs-page.landing-container .landing-feature-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
 }
 
-    .hero-title .gradient-text {
-        background: linear-gradient(135deg, #c084fc 0%, #60a5fa 100%);
-        -webkit-background-clip: text;
-        background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-
-.hero-description {
-    font-size: 20px;
-    color: #d1d5db;
-    margin-bottom: 32px;
-    line-height: 1.6;
+html[data-fs-theme] .fs-page.landing-container .landing-feature-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border);
+  color: var(--fs-text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.features-list {
-    margin-bottom: 32px;
+html[data-fs-theme] .fs-page.landing-container .landing-feature-copy {
+  min-width: 0;
 }
 
-.feature-item {
-    display: flex;
-    align-items: center;
-    margin-bottom: 16px;
-    transform: translateX(0);
-    opacity: 1;
-    transition: all 0.7s ease-out;
+html[data-fs-theme] .fs-page.landing-container .landing-feature-title {
+  margin: 0 0 2px;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
 }
 
-.feature-icon {
-    width: 40px;
-    height: 40px;
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(8px);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-right: 16px;
+html[data-fs-theme] .fs-page.landing-container .landing-feature-desc {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  line-height: 1.5;
+  color: var(--fs-text-3);
 }
 
-.feature-content h4 {
-    color: #ffffff;
-    font-weight: 500;
-    margin: 0 0 4px 0;
+/* Auth Card (Frame 02 Variant B) */
+html[data-fs-theme] .fs-page.landing-container .landing-auth-block {
+  grid-area: auth;
+  width: 100%;
 }
 
-.feature-content p {
-    color: #9ca3af;
-    font-size: 14px;
-    margin: 0;
+html[data-fs-theme] .fs-page.landing-container .landing-auth-card {
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  box-shadow: var(--fs-shadow);
+  padding: 28px;
 }
 
-.login-section {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 32px;
+html[data-fs-theme] .fs-page.landing-container .landing-auth-header {
+  margin-bottom: 24px;
 }
 
-.login-container {
-    width: 100%;
-    max-width: 448px;
-    transform: translateX(0);
-    opacity: 1;
-    transition: all 1s ease-out 0.3s;
+html[data-fs-theme] .fs-page.landing-container .landing-auth-header-2fa {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
-    .login-container.animate-in {
-        animation: slideInRight 1s ease-out 0.3s both;
-    }
-
-.login-box {
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(20px);
-    border-radius: 24px;
-    padding: 32px;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+html[data-fs-theme] .fs-page.landing-container .landing-2fa-emblem {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--fs-radius-md);
+  background: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border);
+  color: var(--fs-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
 }
 
-.login-header {
-    text-align: center;
-    margin-bottom: 32px;
+html[data-fs-theme] .fs-page.landing-container .landing-auth-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-text-xl);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
 }
 
-.login-title {
-    font-size: 24px;
-    font-weight: bold;
-    color: #ffffff;
-    margin-bottom: 8px;
+html[data-fs-theme] .fs-page.landing-container .landing-auth-subtitle {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text-3);
 }
 
-.login-subtitle {
-    color: #d1d5db;
+html[data-fs-theme] .fs-page.landing-container .landing-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.form-container {
-    margin-bottom: 24px;
+html[data-fs-theme] .fs-page.landing-container .landing-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.form-group {
-    margin-bottom: 16px;
-    position: relative;
+html[data-fs-theme] .fs-page.landing-container .landing-label {
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-medium);
+  color: var(--fs-text-2);
 }
 
-.form-input {
-    width: 100%;
-    padding: 16px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 12px;
-    color: #ffffff;
-    font-size: 16px;
-    transition: all 0.3s ease;
-    backdrop-filter: blur(8px);
-    box-sizing: border-box;
+html[data-fs-theme] .fs-page.landing-container .landing-password-wrap {
+  position: relative;
 }
 
-    .form-input::placeholder {
-        color: #9ca3af;
-    }
-
-    .form-input:focus {
-        outline: none;
-        border-color: #a855f7;
-        box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.5);
-    }
-
-.password-toggle {
-    position: absolute;
-    right: 16px;
-    top: 50%;
-    transform: translateY(-50%);
-    background: none;
-    border: none;
-    color: #9ca3af;
-    cursor: pointer;
-    transition: color 0.3s ease;
+html[data-fs-theme] .fs-page.landing-container .landing-input {
+  width: 100%;
+  padding: 11px 12px;
+  background: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border-control);
+  border-radius: var(--fs-radius-sm);
+  color: var(--fs-text);
+  font-size: var(--fs-text-base);
+  font-family: var(--fs-font-sans);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
 }
 
-    .password-toggle:hover {
-        color: #ffffff;
-    }
-
-.error-message {
-    background: rgba(239, 68, 68, 0.2);
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    border-radius: 12px;
-    padding: 12px;
-    color: #fca5a5;
-    font-size: 14px;
-    margin-bottom: 16px;
-    animation: shake 0.5s ease-in-out;
+html[data-fs-theme] .fs-page.landing-container .landing-input::placeholder {
+  color: var(--fs-text-3);
 }
 
-.login-button {
-    width: 100%;
-    background: linear-gradient(135deg, #9333ea 0%, #2563eb 100%);
-    color: #ffffff;
-    font-weight: 600;
-    padding: 16px 24px;
-    border: none;
-    border-radius: 12px;
-    font-size: 16px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transform: scale(1);
+html[data-fs-theme] .fs-page.landing-container .landing-input:focus-visible {
+  outline: var(--fs-focus-ring);
+  outline-offset: var(--fs-focus-offset);
 }
 
-    .login-button:hover:not(:disabled) {
-        background: linear-gradient(135deg, #7c3aed 0%, #1d4ed8 100%);
-        transform: scale(1.02);
-    }
-
-    .login-button:focus {
-        outline: none;
-        box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.5);
-    }
-
-    .login-button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-
-.loading-spinner {
-    width: 20px;
-    height: 20px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top: 2px solid #ffffff;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
+html[data-fs-theme] .fs-page.landing-container .landing-input-password {
+  padding-right: 44px;
 }
 
-.demo-info {
-    margin-top: 24px;
-    text-align: center;
+html[data-fs-theme] .fs-page.landing-container .landing-password-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--fs-radius-sm);
+  color: var(--fs-text-3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-    .demo-info p {
-        color: #9ca3af;
-        font-size: 14px;
-    }
-
-.demo-credentials {
-    color: #c084fc;
+html[data-fs-theme] .fs-page.landing-container .landing-password-toggle:hover {
+  color: var(--fs-text);
 }
 
-.signup-section {
-    margin-top: 32px;
-    padding-top: 24px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    text-align: center;
+html[data-fs-theme] .fs-page.landing-container .landing-code-input {
+  text-align: center;
+  font-size: var(--fs-text-xl);
+  font-weight: var(--fs-weight-semibold);
+  letter-spacing: 0.28em;
 }
 
-.signup-text {
-    color: #9ca3af;
-    font-size: 14px;
+html[data-fs-theme] .fs-page.landing-container .landing-backup-input {
+  font-size: var(--fs-text-lg);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
 }
 
-.signup-link {
-    color: #c084fc;
-    background: none;
-    border: none;
-    font-weight: 500;
-    cursor: pointer;
-    transition: color 0.3s ease;
+html[data-fs-theme] .fs-page.landing-container .landing-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-sm);
+  color: var(--fs-text);
+  font-size: var(--fs-text-sm);
+  line-height: 1.45;
 }
 
-    .signup-link:hover {
-        color: #e9d5ff;
-    }
-
-.floating-dots {
-    position: absolute;
+html[data-fs-theme] .fs-page.landing-container .landing-submit-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 11px 16px;
+  margin-top: 4px;
 }
 
-.dot-1 {
-    top: 80px;
-    right: 80px;
-    width: 12px;
-    height: 12px;
-    background: #c084fc;
-    border-radius: 50%;
-    animation: ping 2s infinite;
+html[data-fs-theme] .fs-page.landing-container .landing-2fa-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.dot-2 {
-    bottom: 128px;
-    left: 128px;
-    width: 8px;
-    height: 8px;
-    background: #60a5fa;
-    border-radius: 50%;
-    animation: ping 2s infinite;
-    animation-delay: 1s;
+html[data-fs-theme] .fs-page.landing-container .landing-link-btn {
+  padding: 6px 8px;
+  font-size: var(--fs-text-xs);
 }
 
-.dot-3 {
-    top: 33.333333%;
-    right: 33.333333%;
-    width: 4px;
-    height: 4px;
-    background: #34d399;
-    border-radius: 50%;
-    animation: ping 2s infinite;
-    animation-delay: 2s;
+html[data-fs-theme] .fs-page.landing-container .landing-auth-footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--fs-border);
+  text-align: center;
 }
 
-/* Animations */
-@keyframes slideInLeft {
-    0% {
-        transform: translateX(-40px);
-        opacity: 0;
-    }
-
-    100% {
-        transform: translateX(0);
-        opacity: 1;
-    }
+html[data-fs-theme] .fs-page.landing-container .landing-footer-text {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-3);
 }
 
-@keyframes slideInRight {
-    0% {
-        transform: translateX(40px);
-        opacity: 0;
-    }
-
-    100% {
-        transform: translateX(0);
-        opacity: 1;
-    }
-}
-
-@keyframes pulse {
-    0%, 100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.5;
-    }
-}
-
-@keyframes spin {
-    0% {
-        transform: rotate(0deg);
-    }
-
-    100% {
-        transform: rotate(360deg);
-    }
-}
-
-@keyframes ping {
-    75%, 100% {
-        transform: scale(2);
-        opacity: 0;
-    }
-}
-
-@keyframes shake {
-    0%, 100% {
-        transform: translateX(0);
-    }
-
-    10%, 30%, 50%, 70%, 90% {
-        transform: translateX(-5px);
-    }
-
-    20%, 40%, 60%, 80% {
-        transform: translateX(5px);
-    }
-}
-
-/* Responsive Design */
+/* Responsive Tablet & Mobile (Decision 2 Option A: Auth card above capabilities on <= 768px) */
 @media (max-width: 1024px) {
-    .content-wrapper {
-        flex-direction: column;
-    }
+  html[data-fs-theme] .fs-page.landing-container .landing-shell {
+    max-width: 520px;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "brand"
+      "auth"
+      "features";
+    row-gap: 24px;
+  }
 
-    .hero-section,
-    .login-section {
-        flex: none;
-        padding: 32px;
-    }
+  html[data-fs-theme] .fs-page.landing-container .landing-divider {
+    display: none;
+  }
 
-    .hero-title {
-        font-size: 36px;
-    }
+  html[data-fs-theme] .fs-page.landing-container .landing-hero-title {
+    font-size: 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  html[data-fs-theme] .fs-page.landing-container {
+    padding: 24px 16px;
+    align-items: flex-start;
+  }
+
+  html[data-fs-theme] .fs-page.landing-container .landing-auth-card {
+    padding: 20px;
+  }
+
+  html[data-fs-theme] .fs-page.landing-container .landing-hero-title {
+    font-size: 28px;
+  }
 }
