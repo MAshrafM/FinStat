@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronRight, DollarSign, TrendingUp, Shield, Smartphone, Eye, EyeOff, KeyRound, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { loginUser, login2FA } from '../services/authService';
+import { useAuth } from '../context/AuthContext';
 import { Loading } from '../components/ui';
 import './LandingPage.css';
 
@@ -22,14 +23,20 @@ const LandingPage = () => {
   const [backupCode, setBackupCode] = useState('');
 
   const navigate = useNavigate();
+  const { login, token: authToken } = useAuth();
 
   useEffect(() => {
     setMounted(true);
-    const token = localStorage.getItem('token');
-    if (token) {
+    if (authToken) {
       navigate('/dashboard', { replace: true });
     }
-  }, [navigate]);
+  }, [authToken, navigate]);
+
+  const completeLogin = (data) => {
+    login(data.token, data.user);
+    setIsLoading(false);
+    navigate('/dashboard', { replace: true });
+  };
 
   const handleInitialLogin = async (e) => {
     e.preventDefault();
@@ -48,12 +55,7 @@ const LandingPage = () => {
         setTempToken(data.tempToken);
         setIsLoading(false);
       } else if (data.token) {
-        localStorage.setItem('token', data.token);
-        if (data.user) {
-          localStorage.setItem('user', JSON.stringify(data.user));
-        }
-        setIsLoading(false);
-        navigate('/dashboard');
+        completeLogin(data);
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -84,12 +86,7 @@ const LandingPage = () => {
 
       const data = await login2FA(payload, { suppressToast: true });
       if (data.token) {
-        localStorage.setItem('token', data.token);
-        if (data.user) {
-          localStorage.setItem('user', JSON.stringify(data.user));
-        }
-        setIsLoading(false);
-        navigate('/dashboard');
+        completeLogin(data);
       }
     } catch (err) {
       setError(err.message || 'Verification failed. Please try again.');
