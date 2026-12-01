@@ -205,7 +205,11 @@ const CreditCardPage = () => {
 
   const handlePartialPayment = (transaction) => {
     if (!canModify) return;
-    setSelectedTransaction(transaction);
+    const dueMatch =
+      transaction.amountDue === undefined
+        ? dueTransactions.find((d) => d._id === transaction._id)
+        : null;
+    setSelectedTransaction(dueMatch ? { ...transaction, ...dueMatch } : transaction);
     setIsPaymentModalOpen(true);
   };
 

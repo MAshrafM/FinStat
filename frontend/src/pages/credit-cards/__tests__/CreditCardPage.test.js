@@ -284,4 +284,30 @@ describe('CreditCardPage (Phase 9A)', () => {
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });
+
+  test('PartialPaymentModal shows remaining due when opened from Full Transaction History without amountDue', async () => {
+    creditCardService.getDueTransactions.mockResolvedValueOnce([]);
+    creditCardService.getTransactions.mockResolvedValueOnce([
+      {
+        _id: 'tx-partial',
+        type: 'Purchase',
+        description: 'Partial Purchase Item',
+        amount: 1000,
+        paidAmount: 400,
+        status: 'Partial',
+        date: '2026-11-10T10:00:00.000Z',
+      },
+    ]);
+
+    renderPage();
+    await screen.findByText('Partial Purchase Item');
+
+    const partialBtn = screen.getAllByRole('button', {
+      name: 'Make partial payment for Partial Purchase Item',
+    })[0];
+    fireEvent.click(partialBtn);
+
+    expect(screen.getByText('Log Card Payment / Settlement')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter up to 600')).toBeInTheDocument();
+  });
 });

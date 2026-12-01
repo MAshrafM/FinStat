@@ -311,6 +311,28 @@ router.post('/transactions/:id/restore', auth, validate({ params: paramsSchema }
   res.json({ msg: 'Transaction restored successfully', transaction });
 }));
 
+function getCardLastBillingDate(card, now = new Date()) {
+  const billingDay = card.billingCycleDay || 1;
+  const lastBillingDate = new Date(now.getFullYear(), now.getMonth(), billingDay);
+  if (now.getDate() < billingDay) {
+    lastBillingDate.setMonth(lastBillingDate.getMonth() - 1);
+  }
+  lastBillingDate.setHours(0, 0, 0, 0);
+  return lastBillingDate;
+}
+
+function needsCycleReset(transaction, lastBillingDate) {
+  if (!transaction || transaction.type !== 'Installment') return false;
+  const cyclePaidInPiastres = transaction.installmentDetails?.cyclePaidInPiastres || 0;
+  if (cyclePaidInPiastres <= 0) return false;
+  const lastReset = transaction.installmentDetails?.lastCycleReset;
+  if (lastReset) {
+    return new Date(lastReset) < lastBillingDate;
+  }
+  const activityDate = transaction.updatedAt || transaction.date;
+  return Boolean(activityDate && new Date(activityDate) < lastBillingDate);
+}
+
 router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSchema }), asyncHandler(async (req, res) => {
   const { cardId } = getValidated(req, 'params');
   const userId = req.effectiveUserId;
@@ -320,20 +342,13 @@ router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSch
     throw new NotFoundError('Card not found');
   }
 
-  const now = new Date();
-  const billingDay = card.billingCycleDay;
-  let lastBillingDate = new Date(now.getFullYear(), now.getMonth(), billingDay);
-  if (now.getDate() < billingDay) {
-    lastBillingDate.setMonth(lastBillingDate.getMonth() - 1);
-  }
-  lastBillingDate.setHours(0, 0, 0, 0);
+  const lastBillingDate = getCardLastBillingDate(card);
 
   const duePurchases = await CardTransaction.find({
     card: cardId,
     user: userId,
     type: 'Purchase',
     status: { $in: ['Due', 'Partial'] },
-    date: { $gte: lastBillingDate },
     deletedAt: null,
   }).lean();
 
@@ -348,20 +363,30 @@ router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSch
   let dueItems = [];
 
   duePurchases.forEach(p => {
-    dueItems.push({
-      _id: p._id,
-      description: p.description,
-      amountDue: p.amount - p.paidAmount,
-      type: 'Purchase',
-      date: p.date
-    });
+    const remaining = Math.max(0, Math.round(((p.amount || 0) - (p.paidAmount || 0)) * 100) / 100);
+    if (remaining > 0) {
+      dueItems.push({
+        _id: p._id,
+        description: p.description,
+        amountDue: remaining,
+        type: 'Purchase',
+        date: p.date
+      });
+    }
   });
 
+  const resetIds = [];
   activeInstallments.forEach(i => {
     const monthlyPrincipal = i.installmentDetails?.monthlyPrincipal || 0;
-    const cyclePaid = i.installmentDetails?.cyclePaidInPiastres ? i.installmentDetails.cyclePaidInPiastres / 100 : 0;
+    const isStaleCycle = needsCycleReset(i, lastBillingDate);
+    if (isStaleCycle) {
+      resetIds.push(i._id);
+    }
+    const cyclePaid = isStaleCycle
+      ? 0
+      : (i.installmentDetails?.cyclePaidInPiastres ? i.installmentDetails.cyclePaidInPiastres / 100 : 0);
     const amountDue = Math.max(0, Math.round((monthlyPrincipal - cyclePaid) * 100) / 100);
-    const remainingTotal = Math.max(0, (i.amount || 0) - (i.paidAmount || 0));
+    const remainingTotal = Math.max(0, Math.round(((i.amount || 0) - (i.paidAmount || 0)) * 100) / 100);
     const effectiveDue = Math.min(amountDue, remainingTotal);
 
     if (effectiveDue > 0) {
@@ -377,6 +402,18 @@ router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSch
       });
     }
   });
+
+  if (resetIds.length > 0) {
+    await CardTransaction.updateMany(
+      { _id: { $in: resetIds }, user: userId },
+      {
+        $set: {
+          'installmentDetails.cyclePaidInPiastres': 0,
+          'installmentDetails.lastCycleReset': lastBillingDate,
+        },
+      }
+    );
+  }
 
   dueItems.sort((a, b) => new Date(a.date) - new Date(b.date));
   res.json(dueItems);
@@ -486,6 +523,7 @@ router.post('/payments/full', auth, validate({ body: payInFullSchema }), asyncHa
       const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
       if (!card) throw new NotFoundError('Card not found');
 
+      const lastBillingDate = getCardLastBillingDate(card);
       let paymentAmount = 0;
       let isFullyPaid = false;
 
@@ -493,6 +531,10 @@ router.post('/payments/full', auth, validate({ body: payInFullSchema }), asyncHa
         paymentAmount = transaction.amount - transaction.paidAmount;
         isFullyPaid = true;
       } else if (transaction.type === 'Installment') {
+        if (needsCycleReset(transaction, lastBillingDate)) {
+          transaction.installmentDetails.cyclePaidInPiastres = 0;
+          transaction.installmentDetails.lastCycleReset = lastBillingDate;
+        }
         const monthlyPrincipal = transaction.installmentDetails?.monthlyPrincipal || 0;
         const cyclePaid = transaction.installmentDetails?.cyclePaidInPiastres ? transaction.installmentDetails.cyclePaidInPiastres / 100 : 0;
         paymentAmount = Math.max(0, monthlyPrincipal - cyclePaid);
@@ -521,9 +563,13 @@ router.post('/payments/full', auth, validate({ body: payInFullSchema }), asyncHa
       transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
 
       if (transaction.type === 'Installment') {
+        const lastBillingDate = getCardLastBillingDate(card);
         transaction.installmentDetails = transaction.installmentDetails || {};
-        transaction.installmentDetails.cyclePaidInPiastres =
-          (transaction.installmentDetails.cyclePaidInPiastres || 0) + toPiastres(paymentAmount);
+        const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
+          ? 0
+          : (transaction.installmentDetails.cyclePaidInPiastres || 0);
+        transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
+        transaction.installmentDetails.lastCycleReset = lastBillingDate;
       }
 
       if (isFullyPaid || transaction.paidAmount >= transaction.amount) {
@@ -580,9 +626,13 @@ router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }),
       transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
 
       if (transaction.type === 'Installment') {
+        const lastBillingDate = getCardLastBillingDate(card);
         transaction.installmentDetails = transaction.installmentDetails || {};
-        transaction.installmentDetails.cyclePaidInPiastres =
-          (transaction.installmentDetails.cyclePaidInPiastres || 0) + toPiastres(paymentAmount);
+        const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
+          ? 0
+          : (transaction.installmentDetails.cyclePaidInPiastres || 0);
+        transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
+        transaction.installmentDetails.lastCycleReset = lastBillingDate;
       }
 
       await transaction.save({ session });

@@ -1,5 +1,5 @@
 // frontend/src/pages/credit-cards/PartialPaymentModal.js
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Modal from '../../components/Modal';
 import { makePartialPayment } from '../../services/creditCardService';
 import { formatCurrency } from '../../utils/formatters';
@@ -10,9 +10,23 @@ const PartialPaymentModal = ({ isOpen, onClose, transaction, onPaymentMade }) =>
   const [createExpenditure, setCreateExpenditure] = useState(true);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentAmount('');
+      setError('');
+    }
+  }, [isOpen, transaction?._id]);
+
   if (!transaction) return null;
 
-  const maxPayable = Number(transaction.amountDue) || 0;
+  const remainingTotal = Math.max(
+    0,
+    Math.round(((Number(transaction.amount) || 0) - (Number(transaction.paidAmount) || 0)) * 100) / 100
+  );
+  const hasExplicitDue = transaction.amountDue !== undefined && transaction.amountDue !== null;
+  const maxPayable = hasExplicitDue
+    ? Math.max(0, Number(transaction.amountDue) || 0)
+    : remainingTotal;
   const numericAmount = parseFloat(paymentAmount) || 0;
   const remainingAfterPayment = Math.max(0, maxPayable - numericAmount);
 
