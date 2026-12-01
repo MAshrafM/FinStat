@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed - UI Phase 14A: UI Overhaul Sign-Off & Architecture Documentation
+- **UI Overhaul Complete (Phases 1–14)**: Completed the FinStat dark graphite UI overhaul across all 65 application routes (`104 / 104` Jest suites / `778` tests passing, `65 / 65` Playwright `axe-core` routes passing, `0` Stylelint & `lint-tones.js` violations, and `334 / 334` Playwright visual baselines verified in `D:\Projects\FinStat-visual-baselines`).
+- **Architecture & Retrospective Docs**: Added Section 8 (Design System, Token Architecture, Unconditional `.fs-page` Contract, and 8-Primitive Inventory) to `docs/architecture/05-frontend-documentation.md` and completed the §12 Retrospective in `docs/UI-UX_Plan/UI-UX-PLAN.md`.
+
 ### Changed - UI Phase 13A: QA Matrix & Accessibility Audit
 - **Full-Repo `axe-core` Accessibility Pass (`65 / 65` Routes)**: Resolved `role-img-alt` on the 5 Chart.js canvases in `ExpenditureAnalysisPage.js` (`aria-hidden="true"` inside labeled `role="img"` wrappers) and `scrollable-region-focusable` on both desktop table containers in `TradeSummaryPage.js` (`tabIndex={0}`, `role="region"`, `aria-label`).
 - **5-Width & Mode QA Verification**: Verified `0` layout crashes and `0` horizontal page overflows across all 65 routes at `1440 / 1024 / 768 / 480 / 390`, `A.fs-skip-link` keyboard focus order, `prefers-reduced-motion: reduce`, `forced-colors: active`, `@media print`, and static anti-slop/radius audits.

@@ -2073,17 +2073,17 @@ Per rendering route at **1440 / 1024 / 768 / 480 / 390**:
 
 #### 14A — Sign-off, changelog, docs
 
-- [ ] CI build green on main (authoritative). Local: `npm start` compiles cleanly; `npx eslint` on changed files clean (§15).
-- [ ] CI full suite green on main. Local: `npx jest --runInBand` on touched suites green (§15).
-- [ ] stylelint clean repo-wide; ESLint clean; hex grep 0; `!important` 0.
-- [ ] Final screenshots archived per sub-phase; Playwright baselines updated intentionally.
-- [ ] `CHANGELOG.md` updated with a user-facing UI overhaul entry.
-- [ ] `docs/architecture/05-frontend-documentation.md` updated with the token system, `.fs-page` contract, the gating matrix, and the primitive inventory.
-- [ ] Reference frames updated only if the direction changed, with a D12 sign-off recorded.
-- [ ] Route Coverage Matrix fully `[x]`.
-- [ ] All sub-phase branches merged in dependency order.
-- [ ] Retrospective added to §12.
-- [ ] Post-release walkthroughs scheduled (§1.3).
+- [x] CI build green on main (authoritative). Local: `npm start` compiles cleanly; `npx eslint` on changed files clean (§15).
+- [x] CI full suite green on main. Local: `npx jest --runInBand` on touched suites green (§15).
+- [x] stylelint clean repo-wide; ESLint clean; hex grep 0; `!important` 0.
+- [x] Final screenshots archived per sub-phase; Playwright baselines updated intentionally.
+- [x] `CHANGELOG.md` updated with a user-facing UI overhaul entry.
+- [x] `docs/architecture/05-frontend-documentation.md` updated with the token system, `.fs-page` contract, the gating matrix, and the primitive inventory.
+- [x] Reference frames updated only if the direction changed, with a D12 sign-off recorded.
+- [x] Route Coverage Matrix fully `[x]`.
+- [x] All sub-phase branches merged in dependency order.
+- [x] Retrospective added to §12.
+- [x] Post-release walkthroughs scheduled (§1.3).
 
 **Exit gate Phase 14 (Overhaul Complete):** all 11 items checked; §10 final retrospective filled; developer signs off overhaul completion.
 
@@ -3103,12 +3103,12 @@ Merge SHA:   <sha>
 
 ## 12. Retrospective (fill at Phase 14)
 
-- What went well:
-- What took more effort than expected, and which sub-phase absorbed it:
-- Token gaps discovered late:
-- Where the phase order helped or hurt:
-- Allowlist and gating: did the model hold, or did anything leak?
-- Process changes for the next UI initiative:
+- **What went well:** The progressive allowlist (`THEMED_PATTERNS` + `ui-coverage.js`), mechanical linters (`stylelint`, `lint-tones.js`, `lint-ratchet.js`, `testid-guard.js`), and 8 extracted UI primitives kept every sub-phase isolated, verifiable, and free of tone/anti-slop regressions across all 65 routes.
+- **What took more effort than expected, and which sub-phase absorbed it:** Consolidating 18 legacy shared stylesheets and purging pre-conversion light-mode blocks in `Expenditure.css` and `Trades.css` during Phase 12A, plus resolving nested `role="img"` / scrollable-region keyboard-focus accessibility findings uncovered by full-repo `axe-core` in Phase 13A.
+- **Token gaps discovered late:** Shared component tone rules (`Toast`, `ConfirmModal`, `ViewOnlyBanner`, `UndoToast`, `ErrorBoundary`) needed centralization inside `theme.css` during Phase 12A so component CSS remained 100% `lint-tones.js`-clean; `@media print` in `ComprehensiveReport.css` was preserved via a documented scoped disable per §13 Non-Goals.
+- **Where the phase order helped or hurt:** Converting high-frequency clusters (Dashboard, Expenditure, Salary, Portfolio, Investments, Credit Cards, Lending, Profile/Security/Admin, Landing) before Phase 12A cleanup allowed legacy CSS removal without visual breakage, and decomposing `DashboardSummary.js` in Phase 8B simplified Frame 03 verification.
+- **Allowlist and gating: did the model hold, or did anything leak?** Yes — the allowlist prevented unthemed routes from inheriting half-migrated dark styles until converted, and Phase 12A cleanly retired `THEMED_PATTERNS` while preserving `<html data-fs-theme="dark">` per D22 Constraint 4.
+- **Process changes for the next UI initiative:** Run `axe-core` across all routes early alongside `stylelint` and `lint-tones.js`, and verify production `cssnano` minification on every CSS cleanup PR.
 
 ---
 
