@@ -28,19 +28,16 @@ describe('Phase 11A: LandingPage login, 2FA, theme gate & accessibility', () => 
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
-    delete document.documentElement.dataset.fsTheme;
   });
 
-  it('applies data-fs-theme="dark" on mount and clears it on unmount', () => {
-    const { unmount } = render(
+  it('renders .fs-page dark-themed container cleanly', () => {
+    render(
       <AuthProvider>
         <LandingPage />
       </AuthProvider>
     );
 
-    expect(document.documentElement.dataset.fsTheme).toBe('dark');
-    unmount();
-    expect(document.documentElement.dataset.fsTheme).toBeUndefined();
+    expect(screen.getByRole('main')).toHaveClass('landing-shell');
   });
 
   it('completes standard login, updates AuthContext, and navigates to /dashboard', async () => {

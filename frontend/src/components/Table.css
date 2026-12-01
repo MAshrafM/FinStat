@@ -3,33 +3,28 @@
   width: 100%;
   max-width: 100%;
   margin: 20px auto;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .styled-table {
   width: 100%;
-  min-width: 600px; /* Ensures the table has a minimum width */
-  border-collapse: collapse; /* Removes space between borders */
-  font-size: 1rem;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.15);
+  border-collapse: collapse;
+  font-size: var(--fs-text-base);
   table-layout: auto;
 }
 
 .styled-table thead tr {
-  background-color: #009879;
-  color: #ffffff;
+  background-color: var(--fs-surface-sunken);
+  color: var(--fs-text-2);
   text-align: center;
 }
 
 .styled-table th,
 .styled-table td {
   padding: 12px 14px;
-  border: 1px solid #dddddd;
-  white-space: nowrap; /* Prevents numbers and values from wrapping onto next line */
+  border: 1px solid var(--fs-border);
+  white-space: nowrap;
 }
 
-/* Allow text wrapping only for designated description or note columns */
 .styled-table td.cell-wrap,
 .styled-table td.description-cell,
 .styled-table td[data-label="Description"],
@@ -42,94 +37,91 @@
 }
 
 .styled-table tbody tr {
-  border-bottom: 1px solid #dddddd;
+  border-bottom: 1px solid var(--fs-border);
 }
 
-/* Zebra striping for rows */
 .styled-table tbody tr:nth-of-type(even) {
-  background-color: #f3f3f3;
+  background-color: var(--fs-surface-sunken);
 }
 
-.styled-table tbody tr:last-of-type {
-  border-bottom: 2px solid #009879;
-}
-
-/* Hover effect for rows */
 .styled-table tbody tr:hover {
-  background-color: #f1f1f1;
+  background-color: var(--fs-surface-raised);
 }
 
-/* Action icons styling */
 .action-cell {
   text-align: center;
 }
+
 .action-icon {
   margin: 0 8px;
   cursor: pointer;
   font-size: 1.2em;
   transition: transform 0.2s;
 }
+
 .action-icon:hover {
-  transform: scale(1.2);
-  color: #c0392b;
+  transform: scale(1.1);
+  color: var(--fs-text);
 }
 
-/* Tooltip for note on hover */
 .tooltip-container {
   position: relative;
 }
 
-/* Show tooltip only if data-note attribute is not empty */
 .tooltip-container:hover::after {
-  content: attr(data-note); /* Use the note from the data attribute */
+  content: attr(data-note);
   visibility: visible;
   opacity: 1;
   position: absolute;
-  background-color: #555;
-  color: #fff;
+  background-color: var(--fs-tooltip-bg);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-tooltip-border);
   text-align: center;
   padding: 5px 10px;
-  border-radius: 6px;
-  z-index: 1;
+  border-radius: var(--fs-radius-sm);
+  z-index: var(--fs-z-tooltip);
   left: 50%;
   transform: translateX(-50%);
-  bottom: 105%; /* Position above the row */
+  bottom: 105%;
   white-space: nowrap;
 }
 
-
 .edit-icon {
-  color: #2980b9; /* Blue color for edit */
+  color: var(--fs-text-2);
 }
+
 .edit-icon:hover {
-  color: #3498db;
+  color: var(--fs-text);
 }
 
 .delete-icon {
-  color: #c0392b; /* Red color for delete */
+  color: var(--fs-text-2);
 }
+
 .delete-icon:hover {
-  color: #e74c3c;
+  color: var(--fs-text);
 }
 
 @media (max-width: 900px) {
   .styled-table {
-    font-size: 0.9rem; /* Slightly smaller font on smaller screens */
+    font-size: var(--fs-text-sm);
   }
+
   .styled-table th,
   .styled-table td {
-    padding: 10px 10px;
+    padding: 10px;
     white-space: nowrap;
   }
 }
 
 @media (max-width: 600px) {
   .styled-table {
-    font-size: 0.85rem;
+    font-size: var(--fs-text-xs);
   }
+
   .styled-table th,
   .styled-table td {
-    padding: 8px 8px;
+    padding: 8px;
     white-space: nowrap;
   }
 }
@@ -141,27 +133,30 @@
   .styled-table th,
   .styled-table td,
   .styled-table tr {
-    display: block; /* Stack elements vertically */
+    display: block;
   }
 
-  .styled-table{
-    min-width: 100%; /* Full width for small screens */
-    font-size: 0.8rem;
+  .styled-table {
+    min-width: 100%;
+    font-size: var(--fs-text-xs);
   }
+
   .styled-table thead {
     display: none;
   }
+
   .styled-table td {
     position: relative;
     padding-left: 50%;
     min-width: unset;
   }
+
   .styled-table td::before {
     content: attr(data-label);
     position: absolute;
     left: 10px;
     top: 6px;
-    font-weight: bold;
+    font-weight: var(--fs-weight-semibold);
     white-space: nowrap;
   }
 }

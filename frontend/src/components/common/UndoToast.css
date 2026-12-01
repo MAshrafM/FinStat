@@ -1,18 +1,18 @@
 /* frontend/src/components/common/UndoToast.css */
-
 .undo-toast-wrapper {
   position: fixed;
   bottom: 2rem;
   right: 2rem;
-  z-index: 9999;
+  z-index: var(--fs-z-toast);
   display: flex;
   flex-direction: column;
   min-width: 340px;
   max-width: 460px;
-  background: #1e293b;
-  color: #ffffff;
-  border-radius: 10px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-lg);
+  box-shadow: var(--fs-shadow);
   overflow: hidden;
   animation: slideInUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -40,14 +40,14 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  font-size: 0.925rem;
-  font-weight: 500;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-medium);
   flex: 1;
 }
 
 .undo-toast-icon {
-  color: #f59e0b;
-  font-size: 1.1rem;
+  color: var(--fs-text-2);
+  font-size: var(--fs-text-lg);
   display: flex;
   align-items: center;
 }
@@ -59,13 +59,13 @@
 }
 
 .btn-undo-action {
-  background: #3b82f6;
-  color: #ffffff;
+  background: var(--fs-action-bg);
+  color: var(--fs-action-text);
   border: none;
   padding: 0.35rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  font-weight: 600;
+  border-radius: var(--fs-radius-sm);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-semibold);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -74,23 +74,23 @@
 }
 
 .btn-undo-action:hover:not(:disabled) {
-  background: #2563eb;
+  background: var(--fs-action-hover);
 }
 
 .btn-undo-action:disabled {
-  opacity: 0.65;
+  opacity: var(--fs-disabled-opacity);
   cursor: not-allowed;
 }
 
 .btn-undo-dismiss {
   background: transparent;
-  color: #94a3b8;
+  color: var(--fs-text-3);
   border: none;
-  font-size: 1.25rem;
+  font-size: var(--fs-text-xl);
   line-height: 1;
   cursor: pointer;
   padding: 0.25rem;
-  border-radius: 4px;
+  border-radius: var(--fs-radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -98,18 +98,17 @@
 }
 
 .btn-undo-dismiss:hover {
-  color: #ffffff;
+  color: var(--fs-text);
 }
 
 .undo-toast-progress-track {
   height: 4px;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--fs-surface-sunken);
   width: 100%;
 }
 
 .undo-toast-progress-bar {
   height: 100%;
-  background: #3b82f6;
+  background: var(--fs-border-strong);
   transition: width 1s linear;
 }
-

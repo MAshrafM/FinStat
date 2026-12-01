@@ -9,23 +9,24 @@
 
 .pagination-container button {
   padding: 0.5rem 1rem;
-  border: 1px solid #ddd;
-  background-color: #fff;
+  border: 1px solid var(--fs-border-control);
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
   cursor: pointer;
-  border-radius: 5px;
+  border-radius: var(--fs-radius-sm);
   transition: background-color 0.2s;
 }
 
 .pagination-container button:hover:not(:disabled) {
-  background-color: #f0f0f0;
+  background-color: var(--fs-surface);
 }
 
 .pagination-container button:disabled {
   cursor: not-allowed;
-  color: #aaa;
+  opacity: var(--fs-disabled-opacity);
 }
 
 .pagination-container span {
-  font-weight: 500;
-  color: #555;
+  font-weight: var(--fs-weight-medium);
+  color: var(--fs-text-2);
 }

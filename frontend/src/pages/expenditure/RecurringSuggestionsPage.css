@@ -145,12 +145,16 @@
   border-bottom: none;
 }
 
+.fs-page .recurring-history-table th.cell-right,
+.fs-page .recurring-history-table td.cell-right,
 .fs-page .cell-right {
-  text-align: right !important;
+  text-align: right;
 }
 
+.fs-page .recurring-history-table th.cell-center,
+.fs-page .recurring-history-table td.cell-center,
 .fs-page .cell-center {
-  text-align: center !important;
+  text-align: center;
 }
 
 .fs-page .cell-empty {

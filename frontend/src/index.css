@@ -16,8 +16,8 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #f8f9fa;
-  color: #2c3e50;
+  background-color: var(--fs-bg);
+  color: var(--fs-text);
 }
 
 /* Phase 2A / D22 Gated Theme Rules (Attribute-existence form preserves multi-theme door) */

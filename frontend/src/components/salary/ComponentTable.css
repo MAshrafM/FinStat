@@ -1,9 +1,9 @@
 /* frontend/src/components/salary/ComponentTable.css */
 
 .component-table-wrapper {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
   padding: 1.25rem;
   margin-bottom: 1.5rem;
 }
@@ -23,19 +23,19 @@
 
 .component-table-heading {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #2c3e50;
+  font-size: var(--fs-text-lg);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
 }
 
 .component-count-badge {
-  font-size: 0.75rem;
-  background-color: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
+  font-size: var(--fs-text-xs);
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text-3);
+  border: 1px solid var(--fs-border);
   padding: 2px 8px;
-  border-radius: 12px;
-  font-weight: 600;
+  border-radius: var(--fs-radius-pill);
+  font-weight: var(--fs-weight-semibold);
 }
 
 .add-component-btn {
@@ -43,49 +43,49 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.5rem 1rem;
-  background-color: #009879;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  font-weight: 600;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-semibold);
   cursor: pointer;
   transition: background-color 0.2s;
 }
 
 .add-component-btn:hover {
-  background-color: #007a63;
+  background-color: var(--fs-surface-sunken);
 }
 
 .component-empty-state {
   text-align: center;
   padding: 2rem 1rem;
-  color: #64748b;
-  border: 1px dashed #cbd5e1;
-  border-radius: 6px;
-  background-color: #f8fafc;
+  color: var(--fs-text-3);
+  border: 1px dashed var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  background-color: var(--fs-surface-sunken);
 }
 
 .add-first-component-btn {
   margin-top: 0.75rem;
   padding: 0.5rem 1rem;
-  background-color: #009879;
-  color: white;
-  border: none;
-  border-radius: 6px;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
   cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-semibold);
 }
 
 .table-responsive-container {
-  overflow-x: auto;
+  width: 100%;
 }
 
 .custom-component-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: var(--fs-text-sm);
 }
 
 .col-component-name { width: 22%; }
@@ -98,25 +98,25 @@
 .col-actions { width: 8%; }
 
 .custom-component-table th {
-  background-color: #f8fafc;
-  color: #475569;
-  font-size: 0.8rem;
-  font-weight: 600;
+  background-color: var(--fs-surface-sunken);
+  color: var(--fs-text-3);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-semibold);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   padding: 0.65rem 0.75rem;
-  border-bottom: 2px solid #e2e8f0;
+  border-bottom: 1px solid var(--fs-border);
   text-align: left;
 }
 
 .custom-component-table td {
   padding: 0.65rem 0.75rem;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--fs-border);
   vertical-align: middle;
 }
 
 .custom-component-table tr:hover td {
-  background-color: #f8fafc;
+  background-color: var(--fs-surface-raised);
 }
 
 .custom-component-table tr.row-inactive {
@@ -124,25 +124,25 @@
 }
 
 .custom-component-table tr.row-deduction td {
-  background-color: #fff1f2;
+  background-color: var(--fs-surface-raised);
 }
 
 .component-input,
 .component-select {
   width: 100%;
   padding: 0.45rem 0.65rem;
-  background-color: #ffffff;
-  border: 1px solid #ced4da;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  color: #2c3e50;
+  background-color: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border-control);
+  border-radius: var(--fs-radius-sm);
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text);
   box-sizing: border-box;
 }
 
 .component-input:focus,
 .component-select:focus {
   outline: none;
-  border-color: #009879;
+  border-color: var(--fs-border-strong);
 }
 
 .value-input-row {
@@ -156,16 +156,16 @@
 }
 
 .basis-select {
-  font-size: 0.8rem;
+  font-size: var(--fs-text-xs);
   padding: 0.35rem 0.5rem;
 }
 
 .category-badge-pill {
   display: inline-block;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-semibold);
   padding: 0.2rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--fs-radius-sm);
   border: 1px solid transparent;
 }
 
@@ -178,7 +178,7 @@
 .component-checkbox {
   width: 16px;
   height: 16px;
-  accent-color: #009879;
+  accent-color: var(--fs-border-strong);
   cursor: pointer;
 }
 
@@ -186,16 +186,16 @@
 .remove-row-btn {
   background: transparent;
   border: none;
-  color: #ef4444;
+  color: var(--fs-danger);
   cursor: pointer;
   padding: 0.35rem;
-  border-radius: 4px;
+  border-radius: var(--fs-radius-sm);
   transition: background-color 0.2s;
 }
 
 .remove-component-btn:hover,
 .remove-row-btn:hover {
-  background-color: #fee2e2;
+  background-color: var(--fs-surface-sunken);
 }
 
 /* ========================================================

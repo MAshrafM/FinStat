@@ -1,5 +1,5 @@
 // frontend/src/pages/LandingPage.js
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronRight,
   DollarSign,
@@ -54,14 +54,6 @@ const LandingPage = () => {
 
   const navigate = useNavigate();
   const { login, token: authToken } = useAuth();
-
-  // Synchronous D22 theme gate — LandingPage sits outside ProtectedRoute (§6.15:2000)
-  useLayoutEffect(() => {
-    document.documentElement.dataset.fsTheme = 'dark';
-    return () => {
-      delete document.documentElement.dataset.fsTheme;
-    };
-  }, []);
 
   useEffect(() => {
     if (authToken) {

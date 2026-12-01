@@ -1,8 +1,9 @@
 /* frontend/src/components/AnalysisCard.css */
 .analysis-card {
-  background-color: #fff;
-  border-radius: 8px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  box-shadow: var(--fs-shadow);
   padding: 2rem;
   margin-bottom: 2rem;
   display: flex;
@@ -13,7 +14,7 @@
 .analysis-card h2 {
   text-align: center;
   margin-bottom: 1.5rem;
-  color: #333;
+  color: var(--fs-text);
 }
 
 .stats-grid {
@@ -26,37 +27,33 @@
 }
 
 .stat-item h4 {
-  color: #555;
+  color: var(--fs-text-3);
   margin-bottom: 0.5rem;
 }
 
 .stat-item p {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: #009879;
+  font-size: var(--fs-text-xl);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
 }
 
 .chart-wrapper {
   width: 100%;
-  overflow-x: auto; /* Enable horizontal scrolling */
-  -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
-  margin-bottom: 1rem; /* Add some space at the bottom */
+  margin-bottom: 1rem;
 }
 
 .chart-container {
   position: relative;
-  height: 350px; /* A reasonable default height */
-  /* Make the chart container take up most of the width, but not all */
-  width: 100%; 
-  min-width: 600px; /* Force a minimum width to prevent squashing */
+  height: 350px;
+  width: 100%;
 }
 
-/* Media query for tablet-sized screens */
 @media (max-width: 768px) {
   .chart-container {
-    height: 300px; /* Slightly reduce height for tablets */
+    height: 300px;
   }
+
   .analysis-card {
-    padding: 1.5rem; /* Reduce padding on smaller cards */
+    padding: 1.5rem;
   }
 }

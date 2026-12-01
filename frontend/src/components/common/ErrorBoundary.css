@@ -1,29 +1,30 @@
+/* frontend/src/components/common/ErrorBoundary.css */
 .error-boundary-wrapper {
   min-height: 80vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 32px 16px;
+  background: var(--fs-bg);
 }
 
 .error-boundary-card {
   max-width: 520px;
   width: 100%;
-  background: rgba(26, 29, 36, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-radius: 16px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
   padding: 36px 28px;
   text-align: center;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--fs-shadow);
 }
 
 .error-boundary-icon-badge {
-  width: 72px;
-  height: 72px;
-  background: rgba(239, 68, 68, 0.15);
-  border-radius: 50%;
+  width: 64px;
+  height: 64px;
+  background: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -31,30 +32,31 @@
 }
 
 .error-boundary-icon {
-  color: #ef4444;
+  color: var(--fs-text);
 }
 
 .error-boundary-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #f3f4f6;
+  font-size: var(--fs-text-2xl);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
   margin-bottom: 12px;
 }
 
 .error-boundary-desc {
-  font-size: 0.95rem;
-  color: #9ca3af;
+  font-size: var(--fs-text-base);
+  color: var(--fs-text-2);
   line-height: 1.6;
   margin-bottom: 24px;
 }
 
 .error-boundary-debug {
-  background: rgba(0, 0, 0, 0.35);
-  color: #f87171;
-  font-family: monospace;
-  font-size: 0.82rem;
+  background: var(--fs-surface-sunken);
+  border: 1px solid var(--fs-border);
+  color: var(--fs-text);
+  font-family: var(--fs-font-mono);
+  font-size: var(--fs-text-xs);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--fs-radius-lg);
   text-align: left;
   overflow-x: auto;
   margin-bottom: 24px;
@@ -73,32 +75,29 @@
   align-items: center;
   gap: 8px;
   padding: 10px 20px;
-  border-radius: 8px;
-  font-size: 0.92rem;
-  font-weight: 600;
+  border-radius: var(--fs-radius-lg);
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-semibold);
   cursor: pointer;
-  transition: all 0.2s ease;
-  border: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+  border: 1px solid transparent;
 }
 
 .error-boundary-btn-primary {
-  background: #3b82f6;
-  color: #ffffff;
+  background: var(--fs-action-bg);
+  color: var(--fs-action-text);
 }
 
 .error-boundary-btn-primary:hover {
-  background: #2563eb;
-  transform: translateY(-1px);
+  background: var(--fs-action-hover);
 }
 
 .error-boundary-btn-secondary {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e5e7eb;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border-color: var(--fs-border-control);
 }
 
 .error-boundary-btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.15);
-  transform: translateY(-1px);
+  border-color: var(--fs-border-strong);
 }
-
