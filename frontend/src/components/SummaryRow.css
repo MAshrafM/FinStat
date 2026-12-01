@@ -1,13 +1,13 @@
 /* frontend/src/components/SummaryRow.css */
 .summary-row {
   display: flex;
-  flex-wrap: wrap; /* Allow items to wrap on smaller screens */
+  flex-wrap: wrap;
   gap: 2rem;
-  background-color: #f8f9fa;
+  background-color: var(--fs-surface);
   padding: 1.5rem;
-  border-radius: 8px;
+  border-radius: var(--fs-radius-lg);
   margin-bottom: 2rem;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--fs-border);
 }
 
 .summary-item {
@@ -19,15 +19,15 @@
 .summary-item h4 {
   margin-top: 0;
   margin-bottom: 1rem;
-  color: #495057;
-  border-bottom: 2px solid #dee2e6;
+  color: var(--fs-text-2);
+  border-bottom: 1px solid var(--fs-border);
   padding-bottom: 0.5rem;
 }
 
 .grand-total p {
-  font-size: 2rem;
-  font-weight: bold;
-  color: #009879;
+  font-size: var(--fs-text-2xl);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
   margin: 0;
 }
 
@@ -38,18 +38,18 @@
 }
 
 .period-item {
-  background-color: #fff;
+  background-color: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
   padding: 1rem;
-  border-radius: 5px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+  border-radius: var(--fs-radius-md);
 }
 
 .period-item strong {
-  color: #343a40;
+  color: var(--fs-text);
 }
 
 .period-change {
-  font-size: 0.9rem;
+  font-size: var(--fs-text-sm);
   margin-top: 0.5rem;
   display: flex;
   align-items: center;
@@ -57,11 +57,13 @@
 }
 
 .period-change > .change-positive {
-  color: #28a745; /* Green for positive */
+  color: var(--fs-text);
 }
+
 .period-change > .change-negative {
-  color: #dc3545; /* Red for negative */
+  color: var(--fs-text);
 }
+
 .period-change > .change-neutral {
-  color: #6c757d; /* Gray for neutral/N/A */
+  color: var(--fs-text-3);
 }

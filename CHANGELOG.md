@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed - UI Phase 12A: Cleanup & Consolidation
+- **Unconditional Dark Theme (D22 Constraint 4)**: Removed `THEMED_PATTERNS` / `isThemedRoute` allowlist gating from `ProtectedRoute.js` and the per-page theme toggle from `LandingPage.js`; `App.js` now applies `document.documentElement.dataset.fsTheme = 'dark'` unconditionally on every route and `<main>` always receives `.fs-page`.
+- **Theme Consolidation**: Merged `theme-components.css` into `theme.css`, deleted `theme-components.css` and its `index.js` import, removed the `stylelint-disable` block and fallback hex/pill literals from `theme.css`, and centralized shared component tone/accent rules in `theme.css`.
+- **Full-Repo CSS Hygiene**: Tokenized the 11 shared legacy component stylesheets, shell/common stylesheets, `Trades.css`, `Expenditure.css`, `ExpenditureSubNav.css`, `BudgetsPage.css`, `RecurringBills.css`, `RecurringSuggestionsPage.css`, and `RulesPage.css` (with `@media print` in `ComprehensiveReport.css` preserved per §13 Non-Goals), achieving 0 Stylelint errors, 0 `lint-tones.js` violations, and 0 regressions across all 63 CSS files.
+
 ### Changed - UI Phase 11A: Landing, Login & 2FA (Checkpoint #9)
 - **Editorial Dark Graphite Landing & Auth Card**: Replaced the legacy purple gradient, blurred neon orbs, floating dots, and frosted glassmorphism in `LandingPage.js` / `LandingPage.css` with a clean two-column dark graphite split on `--fs-bg` (`#101114`), Frame 02 Variant B authentication card, explicit `<label htmlFor>` fields, `<Badge tone="negative">Error</Badge>` inline alerts, programmatic 2FA input focus, mobile-first card ordering (`<= 768px`), synchronous `useLayoutEffect` `data-fs-theme="dark"` gating, and removed `src/pages/LandingPage.js` from `frontend/.eslintignore`.
 

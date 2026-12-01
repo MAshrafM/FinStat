@@ -1,5 +1,5 @@
 // frontend/src/App.js
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute'; // Keep standard import for immediate auth evaluation
 import { ToastProvider } from './context/ToastContext';
@@ -7,7 +7,6 @@ import { AuthProvider } from './context/AuthContext';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { Loading } from './components/ui';
 import './App.css';
-import './components/Table.css';
 
 const LandingPage = React.lazy(() => import('./pages/LandingPage'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
@@ -109,6 +108,13 @@ const LoanDetailPage = React.lazy(() => import('./pages/lending/LoanDetailPage')
 const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'));
 
 function App() {
+  // Phase 12A / D22 Constraint 4: Apply data-fs-theme="dark" unconditionally across all routes
+  useLayoutEffect(() => {
+    if (!document.documentElement.dataset.fsTheme) {
+      document.documentElement.dataset.fsTheme = 'dark';
+    }
+  }, []);
+
   return (
     <ErrorBoundary>
       <ToastProvider>

@@ -154,12 +154,16 @@
 }
 
 /* Cell alignment helpers */
+.fs-page .recurring-bills-table th.cell-right,
+.fs-page .recurring-bills-table td.cell-right,
 .fs-page .cell-right {
-  text-align: right !important;
+  text-align: right;
 }
 
+.fs-page .recurring-bills-table th.cell-center,
+.fs-page .recurring-bills-table td.cell-center,
 .fs-page .cell-center {
-  text-align: center !important;
+  text-align: center;
 }
 
 /* D19 Mobile Collapse at <= 768px */

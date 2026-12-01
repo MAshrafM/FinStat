@@ -1,25 +1,23 @@
 /* frontend/src/components/common/ConfirmModal.css */
 .confirm-modal-overlay {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.55);
+  inset: 0;
+  background-color: var(--fs-scrim);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 1100;
-  backdrop-filter: blur(2px);
+  z-index: var(--fs-z-modal);
   animation: confirmFadeIn 0.15s ease-out;
 }
 
 .confirm-modal-content {
-  background: #ffffff;
-  border-radius: 12px;
+  background: var(--fs-surface);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
   width: 90%;
   max-width: 440px;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--fs-shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -28,14 +26,14 @@
 
 .confirm-modal-header {
   padding: 1.25rem 1.5rem 0.75rem;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--fs-border);
 }
 
 .confirm-modal-title {
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: #0f172a;
+  font-size: var(--fs-text-lg);
+  font-weight: var(--fs-weight-semibold);
+  color: var(--fs-text);
 }
 
 .confirm-modal-body {
@@ -44,9 +42,9 @@
 
 .confirm-modal-message {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-text-base);
   line-height: 1.5;
-  color: #475569;
+  color: var(--fs-text-2);
 }
 
 .confirm-modal-actions {
@@ -54,60 +52,59 @@
   justify-content: flex-end;
   gap: 0.75rem;
   padding: 1rem 1.5rem 1.25rem;
-  background-color: #f8fafc;
-  border-top: 1px solid #f1f5f9;
+  background-color: var(--fs-surface-sunken);
+  border-top: 1px solid var(--fs-border);
 }
 
 .confirm-modal-btn {
   padding: 0.5rem 1.125rem;
-  border-radius: 6px;
-  font-size: 0.875rem;
-  font-weight: 500;
+  border-radius: var(--fs-radius-sm);
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-medium);
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .confirm-modal-btn:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
+  outline: var(--fs-focus-ring);
+  outline-offset: var(--fs-focus-offset);
 }
 
 .confirm-modal-btn:disabled {
-  opacity: 0.6;
+  opacity: var(--fs-disabled-opacity);
   cursor: not-allowed;
 }
 
 .confirm-modal-btn-cancel {
-  background-color: #ffffff;
-  border-color: #cbd5e1;
-  color: #334155;
+  background-color: var(--fs-surface-raised);
+  border-color: var(--fs-border-control);
+  color: var(--fs-text);
 }
 
 .confirm-modal-btn-cancel:hover:not(:disabled) {
-  background-color: #f1f5f9;
-  border-color: #94a3b8;
+  border-color: var(--fs-border-strong);
 }
 
 .confirm-modal-btn-primary {
-  background-color: #2563eb;
-  color: #ffffff;
+  background-color: var(--fs-action-bg);
+  color: var(--fs-action-text);
 }
 
 .confirm-modal-btn-primary:hover:not(:disabled) {
-  background-color: #1d4ed8;
+  background-color: var(--fs-action-hover);
 }
 
 .confirm-modal-btn-danger {
-  background-color: #dc2626;
-  color: #ffffff;
+  background-color: var(--fs-danger);
+  color: var(--fs-ink);
 }
 
 .confirm-modal-btn-danger:hover:not(:disabled) {
-  background-color: #b91c1c;
+  background-color: var(--fs-danger-hover);
 }
 
 @keyframes confirmFadeIn {
@@ -125,4 +122,3 @@
     opacity: 1;
   }
 }
-

@@ -1,6 +1,6 @@
 // frontend/src/components/ProtectedRoute.js
-import React, { useState, useMemo, useLayoutEffect } from 'react';
-import { Navigate, Outlet, useLocation, matchPath } from 'react-router-dom';
+import React, { useState, useMemo } from 'react';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import { useAuth } from '../context/AuthContext';
@@ -13,80 +13,6 @@ import { CurrProvider } from '../context/CurrContext';
 import { BankProvider } from '../context/BankContext';
 import { CreditProvider } from '../context/CreditContext';
 import { Loading } from './ui';
-
-// Themed routes allowlist (Phase 3A: '/dashboard', Phase 4A: '/expenditures', Phase 4B: forms, Phase 4C: cluster, Phase 5A: payroll profiles and rules, Phase 5B: paycheck log, Phase 6A: portfolio, Phase 6B: rebalancing & financial reports, Phase 7A: trades, Phase 7B: corporate actions, Phase 7C: mutual funds, Phase 8A: gold wallet and purchasing power, Phase 8B: certificates log, Phase 8C: certificates detail & forms, Phase 8D: currency)
-export const THEMED_PATTERNS = [
-  '/dashboard',
-  '/expenditures',
-  '/expenditures/new',
-  '/expenditures/edit/:id',
-  '/expenditures/rules',
-  '/expenditures/budgets',
-  '/expenditures/recurring',
-  '/expenditures/bills',
-  '/expenditure-analysis',
-  '/salary/profiles',
-  '/salary/rules',
-  '/salary/paychecks',
-  '/salary/paychecks/new',
-  '/salary/paychecks/edit/:id',
-  '/salary-profile/history',
-  '/salary-profile/edit',
-  '/salary-profile/history/edit/:historyId',
-  '/salary-profile/update',
-  '/analysis/payroll',
-  '/salary/simulator',
-  '/portfolio',
-  '/portfolio/rebalancing',
-  '/reports/financial',
-  '/trades',
-  '/trades/add',
-  '/trades/edit/:id',
-  '/trade-summary',
-  '/corporate-actions',
-  '/corporate-actions/wizard',
-  '/mutual-funds',
-  '/mutual-funds/new',
-  '/mutual-funds/edit/:id',
-  '/mutual-funds/summary',
-  '/gold-wallet',
-  '/gold-wallet/new',
-  '/gold-wallet/edit/:id',
-  '/gold-wallet/summary',
-  '/analytics/purchasing-power',
-  '/certificates',
-  '/certificates/:id',
-  '/certificates/new',
-  '/certificates/edit/:id',
-  '/currency',
-  '/currency/:id',
-  '/currency/new',
-  '/currency/edit/:id',
-  '/real-estate',
-  '/real-estate/new',
-  '/real-estate/edit/:id',
-  '/credit-cards',
-  '/credit-cards/statements',
-  '/credit-cards/debt-payoff',
-  '/credit-cards/reconcile',
-  '/lending',
-  '/lending/persons/:id',
-  '/lending/loans/:id',
-  '/profile',
-  '/settings',
-  '/settings/recycle-bin',
-  '/security',
-  '/admin',
-  '/admin/tax-brackets',
-  '/admin/social-insurance',
-  '/admin/backup',
-];
-
-export const isThemedRoute = (pathname) => {
-  return THEMED_PATTERNS.some((pattern) =>
-    matchPath({ path: pattern, end: true }, pathname)
-  );
-};
 // Route configuration for better maintainability
 const ROUTE_CONFIG = {
   basicRoutes: ['/portfolio', '/salary-profile', '/paycheck-log', '/expenditures', '/trades', '/real-estate', '/real-estate/new', '/real-estate/edit', '/analysis/payroll', '/salary/rules', '/lending'],
@@ -159,20 +85,6 @@ const ProtectedRoute = () => {
     [location.pathname]
   );
 
-  const themed = isThemedRoute(location.pathname);
-
-  // Synchronous theme gating — runs before browser paint, avoiding flash-of-unstyled-shell
-  useLayoutEffect(() => {
-    if (themed) {
-      document.documentElement.dataset.fsTheme = 'dark';
-    } else {
-      delete document.documentElement.dataset.fsTheme;
-    }
-    return () => {
-      delete document.documentElement.dataset.fsTheme;
-    };
-  }, [themed]);
-
   if (!token) {
     return <Navigate to="/" replace />;
   }
@@ -203,9 +115,9 @@ const ProtectedRoute = () => {
       <main
         id="main-content"
         tabIndex={-1}
-        className={`main-content ${sidebarOpen ? 'sidebar-open' : ''} ${
+        className={`main-content fs-page ${sidebarOpen ? 'sidebar-open' : ''} ${
           isFullBleedPage ? 'full-bleed' : ''
-        } ${themed ? 'fs-page' : ''}`}
+        }`}
       >
         <ViewOnlyBanner />
         <React.Suspense fallback={<Loading variant="route" text="Loading session..." />}>

@@ -270,6 +270,7 @@ html[data-fs-theme] .report-error p {
    Print Stylesheet (@media print)
    Preserved verbatim per §13 Non-Goals
    ========================================================= */
+/* stylelint-disable declaration-no-important, color-no-hex -- Print stylesheet (@media print) preserved per §13 Non-Goals for physical white-paper output */
 @media print {
   @page {
     size: A4 portrait;
@@ -416,3 +417,4 @@ html[data-fs-theme] .report-error p {
     print-color-adjust: exact;
   }
 }
+/* stylelint-enable declaration-no-important, color-no-hex */

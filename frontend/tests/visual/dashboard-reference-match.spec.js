@@ -98,12 +98,14 @@ test.describe('Dashboard Reference Match (Live /dashboard vs Frame 03)', () => {
     expect(cumulativeLayoutShift).toBeLessThanOrEqual(0.1);
   });
 
-  test('unthemed route (/trades) has 0 font requests (S2 font isolation)', async ({ page }) => {
+  test('all routes including /trades receive unconditional dark theme and load fonts (Phase 12A)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/trades', { waitUntil: 'networkidle' });
+    const themeAttr = await page.evaluate(() => document.documentElement.getAttribute('data-fs-theme'));
+    expect(themeAttr).toBe('dark');
     const fontRequests = await page.evaluate(() => {
       return performance.getEntriesByType('resource').filter(r => r.name.match(/\.(?:woff2?|ttf|otf)$/i)).length;
     });
-    expect(fontRequests).toBe(0);
+    expect(fontRequests).toBeGreaterThanOrEqual(1);
   });
 });

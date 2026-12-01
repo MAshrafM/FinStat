@@ -244,12 +244,16 @@
   background: var(--fs-chrome);
 }
 
+.fs-page .budget-table th.cell-right,
+.fs-page .budget-table td.cell-right,
 .fs-page .cell-right {
-  text-align: right !important;
+  text-align: right;
 }
 
+.fs-page .budget-table th.cell-center,
+.fs-page .budget-table td.cell-center,
 .fs-page .cell-center {
-  text-align: center !important;
+  text-align: center;
 }
 
 .fs-page .table-actions {

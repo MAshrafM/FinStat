@@ -2015,24 +2015,24 @@ Highest concentration and highest risk: 190 inline styles in five files, plus ca
 
 #### 12A — Cleanup and consolidation
 
-- [ ] Delete the allowlist conditional (which routes receive data-fs-theme). Preserve <html data-fs-theme="dark"> application unconditionally — the attribute stays applied on every route; only the logic that decided whether to apply it is removed. This preserves the multi-theme mechanism per D22 constraint 4.
-- [ ] Merge `theme-components.css` into `theme.css` and delete the legacy shared rules it shadowed. One hand-written theme file remains, alongside generated `tokens.css` (E1, K1).
-- [ ] Convert or delete the 11 shared legacy CSS files (see §4.16 and §8.1: `components/Table.css`, `components/Form.css`, `components/Modal.css`, `components/common/ConfirmModal.css`, `components/common/ViewOnlyBanner.css`, `components/common/ProtectedAction.css`, `components/PaginationControls.css`, `components/SummaryRow.css`, `components/AnalysisCard.css`, `components/salary/ComponentTable.css`, `components/common/UndoToast.css`) by migrating any remaining selectors into `theme.css` with tokenized values and zeroing out raw hex and `!important`.
-- [ ] Remove the now-dead toggle code from `ProtectedRoute` and the per-page attribute handling from `LandingPage`.
-- [ ] Eliminate remaining raw hex in page CSS: `#009879`, `#007a63`, `#2c3e50`, `#f8f9fa`, `#ddd`, `#ccc`, `#e9ecef`, `#ffffff`/`#fff` as surfaces, `background: white`.
-- [ ] Remove the stylelint-disable declaration-property-value-allowed-list, color-no-hex block from theme.css and eliminate the loading-fallback hex values.
-- [ ] Remove all remaining `!important`; if one is unavoidable, document why in the file.
-- [ ] Consolidate duplicated selectors into `theme.css`: `.page-header` (5 definitions), `.btn-primary` (6), `.btn-secondary`, `.form-group` (7), `.modal-content` (3), `.summary-item`, `.nav-button`.
-- [ ] Remove per-page overrides that duplicate tokens.
-- [ ] Remove the dual-mode branches now that every cluster is fully converted (including verifying PaycheckFormPage.css temporary legacy compatibility block was purged in Phase 5D and passes full stylelint with 0 disables).
-- [ ] Ensure no CSS file relies on import order for correctness.
-- [ ] Run stylelint and the hex grep repo-wide — this is the first branch where a full-repo run is expected to pass.
-- [ ] Delete dead CSS (including any orphans missed in 5A).
-- [ ] Confirm the 33 breakpoint values have been reduced to the token set or documented exceptions.
-- [ ] Search the repo for `backdrop-filter`, `gradient(`, and `background-clip: text` — all must be 0 outside the reference frames.
-- [ ] Search for `#14b8a6` — it must appear only in `tokens.json` and `tokens.css`, never in a page CSS file. Page CSS names `--fs-accent`, never the hex.
-- [ ] Search for `overflow-x: scroll` in page CSS — any remaining instance must be documented as a ≥ 12-column audit-log exception per I6, as waiver **W-7C-1** for `.mf-table-wrap` in `frontend/src/pages/mutual-funds/MutualFunds.css` (8-column MF log and 9-column MF holdings summary, per 7A `2624f2b` / 7B precedent), or as waiver **W-8A-1** for `.gold-summary-page .gold-table-wrap` in `frontend/src/pages/gold/GoldWallet.css` (8-column summary); `.gold-log-page .gold-table-wrap` uses the ≥12-column audit-log exception and `PurchasingPowerChart.css` has none. Page-level overflow remains prohibited at 390px.
-- [ ] Audit every `border-radius`: nothing above 8 px except `var(--fs-radius-pill)` on status chips and avatars; literal `999px` and `50%` are banned.
+- [x] Delete the allowlist conditional (which routes receive data-fs-theme). Preserve <html data-fs-theme="dark"> application unconditionally — the attribute stays applied on every route; only the logic that decided whether to apply it is removed. This preserves the multi-theme mechanism per D22 constraint 4.
+- [x] Merge `theme-components.css` into `theme.css` and delete the legacy shared rules it shadowed. One hand-written theme file remains, alongside generated `tokens.css` (E1, K1).
+- [x] Convert or delete the 11 shared legacy CSS files (see §4.16 and §8.1: `components/Table.css`, `components/Form.css`, `components/Modal.css`, `components/common/ConfirmModal.css`, `components/common/ViewOnlyBanner.css`, `components/common/ProtectedAction.css`, `components/PaginationControls.css`, `components/SummaryRow.css`, `components/AnalysisCard.css`, `components/salary/ComponentTable.css`, `components/common/UndoToast.css`) by migrating any remaining selectors into `theme.css` with tokenized values and zeroing out raw hex and `!important`.
+- [x] Remove the now-dead toggle code from `ProtectedRoute` and the per-page attribute handling from `LandingPage`.
+- [x] Eliminate remaining raw hex in page CSS: `#009879`, `#007a63`, `#2c3e50`, `#f8f9fa`, `#ddd`, `#ccc`, `#e9ecef`, `#ffffff`/`#fff` as surfaces, `background: white`.
+- [x] Remove the stylelint-disable declaration-property-value-allowed-list, color-no-hex block from theme.css and eliminate the loading-fallback hex values.
+- [x] Remove all remaining `!important`; if one is unavoidable, document why in the file. (`@media print` in `ComprehensiveReport.css` preserved per §13 Non-Goals with documented scoped disable.)
+- [x] Consolidate duplicated selectors into `theme.css`: `.page-header` (5 definitions), `.btn-primary` (6), `.btn-secondary`, `.form-group` (7), `.modal-content` (3), `.summary-item`, `.nav-button`.
+- [x] Remove per-page overrides that duplicate tokens.
+- [x] Remove the dual-mode branches now that every cluster is fully converted (including verifying PaycheckFormPage.css temporary legacy compatibility block was purged in Phase 5D and passes full stylelint with 0 disables).
+- [x] Ensure no CSS file relies on import order for correctness.
+- [x] Run stylelint and the hex grep repo-wide — this is the first branch where a full-repo run is expected to pass.
+- [x] Delete dead CSS (including any orphans missed in 5A).
+- [x] Confirm the 33 breakpoint values have been reduced to the token set or documented exceptions.
+- [x] Search the repo for `backdrop-filter`, `gradient(`, and `background-clip: text` — all must be 0 outside the reference frames.
+- [x] Search for `#14b8a6` — it must appear only in `tokens.json` and `tokens.css`, never in a page CSS file. Page CSS names `--fs-accent`, never the hex.
+- [x] Search for `overflow-x: scroll` in page CSS — any remaining instance must be documented as a ≥ 12-column audit-log exception per I6, as waiver **W-7C-1** for `.mf-table-wrap` in `frontend/src/pages/mutual-funds/MutualFunds.css` (8-column MF log and 9-column MF holdings summary, per 7A `2624f2b` / 7B precedent), or as waiver **W-8A-1** for `.gold-summary-page .gold-table-wrap` in `frontend/src/pages/gold/GoldWallet.css` (8-column summary); `.gold-log-page .gold-table-wrap` uses the ≥12-column audit-log exception and `PurchasingPowerChart.css` has none. Page-level overflow remains prohibited at 390px.
+- [x] Audit every `border-radius`: nothing above 8 px except `var(--fs-radius-pill)` on status chips and avatars; literal `999px` and `50%` are banned.
 
 **Exit gate Phase 12:** every route themed; hex = 0; `!important` = 0; blur = 0; gradients = 0; radius ceiling holds; full-repo lint passes; build/tests/lint/axe/screenshots.
 

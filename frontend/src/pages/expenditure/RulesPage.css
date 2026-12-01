@@ -159,7 +159,7 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: var(--fs-scrim, rgba(0, 0, 0, 0.72));
+  background: var(--fs-scrim);
   backdrop-filter: none;
   display: flex;
   align-items: center;
