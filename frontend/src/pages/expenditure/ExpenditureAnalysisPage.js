@@ -482,7 +482,7 @@ const ExpenditureAnalysisPage = () => {
               { label: 'Savings', value: formatCurrency(overallSummary.volumeByType.S) },
             ])}
           >
-            <Pie data={overallPieChartData} options={pieChartOptions} />
+            <Pie data={overallPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 1 */}
@@ -541,7 +541,7 @@ const ExpenditureAnalysisPage = () => {
               { label: 'Savings', value: formatCurrency(dataForYear.volumeByType.S) },
             ])}
           >
-            <Pie data={yearlyPieChartData} options={pieChartOptions} />
+            <Pie data={yearlyPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 2 */}
@@ -602,7 +602,7 @@ const ExpenditureAnalysisPage = () => {
               value: formatCurrency(overallCategoryValues[i]),
             })))}
           >
-            <Pie data={overallCategoryPieChartData} options={pieChartOptions} />
+            <Pie data={overallCategoryPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 3 */}
@@ -644,7 +644,7 @@ const ExpenditureAnalysisPage = () => {
               value: formatCurrency(yearlyCategoryValues[i]),
             })))}
           >
-            <Pie data={yearlyCategoryPieChartData} options={pieChartOptions} />
+            <Pie data={yearlyCategoryPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 4 */}
@@ -688,7 +688,7 @@ const ExpenditureAnalysisPage = () => {
           })))}
         >
           <div className="ex-chart-container">
-            <Bar options={barChartOptions} data={barChartData} />
+            <Bar options={barChartOptions} data={barChartData} aria-hidden="true" />
           </div>
         </div>
 

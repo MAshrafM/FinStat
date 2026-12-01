@@ -425,7 +425,7 @@ const TradeSummaryPage = () => {
                 </div>
                 ) : (
                 /* Desktop Dense Table (>768px, Reference Frame 01) */
-                <div className="trades-desktop-table table-container">
+                <div className="trades-desktop-table table-container" tabIndex={0} role="region" aria-label="Open positions table">
                     <table className="styled-table">
                     <thead>
                         <tr>
@@ -680,7 +680,7 @@ const TradeSummaryPage = () => {
                 </div>
                 ) : (
                 /* Desktop Dense Table (>768px, Reference Frame 01) */
-                <div className="trades-desktop-table table-container">
+                <div className="trades-desktop-table table-container" tabIndex={0} role="region" aria-label="Closed positions table">
                     <table className="styled-table">
                     <thead>
                         <tr>
