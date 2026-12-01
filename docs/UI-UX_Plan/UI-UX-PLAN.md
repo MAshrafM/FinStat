@@ -1107,7 +1107,7 @@ A checkpoint is a rendered screen the developer opens and approves, not a token 
 | 6 | 8A | `/gold-wallet` | frame 1 (Variant B) — Approved by User (2026-11-26) |
 | 7 | 9A | `/credit-cards` | frame 2 (Variant B) — Approved by User (2026-11-28, two-part evidence) |
 | 8 | 10A | `/profile` | frame 2 (Variant B) — Approved by User (2026-11-28) |
-| 9 | 11A | Landing / login | frame 2 (Variant B) |
+| 9 | 11A | Landing / login | frame 2 (Variant B) — Approved by User (2026-12-01) |
 
 All variants are finalized as Variant B at the 1B walkthrough. Variant A artifacts remain in the reference frames for historical comparison (via an in-browser toggle) but the acceptance target for every cluster start is Variant B. A sub-phase whose rendered screen matches Variant A's pattern instead of Variant B's will fail its taste checkpoint.
 
@@ -1997,15 +1997,15 @@ Highest concentration and highest risk: 190 inline styles in five files, plus ca
 
 `LandingPage` is the login + 2FA surface and the catch-all route, not a marketing page. It sits outside `ProtectedRoute`, so it sets the gated attribute itself.
 
-- [ ] Apply `.fs-page` on the Landing root and set `data-fs-theme="dark"`; clear it on unmount.
-- [ ] `LandingPage.css` — replace the `#1e293b → #581c87` gradient with flat `--fs-bg`; hero, cards, CTA buttons → `.fs-*`.
-- [ ] `LandingPage.js` — remove inline colours; keep marketing copy, login, 2FA, and password reveal behaviour unchanged.
-- [ ] Verify: initial login, wrong credentials, 2FA required, 2FA invalid, 2FA success, loading and error states.
-- [ ] Decide the unknown-URL experience: keep the catch-all login render, or add a themed 404 later (§13).
-- [ ] Verify keyboard order and focus visibility on the login form.
-- [ ] Verify the gated body rule covers the full-height login background with no light band at the bottom.
+- [x] Apply `.fs-page` on the Landing root and set `data-fs-theme="dark"`; clear it on unmount.
+- [x] `LandingPage.css` — replace the `#1e293b → #581c87` gradient with flat `--fs-bg`; hero, cards, CTA buttons → `.fs-*`.
+- [x] `LandingPage.js` — remove inline colours; keep marketing copy, login, 2FA, and password reveal behaviour unchanged.
+- [x] Verify: initial login, wrong credentials, 2FA required, 2FA invalid, 2FA success, loading and error states.
+- [x] Decide the unknown-URL experience: keep the catch-all login render (Option A, I1), or add a themed 404 later (§13).
+- [x] Verify keyboard order and focus visibility on the login form.
+- [x] Verify the gated body rule covers the full-height login background with no light band at the bottom. *(Signed off by User 2026-12-01 — Gate 19 + Checkpoint #9.)*
 
-**Exit gate Phase 11:** 1 route themed; auth/2FA flows pass; build/tests/lint/axe/screenshots.
+**Exit gate Phase 11:** 1 route themed; auth/2FA flows pass; build/tests/lint/axe/screenshots. *(Complete 2026-12-01.)*
 
 **User-facing acceptance criterion:** "A user can sign in with and without 2FA on a phone, with readable errors and visible focus."
 

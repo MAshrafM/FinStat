@@ -1,11 +1,39 @@
 // frontend/src/pages/LandingPage.js
-import React, { useState, useEffect } from 'react';
-import { ChevronRight, DollarSign, TrendingUp, Shield, Smartphone, Eye, EyeOff, KeyRound, ArrowLeft } from 'lucide-react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  ChevronRight,
+  DollarSign,
+  TrendingUp,
+  Shield,
+  Smartphone,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ArrowLeft,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { loginUser, login2FA } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
-import { Loading } from '../components/ui';
+import { Badge, Loading } from '../components/ui';
 import './LandingPage.css';
+
+const FEATURES = [
+  {
+    icon: TrendingUp,
+    title: 'Smart Analytics',
+    desc: 'Portfolio, payroll, and cash-flow intelligence in one disciplined ledger.',
+  },
+  {
+    icon: Shield,
+    title: 'Bank-Level Security',
+    desc: 'TOTP two-factor authentication, encrypted secrets, and strict role-based access.',
+  },
+  {
+    icon: Smartphone,
+    title: 'Mobile First',
+    desc: 'Fast, responsive workflows engineered for desktop precision and phone ergonomics.',
+  },
+];
 
 const LandingPage = () => {
   const [username, setUsername] = useState('');
@@ -13,7 +41,6 @@ const LandingPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
   // 2FA state
   const [require2FA, setRequire2FA] = useState(false);
@@ -22,15 +49,35 @@ const LandingPage = () => {
   const [isBackupCodeMode, setIsBackupCodeMode] = useState(false);
   const [backupCode, setBackupCode] = useState('');
 
+  const totpInputRef = useRef(null);
+  const backupInputRef = useRef(null);
+
   const navigate = useNavigate();
   const { login, token: authToken } = useAuth();
 
+  // Synchronous D22 theme gate — LandingPage sits outside ProtectedRoute (§6.15:2000)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.fsTheme = 'dark';
+    return () => {
+      delete document.documentElement.dataset.fsTheme;
+    };
+  }, []);
+
   useEffect(() => {
-    setMounted(true);
     if (authToken) {
       navigate('/dashboard', { replace: true });
     }
   }, [authToken, navigate]);
+
+  // Programmatic focus for 2FA / backup code input (replaces autoFocus for a11y)
+  useEffect(() => {
+    if (!require2FA) return;
+    if (isBackupCodeMode) {
+      backupInputRef.current?.focus();
+    } else {
+      totpInputRef.current?.focus();
+    }
+  }, [require2FA, isBackupCodeMode]);
 
   const completeLogin = (data) => {
     login(data.token, data.user);
@@ -99,281 +146,248 @@ const LandingPage = () => {
     setTempToken('');
     setTotpCode('');
     setBackupCode('');
+    setIsBackupCodeMode(false);
     setError('');
   };
 
-  const features = [
-    { icon: TrendingUp, title: 'Smart Analytics', desc: 'AI-powered financial insights' },
-    { icon: Shield, title: 'Bank-Level Security', desc: 'TOTP 2FA, encrypted secrets & RBAC' },
-    { icon: Smartphone, title: 'Mobile First', desc: 'Seamless cross-platform experience' },
-  ];
-
   return (
-    <div className="landing-container">
-      {/* Animated background elements */}
-      <div className="background-effects">
-        <div className={`bg-blur-1 ${mounted ? 'animate-in' : ''}`}></div>
-        <div className={`bg-blur-2 ${mounted ? 'animate-in' : ''}`}></div>
-        <div className={`bg-blur-3 ${mounted ? 'animate-in' : ''}`}></div>
-      </div>
-
-      {/* Grid pattern overlay */}
-      <div className="grid-overlay"></div>
-
-      <div className="content-wrapper">
-        {/* Left side - Hero content */}
-        <div className="hero-section">
-          <div className={`hero-content ${mounted ? 'animate-in' : ''}`}>
-            <div className="brand-header">
-              <div className="brand-icon">
-                <DollarSign size={24} color="white" />
-              </div>
-              <h1 className="brand-title">Finance Stat</h1>
+    <div className="fs-page landing-container">
+      <main className="landing-shell" id="main-content">
+        {/* Editorial Brand Header */}
+        <header className="landing-brand-block">
+          <div className="landing-brand-row">
+            <div className="landing-brand-mark" aria-hidden="true">
+              <DollarSign size={20} />
             </div>
-
-            <h2 className="hero-title">
-              Your Money,
-              <br />
-              <span className="gradient-text">Simplified</span>
-            </h2>
-
-            <p className="hero-description">
-              Take control of your financial future with intelligent tracking, smart budgeting, and
-              enterprise-grade security.
-            </p>
-
-            {/* Features */}
-            <div className="features-list">
-              {features.map((feature, index) => (
-                <div
-                  key={index}
-                  className={`feature-item ${mounted ? 'animate-in' : ''}`}
-                  style={{ animationDelay: `${index * 200}ms` }}
-                >
-                  <div className="feature-icon">
-                    <feature.icon size={20} color="#c084fc" />
-                  </div>
-                  <div className="feature-content">
-                    <h4>{feature.title}</h4>
-                    <p>{feature.desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <h1 className="landing-brand-name">Finance Stat</h1>
+            <Badge>Personal Finance Terminal</Badge>
           </div>
-        </div>
 
-        {/* Right side - Login / 2FA form */}
-        <div className="login-section">
-          <div className={`login-container ${mounted ? 'animate-in' : ''}`}>
-            <div className="login-box">
-              {!require2FA ? (
-                <>
-                  <div className="login-header">
-                    <h3 className="login-title">Welcome Back</h3>
-                    <p className="login-subtitle">Sign in to your account</p>
+          <h2 className="landing-hero-title">
+            Your Money,
+            <span className="landing-hero-sub">Simplified.</span>
+          </h2>
+
+          <p className="landing-hero-desc">
+            Take control of your financial future with intelligent tracking, smart budgeting, and
+            enterprise-grade security.
+          </p>
+        </header>
+
+        {/* Architectural Divider (desktop) */}
+        <div className="landing-divider" aria-hidden="true" />
+
+        {/* Capabilities Column */}
+        <section className="landing-features-block" aria-label="Platform capabilities">
+          <ul className="landing-features-list">
+            {FEATURES.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <li key={feature.title} className="landing-feature-card">
+                  <div className="landing-feature-icon" aria-hidden="true">
+                    <Icon size={18} />
+                  </div>
+                  <div className="landing-feature-copy">
+                    <h3 className="landing-feature-title">{feature.title}</h3>
+                    <p className="landing-feature-desc">{feature.desc}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* Auth Card Column (Frame 02 Variant B) */}
+        <section className="landing-auth-block" aria-label="Account authentication">
+          <div className="landing-auth-card">
+            {!require2FA ? (
+              <>
+                <div className="landing-auth-header">
+                  <h2 className="landing-auth-title">Welcome Back</h2>
+                  <p className="landing-auth-subtitle">Sign in to your workspace</p>
+                </div>
+
+                <form onSubmit={handleInitialLogin} className="landing-form" noValidate>
+                  <div className="landing-field">
+                    <label htmlFor="login-username" className="landing-label">
+                      Username
+                    </label>
+                    <input
+                      id="login-username"
+                      type="text"
+                      placeholder="Username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="landing-input"
+                      autoComplete="username"
+                      required
+                    />
                   </div>
 
-                  <form onSubmit={handleInitialLogin} className="form-container">
-                    <div className="form-group">
+                  <div className="landing-field">
+                    <label htmlFor="login-password" className="landing-label">
+                      Password
+                    </label>
+                    <div className="landing-password-wrap">
                       <input
-                        type="text"
-                        placeholder="Username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        className="form-input"
-                        autoComplete="username"
-                        required
-                      />
-                    </div>
-
-                    <div className="form-group">
-                      <input
+                        id="login-password"
                         type={showPassword ? 'text' : 'password'}
                         placeholder="Password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="form-input"
-                        style={{ paddingRight: '48px' }}
+                        className="landing-input landing-input-password"
                         autoComplete="current-password"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="password-toggle"
+                        className="landing-password-toggle"
                         aria-label="Toggle password visibility"
+                        aria-pressed={showPassword}
                       >
-                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                        {showPassword ? (
+                          <EyeOff size={18} aria-hidden="true" />
+                        ) : (
+                          <Eye size={18} aria-hidden="true" />
+                        )}
                       </button>
                     </div>
-
-                    {error && <div className="error-message">{error}</div>}
-
-                    <button
-                      type="submit"
-                      disabled={isLoading}
-                      className="login-button"
-                    >
-                      {isLoading ? (
-                        <Loading variant="inline" />
-                      ) : (
-                        <>
-                          <span>Sign In</span>
-                          <ChevronRight size={16} />
-                        </>
-                      )}
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <>
-                  <div className="login-header">
-                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-                      <div
-                        style={{
-                          width: '48px',
-                          height: '48px',
-                          borderRadius: '50%',
-                          background: 'rgba(168, 85, 247, 0.15)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#c084fc',
-                        }}
-                      >
-                        <KeyRound size={26} />
-                      </div>
-                    </div>
-                    <h3 className="login-title">Two-Factor Authentication</h3>
-                    <p className="login-subtitle">
-                      {isBackupCodeMode
-                        ? 'Enter an 8-character backup code'
-                        : 'Enter the 6-digit code from your authenticator app'}
-                    </p>
                   </div>
 
-                  <form onSubmit={handle2FASubmit} className="form-container">
-                    {!isBackupCodeMode ? (
-                      <div className="form-group">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          maxLength={6}
-                          placeholder="000000"
-                          value={totpCode}
-                          onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
-                          className="form-input"
-                          style={{
-                            textAlign: 'center',
-                            fontSize: '1.4rem',
-                            letterSpacing: '6px',
-                            fontWeight: '600',
-                          }}
-                          autoFocus
-                          required
-                        />
-                      </div>
+                  {error && (
+                    <div className="landing-error-banner" role="alert">
+                      <Badge tone="negative">Error</Badge>
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="fs-btn fs-btn-primary landing-submit-btn"
+                  >
+                    {isLoading ? (
+                      <Loading variant="inline" text="Signing in..." />
                     ) : (
-                      <div className="form-group">
-                        <input
-                          type="text"
-                          maxLength={8}
-                          placeholder="XXXXXXXX"
-                          value={backupCode}
-                          onChange={(e) => setBackupCode(e.target.value.toUpperCase())}
-                          className="form-input"
-                          style={{
-                            textAlign: 'center',
-                            fontSize: '1.2rem',
-                            letterSpacing: '4px',
-                            fontWeight: '600',
-                            textTransform: 'uppercase',
-                          }}
-                          autoFocus
-                          required
-                        />
-                      </div>
+                      <>
+                        <span>Sign In</span>
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </>
                     )}
+                  </button>
+                </form>
+              </>
+            ) : (
+              <>
+                <div className="landing-auth-header landing-auth-header-2fa">
+                  <div className="landing-2fa-emblem" aria-hidden="true">
+                    <KeyRound size={22} />
+                  </div>
+                  <h2 className="landing-auth-title">Two-Factor Authentication</h2>
+                  <p className="landing-auth-subtitle">
+                    {isBackupCodeMode
+                      ? 'Enter an 8-character backup code'
+                      : 'Enter the 6-digit code from your authenticator app'}
+                  </p>
+                </div>
 
-                    {error && <div className="error-message">{error}</div>}
+                <form onSubmit={handle2FASubmit} className="landing-form" noValidate>
+                  {!isBackupCodeMode ? (
+                    <div className="landing-field">
+                      <label htmlFor="login-totp-code" className="landing-label">
+                        6-Digit Authentication Code
+                      </label>
+                      <input
+                        id="login-totp-code"
+                        ref={totpInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={6}
+                        placeholder="000000"
+                        value={totpCode}
+                        onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                        className="landing-input landing-code-input fs-mono"
+                        autoComplete="one-time-code"
+                        required
+                      />
+                    </div>
+                  ) : (
+                    <div className="landing-field">
+                      <label htmlFor="login-backup-code" className="landing-label">
+                        8-Character Backup Code
+                      </label>
+                      <input
+                        id="login-backup-code"
+                        ref={backupInputRef}
+                        type="text"
+                        maxLength={8}
+                        placeholder="XXXXXXXX"
+                        value={backupCode}
+                        onChange={(e) => setBackupCode(e.target.value.toUpperCase())}
+                        className="landing-input landing-code-input landing-backup-input fs-mono"
+                        autoComplete="off"
+                        required
+                      />
+                    </div>
+                  )}
 
+                  {error && (
+                    <div className="landing-error-banner" role="alert">
+                      <Badge tone="negative">Error</Badge>
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="fs-btn fs-btn-primary landing-submit-btn"
+                  >
+                    {isLoading ? (
+                      <Loading variant="inline" text="Verifying..." />
+                    ) : (
+                      <>
+                        <span>Verify &amp; Continue</span>
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+
+                  <div className="landing-2fa-actions">
                     <button
-                      type="submit"
-                      disabled={isLoading}
-                      className="login-button"
+                      type="button"
+                      onClick={handleBackToLogin}
+                      className="fs-btn fs-btn-ghost landing-link-btn"
                     >
-                      {isLoading ? (
-                        <Loading variant="inline" />
-                      ) : (
-                        <>
-                          <span>Verify & Continue</span>
-                          <ChevronRight size={16} />
-                        </>
-                      )}
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      <span>Back</span>
                     </button>
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginTop: '16px',
-                        fontSize: '0.85rem',
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsBackupCodeMode(!isBackupCodeMode);
+                        setError('');
                       }}
+                      className="fs-btn fs-btn-ghost landing-link-btn"
                     >
-                      <button
-                        type="button"
-                        onClick={handleBackToLogin}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#94a3b8',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <ArrowLeft size={14} /> Back
-                      </button>
+                      {isBackupCodeMode ? 'Use Authenticator App' : 'Use Backup Code'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsBackupCodeMode(!isBackupCodeMode);
-                          setError('');
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#c084fc',
-                          cursor: 'pointer',
-                          fontWeight: '500',
-                        }}
-                      >
-                        {isBackupCodeMode ? 'Use Authenticator App' : 'Use Backup Code'}
-                      </button>
-                    </div>
-                  </form>
-                </>
-              )}
-
-              <div className="signup-section">
-                <p className="signup-text">
-                  Enterprise Financial Intelligence &bull; Secured with RBAC & 2FA
-                </p>
-              </div>
+            <div className="landing-auth-footer">
+              <p className="landing-footer-text">
+                Enterprise Financial Intelligence &bull; Secured with RBAC &amp; 2FA
+              </p>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Floating elements */}
-      <div className="floating-dots dot-1"></div>
-      <div className="floating-dots dot-2"></div>
-      <div className="floating-dots dot-3"></div>
+        </section>
+      </main>
     </div>
   );
 };
