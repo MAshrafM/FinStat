@@ -48,7 +48,7 @@ Consult these before modifying any production code:
 
 | Initiative | Status | Scope Summary | Entry Point |
 | :--- | :---: | :--- | :--- |
-| **01. Multi-Theme Expansion** | Planned | Build **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes on top of the D22 `data-fs-theme` architecture, plus theme switcher UX and scoped glassmorphism governance. | [`plans/01-multi-theme-expansion/README.md`](./plans/01-multi-theme-expansion/README.md) |
+| **01. Multi-Theme Expansion** | `locked` (`v1.8`) | Build **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes on top of the D22 `data-fs-theme` architecture, plus theme switcher UX and scoped glassmorphism governance. | [`plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md`](./plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md) |
 | **02. Application Audit v2** | Planned | Conduct a second full-stack audit post-overhauls to identify remaining gaps, performance/bundle bottlenecks, UX friction, security drift, and high-value product opportunities. | [`plans/02-app-audit-v2/README.md`](./plans/02-app-audit-v2/README.md) |
 
 See [`plans/README.md`](./plans/README.md) for how new initiatives are structured, tracked, and verified.

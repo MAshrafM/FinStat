@@ -1,8 +1,9 @@
 # Plan 01: Multi-Theme UI Expansion
 
-> **Status**: Scoping / Ready for Detailed Plan  
+> **Status**: `locked` (`v1.8` — `B1`–`B25`, `S1`–`S70` Closed) → Ready for Phase MT-1  
+> **Master Action Plan**: [`MULTI-THEME-ACTION-PLAN.md`](./MULTI-THEME-ACTION-PLAN.md) | **Revision Log**: [`REVISION-HISTORY.md`](./REVISION-HISTORY.md)  
 > **Depends On**: Overhaul #2 D22 Multi-Theme Door-Preservation (`docs/archive/02-ui-dark-graphite/UI-UX-PLAN.md`)  
-> **Target Themes**: Dark Graphite (existing), **Light**, **Blue Glass Metamorph**, **Green Glass Metamorph**
+> **Target Themes**: Dark Graphite (existing), **Light**, **Blue Glass Metamorph**, **Green Glass Metamorph** (all incorporating FinStat's brand Teal)
 
 ---
 

@@ -8,7 +8,7 @@ This directory houses active and upcoming engineering initiatives following the 
 
 | # | Initiative | Directory | Primary Goal | Status |
 | :---: | :--- | :--- | :--- | :---: |
-| **01** | **Multi-Theme UI Expansion** | [`01-multi-theme-expansion/`](./01-multi-theme-expansion/README.md) | Add **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes with user persistence and theme-aware visual verification. | Scoping |
+| **01** | **Multi-Theme UI Expansion** | [`01-multi-theme-expansion/`](./01-multi-theme-expansion/README.md) | Add **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes with user persistence and theme-aware visual verification. | `locked` (`v1.8`) |
 | **02** | **Application Audit v2** | [`02-app-audit-v2/`](./02-app-audit-v2/README.md) | Re-audit the post-overhaul codebase (security, performance, UX, architecture, product gaps) and produce an actionable Remediation & Improvement Plan v2. | Scoping |
 
 ---
