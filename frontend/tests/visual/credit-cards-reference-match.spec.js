@@ -6,8 +6,8 @@ const { test, expect } = require('@playwright/test');
 const { setFixedClock } = require('./fixtures/clock');
 const { setupCreditCardsMocks } = require('./fixtures/creditCardsMocks');
 
-const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/ui-snapshots/phase-9a');
-const REF_FRAME_02_PATH = path.resolve(__dirname, '../../../docs/UI-UX_Plan/reference/02-form.html');
+const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/archive/02-ui-dark-graphite/snapshots/phase-9a');
+const REF_FRAME_02_PATH = path.resolve(__dirname, '../../../docs/archive/02-ui-dark-graphite/reference/02-form.html');
 const ALL_WIDTHS = [1440, 1024, 768, 480, 390];
 
 const ensureSnapshotDir = () => {

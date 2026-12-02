@@ -4,7 +4,7 @@
  *
  * Automated computed-style, accessibility, and responsive verification comparing the
  * /salary/paychecks/new and /salary/paychecks/edit/:id routes under the native dark graphite
- * theme against Canonical Reference Frame 02 (Form Variant B: docs/UI-UX_Plan/reference/02-form.html).
+ * theme against Canonical Reference Frame 02 (Form Variant B: docs/archive/02-ui-dark-graphite/reference/02-form.html).
  *
  * Requirements covered:
  * 1. Primary Save/Update CTA background rgb(20, 184, 166) (--fs-action-bg), text rgb(13, 14, 16) (--fs-action-text)

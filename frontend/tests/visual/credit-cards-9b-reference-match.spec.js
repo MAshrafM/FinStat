@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test');
 const { setFixedClock } = require('./fixtures/clock');
 const { setupCreditCardsMocks } = require('./fixtures/creditCardsMocks');
 
-const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/ui-snapshots/phase-9b');
+const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/archive/02-ui-dark-graphite/snapshots/phase-9b');
 
 test.describe('Phase 9B Credit Cards Sub-Routes Reference Match & D19 Verification', () => {
   test.beforeAll(() => {
@@ -241,7 +241,7 @@ test.describe('Phase 9B Credit Cards Sub-Routes Reference Match & D19 Verificati
 
     const refPage = await context.newPage();
     await refPage.setViewportSize({ width: 1440, height: 900 });
-    await refPage.goto('http://localhost:3001/docs/UI-UX_Plan/reference/02-form.html', { waitUntil: 'domcontentloaded' });
+    await refPage.goto('http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/02-form.html', { waitUntil: 'domcontentloaded' });
     const appBuf = await page.locator('.dp-control-card').screenshot();
     const refBuf = await refPage.screenshot();
     await refPage.close();

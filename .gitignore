@@ -21,12 +21,23 @@ backend/db_backup_*.xlsx
 backend/read_sheets.js
 .vercel
 
-# docs (ignore general docs, but version UI-UX master plan and per-phase implementation plans)
+# docs (ignore general/local docs, but version navigation hub, plans, and archived master plans)
 docs/*
-!docs/UI-UX_Plan/
-!docs/ui-plans/
-docs/ui-snapshots/
-docs/ui-plans/*review*.md
+!docs/README.md
+!docs/plans/
+!docs/archive/
+docs/archive/*
+!docs/archive/README.md
+!docs/archive/01-audit-remediation/
+docs/archive/01-audit-remediation/*
+!docs/archive/01-audit-remediation/audit/
+docs/archive/01-audit-remediation/audit/*
+!docs/archive/01-audit-remediation/audit/ACTION_PLAN.md
+!docs/archive/02-ui-dark-graphite/
+docs/archive/02-ui-dark-graphite/snapshots/
+docs/archive/02-ui-dark-graphite/plans/*review*.md
+docs/plans/**/snapshots/
+docs/plans/**/*review*.md
 
 # visual regression baselines (A5-Local, D21)
 frontend/tests/visual/baseline/

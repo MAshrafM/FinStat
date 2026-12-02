@@ -2,7 +2,7 @@
  * frontend/tests/visual/dashboard-reference-match.spec.js
  *
  * Automated computed-style verification comparing the live /dashboard route
- * against Canonical Reference Frame 03 (docs/UI-UX_Plan/reference/03-dashboard.html).
+ * against Canonical Reference Frame 03 (docs/archive/02-ui-dark-graphite/reference/03-dashboard.html).
  *
  * Verifies 6 critical design tokens:
  * 1. Navbar background: rgb(12, 13, 15) (#0c0d0f, recessed chrome)

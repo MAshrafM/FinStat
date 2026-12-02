@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test');
 const { setFixedClock } = require('./fixtures/clock');
 const { setupSecurityMocks } = require('./fixtures/securityMocks');
 
-const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/ui-snapshots/phase-10b');
+const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/archive/02-ui-dark-graphite/snapshots/phase-10b');
 const ALL_WIDTHS = [1440, 1024, 768, 480, 390];
 
 const ensureSnapshotDir = () => {
@@ -111,7 +111,7 @@ test.describe('Phase 10B Security Reference Match (/security)', () => {
 
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto('http://localhost:3001/docs/UI-UX_Plan/reference/01-dense-table.html', { waitUntil: 'domcontentloaded' });
+      await page.goto('http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/01-dense-table.html', { waitUntil: 'domcontentloaded' });
       await page.locator('.fs-page').waitFor({ state: 'visible' });
       const refBuf = await page.screenshot({ fullPage: true });
 

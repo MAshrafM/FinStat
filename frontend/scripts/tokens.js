@@ -15,7 +15,7 @@ const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const TOKENS_PATH = path.join(ROOT_DIR, 'frontend/src/styles/tokens.json');
 const CSS_PATH = path.join(ROOT_DIR, 'frontend/src/styles/tokens.css');
-const PLAN_PATH = path.join(ROOT_DIR, 'docs/UI-UX_Plan/UI-UX-PLAN.md');
+const PLAN_PATH = path.join(ROOT_DIR, 'docs/archive/02-ui-dark-graphite/UI-UX-PLAN.md');
 const FONTS_DIR = path.join(ROOT_DIR, 'frontend/src/assets/fonts');
 
 // --- WCAG 2.1 Relative Luminance & Contrast Math (Gamma 2.4, threshold 0.04045) ---

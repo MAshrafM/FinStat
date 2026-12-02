@@ -15,17 +15,17 @@ const { test, expect } = require('@playwright/test');
 const REFERENCE_FRAMES = [
   {
     name: '01-dense-table',
-    url: 'http://localhost:3001/docs/UI-UX_Plan/reference/01-dense-table.html',
+    url: 'http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/01-dense-table.html',
     snapshotName: 'reference-01-dense-table-1440.png',
   },
   {
     name: '02-form',
-    url: 'http://localhost:3001/docs/UI-UX_Plan/reference/02-form.html',
+    url: 'http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/02-form.html',
     snapshotName: 'reference-02-form-1440.png',
   },
   {
     name: '03-dashboard',
-    url: 'http://localhost:3001/docs/UI-UX_Plan/reference/03-dashboard.html',
+    url: 'http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/03-dashboard.html',
     snapshotName: 'reference-03-dashboard-1440.png',
   },
 ];

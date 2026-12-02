@@ -2,7 +2,7 @@
  * frontend/tests/visual/expenditure-reference-match.spec.js
  *
  * Automated computed-style and responsive verification comparing the live /expenditures route
- * against Canonical Reference Frame 01 (Dense Table Variant B: docs/UI-UX_Plan/reference/01-dense-table.html).
+ * against Canonical Reference Frame 01 (Dense Table Variant B: docs/archive/02-ui-dark-graphite/reference/01-dense-table.html).
  *
  * Covers all 14 reference-matching requirements specified in UI Phase 4A:
  * 1. Primary button "+ Add Expenditure" background rgb(20, 184, 166) (--fs-accent), text rgb(13, 14, 16) (--fs-ink)
@@ -375,7 +375,7 @@ test.describe('Expenditure Reference Match (Live /expenditures vs Frame 01)', ()
 
   test('captures Reference Frame 01 screenshots for taste comparison', async ({ page }) => {
     const screenshotDir = 'C:/Users/User/.gemini/antigravity/brain/6a81524b-5770-4a5a-a050-161c44267e14/screenshots/phase-4a';
-    const refUrl = 'http://localhost:3001/docs/UI-UX_Plan/reference/01-dense-table.html';
+    const refUrl = 'http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/01-dense-table.html';
 
     // 1440px reference
     await page.setViewportSize({ width: 1440, height: 900 });

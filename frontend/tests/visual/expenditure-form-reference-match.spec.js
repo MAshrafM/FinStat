@@ -3,7 +3,7 @@
  *
  * Automated computed-style, accessibility, and responsive verification comparing the live
  * /expenditures/new and /expenditures/edit/:id routes against Canonical Reference Frame 02
- * (Form Variant B: docs/UI-UX_Plan/reference/02-form.html).
+ * (Form Variant B: docs/archive/02-ui-dark-graphite/reference/02-form.html).
  *
  * Covers all 12 reference-matching requirements specified in UI Phase 4B:
  * 1. Primary Save CTA background rgb(20, 184, 166) (--fs-accent), text rgb(13, 14, 16) (--fs-ink)
@@ -352,7 +352,7 @@ test.describe('Expenditure Forms Reference Match (Live Routes vs Frame 02)', () 
   test('captures Reference Frame 02 screenshots for taste comparison', async ({ page }) => {
     const screenshotDir =
       'C:/Users/User/.gemini/antigravity/brain/6a81524b-5770-4a5a-a050-161c44267e14/screenshots/phase-4b';
-    const refUrl = 'http://localhost:3001/docs/UI-UX_Plan/reference/02-form.html';
+    const refUrl = 'http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/02-form.html';
 
     // 1440px reference
     await page.setViewportSize({ width: 1440, height: 900 });

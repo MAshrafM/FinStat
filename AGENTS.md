@@ -18,11 +18,11 @@ This document defines the strict architectural and design-system rules governing
 
 ## 2. Canonical Reference Frames
 
-Every agent modifying visual components or creating new interfaces must review and adhere to the three reference frames established in Phase 1B:
+Every agent modifying visual components or creating new interfaces must review and adhere to the three reference frames established in Phase 1B (archived under `docs/archive/02-ui-dark-graphite/reference/`):
 
-1. **Dense Table**: [`docs/UI-UX_Plan/reference/01-dense-table.html`](docs/UI-UX_Plan/reference/01-dense-table.html) (Variant B: group-by controls, neutral chips, compact-expand mobile cards).
-2. **Form**: [`docs/UI-UX_Plan/reference/02-form.html`](docs/UI-UX_Plan/reference/02-form.html) (Variant B: stacked field cards, inline error placement, safe neutral discard).
-3. **Dashboard**: [`docs/UI-UX_Plan/reference/03-dashboard.html`](docs/UI-UX_Plan/reference/03-dashboard.html) (Variant B: recessed `#0c0d0f` chrome, graphite KPI tiles, single accent CTA).
+1. **Dense Table**: [`docs/archive/02-ui-dark-graphite/reference/01-dense-table.html`](docs/archive/02-ui-dark-graphite/reference/01-dense-table.html) (Variant B: group-by controls, neutral chips, compact-expand mobile cards).
+2. **Form**: [`docs/archive/02-ui-dark-graphite/reference/02-form.html`](docs/archive/02-ui-dark-graphite/reference/02-form.html) (Variant B: stacked field cards, inline error placement, safe neutral discard).
+3. **Dashboard**: [`docs/archive/02-ui-dark-graphite/reference/03-dashboard.html`](docs/archive/02-ui-dark-graphite/reference/03-dashboard.html) (Variant B: recessed `#0c0d0f` chrome, graphite KPI tiles, single accent CTA).
 
 ---
 
@@ -46,7 +46,7 @@ The following anti-patterns are mechanically blocked by linters (`.stylelintrc.j
 5. **White Text on Accent**:
    - White text on `--fs-accent` is banned. Use `.fs-btn-primary` or `--fs-ink`.
 6. **Direct Usage of `var(--fs-accent)` in Page CSS**:
-   - `var(--fs-accent)` cannot be referenced directly in page CSS files. Use primitive utility classes (`.fs-btn-primary`, etc.) from `theme.css` and `theme-components.css`.
+   - `var(--fs-accent)` cannot be referenced directly in page CSS files. Use primitive utility classes (`.fs-btn-primary`, etc.) from `theme.css`.
 7. **Colour-Bearing Inline Styles in JSX**:
    - `style={{ color: ... }}`, `style={{ background: ... }}` are banned in `.js`/`.jsx` files.
 8. **Raw Hex Literals in JS**:
@@ -80,5 +80,35 @@ Multi-theme (T2 user-selectable accents, T3 light/dark/high-contrast) is deferre
 4. **Phase 12 preserves the attribute.** Cleanup deletes the allowlist conditional (the logic that decided *whether* to apply the theme attribute). The attribute itself (`<html data-fs-theme="dark">`) stays applied on every route. Deleting the attribute entirely would require re-adding the application path when T2/T3 launches.
 
 **Cost of violation:** generator rewrite, ~50-file specificity audit, `chartTheme.js` refactor plus 5 chart re-verifications, attribute-path re-addition — estimated 2–3 phases of rework when a future multi-theme initiative launches. Violations are caught at walkthrough and reject the PR.
+
+---
+
+## 5. Documentation Map & Next Development Phases Governance
+
+### 5.1 Documentation Layout (`docs/`)
+
+Start at [`docs/README.md`](docs/README.md) before planning any work:
+- **Living Reference**: `docs/ai-context/` (invariants, safe-change workflow, module index), `docs/architecture/` (15 system specs), `docs/modules/` (23 subsystem specs), `docs/operations/` (`DISASTER_RECOVERY.md`).
+- **Completed Overhaul Archives (read-only history)**:
+  - `docs/archive/01-audit-remediation/` — Overhaul #1 (Audit & Remediation Phases 0–8C, closure report & handover).
+  - `docs/archive/02-ui-dark-graphite/` — Overhaul #2 (Dark Graphite UI Phases 1A–14A, `UI-UX-PLAN.md`, reference frames, per-phase plans/walkthroughs).
+- **Upcoming & Active Plans**:
+  - `docs/plans/01-multi-theme-expansion/` — Light, Blue Glass Metamorph, and Green Glass Metamorph themes.
+  - `docs/plans/02-app-audit-v2/` — Second comprehensive full-stack application audit & improvement roadmap.
+
+### 5.2 General Instructions for Next Development Phases
+
+1. **Preserve All Verified Invariants**:
+   - Backend: pure domain services (`backend/services/`), thin Express controllers with Zod validation, integer-piastre storage for EGP amounts, atomic multi-tenant scoping (`404` on cross-tenant IDOR), ACID replica-set transactions for multi-document financial mutations, and viewer-role mutation blocks (`req.canModify`).
+   - Frontend: `DashboardSummary.js` coordinator $\le 120$ lines, `data-testid` and `aria-label` preservation (Invariant I5), D19 compact-expand mobile cards at $\le 768\text{px}$ (`0px` horizontal page overflow at `390px`), and zero calculation regressions (`calculations.spec.js`).
+2. **Multi-Theme & Glassmorphism Governance (`01-multi-theme-expansion`)**:
+   - New themes (`light`, `blue-glass`, `green-glass`) must be defined in `frontend/src/styles/tokens.json` and generated into scoped `:root[data-fs-theme="<name>"]` blocks via `frontend/scripts/tokens.js`.
+   - Section 3's ban on `backdrop-filter`, gradients, and arbitrary shadows remains enforced across all page CSS and flat themes (`dark`, `light`). Introducing glassmorphism for `blue-glass` and `green-glass` requires a recorded plan amendment + scoped `.stylelintrc.json` exception limited strictly to dedicated theme definition stylesheets, paired with `@media (prefers-reduced-transparency: reduce)` / `@media (forced-colors: active)` opaque fallbacks and automated WCAG 2.1 AA contrast verification in `tokens.js`.
+3. **Audit v2 Discipline (`02-app-audit-v2`)**:
+   - Every finding must cite exact source files/lines and be verified against the current codebase (no assumptions from Audit v1). Store all audit artifacts under `docs/plans/02-app-audit-v2/`.
+4. **Branching, Verification & Changelog Hygiene**:
+   - Work on `phase-*` branches so GitHub Actions CI triggers automatically.
+   - Locally, prefer `npx jest --runInBand <touched-suites>`, `npx eslint`, `npx stylelint`, `node frontend/scripts/tokens.js --check`, `npm start`, and Playwright PR-subset runs (respecting workstation memory limits; rely on CI for full production builds).
+   - Update root [`CHANGELOG.md`](CHANGELOG.md) under `## [Unreleased]` (newest entries first) as part of every completed sub-phase.
 
 

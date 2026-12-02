@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test');
 const { setFixedClock } = require('./fixtures/clock');
 const { setupLendingMocks } = require('./fixtures/lendingMocks');
 
-const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/ui-snapshots/phase-9c');
+const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/archive/02-ui-dark-graphite/snapshots/phase-9c');
 const ALL_WIDTHS = [1440, 1024, 768, 480, 390];
 
 test.describe('Phase 9C Peer-to-Peer Lending Reference Match & D19 Verification', () => {
@@ -183,7 +183,7 @@ test.describe('Phase 9C Peer-to-Peer Lending Reference Match & D19 Verification'
 
     const refTable = await context.newPage();
     await refTable.setViewportSize({ width: 1440, height: 900 });
-    await refTable.goto('http://localhost:3001/docs/UI-UX_Plan/reference/01-dense-table.html', { waitUntil: 'domcontentloaded' });
+    await refTable.goto('http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/01-dense-table.html', { waitUntil: 'domcontentloaded' });
     const refTableBuf = await refTable.screenshot();
     await refTable.close();
 
@@ -202,7 +202,7 @@ test.describe('Phase 9C Peer-to-Peer Lending Reference Match & D19 Verification'
 
     const refForm = await context.newPage();
     await refForm.setViewportSize({ width: 1440, height: 900 });
-    await refForm.goto('http://localhost:3001/docs/UI-UX_Plan/reference/02-form.html', { waitUntil: 'domcontentloaded' });
+    await refForm.goto('http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/02-form.html', { waitUntil: 'domcontentloaded' });
     const refFormBuf = await refForm.screenshot();
     await refForm.close();
 

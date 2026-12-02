@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test');
 const { setFixedClock } = require('./fixtures/clock');
 const { setupProfileSettingsMocks } = require('./fixtures/profileSettingsMocks');
 
-const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/ui-snapshots/phase-10a');
+const SNAPSHOT_DIR = path.resolve(__dirname, '../../../docs/archive/02-ui-dark-graphite/snapshots/phase-10a');
 const ALL_WIDTHS = [1440, 1024, 768, 480, 390];
 
 const ensureSnapshotDir = () => {
@@ -111,7 +111,7 @@ test.describe('Phase 10A Profile, Settings & Recycle Bin Reference Match (Checkp
 
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto('http://localhost:3001/docs/UI-UX_Plan/reference/02-form.html', { waitUntil: 'domcontentloaded' });
+      await page.goto('http://localhost:3001/docs/archive/02-ui-dark-graphite/reference/02-form.html', { waitUntil: 'domcontentloaded' });
       await page.locator('.fs-page').waitFor({ state: 'visible' });
       const refBuf = await page.screenshot({ fullPage: true });
 
