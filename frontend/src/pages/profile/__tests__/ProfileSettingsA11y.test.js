@@ -5,6 +5,7 @@ import { axe, toHaveNoViolations } from 'jest-axe';
 import ProfilePage from '../ProfilePage';
 import SettingsPage from '../SettingsPage';
 import RecycleBin from '../RecycleBin';
+import { ThemeProvider } from '../../../context/ThemeContext';
 import { getUserProfile } from '../../../services/userService';
 import apiClient from '../../../services/apiClient';
 
@@ -76,6 +77,13 @@ describe('Phase 10A: Profile, Settings & Recycle Bin Accessibility (jest-axe + A
     });
   });
 
+  afterEach(() => {
+    delete document.documentElement.dataset.fsTheme;
+    window.localStorage.clear();
+    delete window.__FS_THEME_MAP__;
+    jest.restoreAllMocks();
+  });
+
   afterAll(() => {
     window.matchMedia = originalMatchMedia;
   });
@@ -88,7 +96,11 @@ describe('Phase 10A: Profile, Settings & Recycle Bin Accessibility (jest-axe + A
   });
 
   it('SettingsPage has zero jest-axe violations', async () => {
-    const { container } = render(<SettingsPage />);
+    const { container } = render(
+      <ThemeProvider>
+        <SettingsPage />
+      </ThemeProvider>
+    );
     await screen.findByRole('radio', { name: /Weighted Average/i });
     const results = await axe(container);
     expect(results).toHaveNoViolations();

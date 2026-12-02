@@ -1,5 +1,5 @@
 // frontend/src/components/AnalysisCard.js
-import React from 'react';
+import React, { useRef } from 'react';
 import { Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -14,7 +14,7 @@ import {
   Legend,
 } from 'chart.js';
 import { formatCurrency } from '../utils/formatters';
-import { getChartPalette, withAlpha } from '../styles/chartTheme';
+import { getChartPalette, useChartTheme, withAlpha } from '../styles/chartTheme';
 import './AnalysisCard.css';
 
 // Register the components Chart.js needs
@@ -31,6 +31,7 @@ ChartJS.register(
 );
 
 const AnalysisCard = ({ title, paychecks, monthLabels }) => {
+  const chartRef = useRef(null);
   // Calculate total sum of paychecks for the period
   const total = paychecks.reduce((sum, p) => sum + (p.amount || 0), 0);
 
@@ -120,6 +121,40 @@ const AnalysisCard = ({ title, paychecks, monthLabels }) => {
     },
   };
 
+  useChartTheme(chartRef, (chart, pal) => {
+    if (chart.data?.datasets?.[0]) {
+      chart.data.datasets[0].backgroundColor = withAlpha(pal.grey1, 0.75);
+      chart.data.datasets[0].hoverBackgroundColor = pal.grey1;
+    }
+    if (chart.data?.datasets?.[1]) {
+      chart.data.datasets[1].borderColor = pal.grey2;
+    }
+    if (chart.options?.plugins?.legend?.labels) {
+      chart.options.plugins.legend.labels.color = pal.text2;
+    }
+    if (chart.options?.plugins?.title) {
+      chart.options.plugins.title.color = pal.text2;
+    }
+    if (chart.options?.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = pal.surface;
+      chart.options.plugins.tooltip.titleColor = pal.text2;
+      chart.options.plugins.tooltip.bodyColor = pal.text2;
+      chart.options.plugins.tooltip.borderColor = pal.grey3;
+    }
+    if (chart.options?.scales?.x?.ticks) {
+      chart.options.scales.x.ticks.color = pal.text2;
+    }
+    if (chart.options?.scales?.x?.grid) {
+      chart.options.scales.x.grid.color = withAlpha(pal.grey3, 0.15);
+    }
+    if (chart.options?.scales?.y?.ticks) {
+      chart.options.scales.y.ticks.color = pal.text2;
+    }
+    if (chart.options?.scales?.y?.grid) {
+      chart.options.scales.y.grid.color = withAlpha(pal.grey3, 0.15);
+    }
+  });
+
   return (
     <div className="analysis-card fs-card">
       <h2>{title}</h2>
@@ -140,6 +175,7 @@ const AnalysisCard = ({ title, paychecks, monthLabels }) => {
       <div className="chart-wrapper">
         <div className="chart-container">
           <Bar
+            ref={chartRef}
             aria-label={`Monthly income bar chart for ${title}`}
             options={chartOptions}
             data={chartData}

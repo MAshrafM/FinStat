@@ -1,5 +1,5 @@
 // frontend/src/pages/analytics/PurchasingPowerChart.js
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -18,7 +18,8 @@ import { Badge, Delta, Loading } from '../../components/ui';
 import {
   ariaLabel,
   baseChartOptions,
-  getChartPalette,
+  useChartPalette,
+  useChartTheme,
   withAlpha,
 } from '../../styles/chartTheme.js';
 import './PurchasingPowerChart.css';
@@ -112,7 +113,8 @@ const PurchasingPowerChart = () => {
   const [timeframe, setTimeframe] = useState('90D'); // '30D' | '90D' | '1Y' | 'ALL'
   const [expandedCurrencyIds, setExpandedCurrencyIds] = useState([]);
 
-  const palette = useMemo(() => getChartPalette(), []);
+  const chartRef = useRef(null);
+  const palette = useChartPalette();
 
   const fetchData = useCallback(async () => {
     try {
@@ -270,6 +272,37 @@ const PurchasingPowerChart = () => {
     },
   }), [metricMode, palette]);
 
+  useChartTheme(chartRef, (chart, pal) => {
+    const nextColor = metricMode === GOLD_METRIC
+      ? pal.greys[1]
+      : metricMode === 'usd'
+        ? pal.greys[0]
+        : pal.greys[2];
+    if (chart.data?.datasets?.[0]) {
+      chart.data.datasets[0].borderColor = nextColor;
+      chart.data.datasets[0].backgroundColor = withAlpha(nextColor, 0.15);
+      chart.data.datasets[0].pointBackgroundColor = nextColor;
+    }
+    const base = baseChartOptions();
+    if (chart.options?.plugins?.legend?.labels) {
+      chart.options.plugins.legend.labels.color = pal.text2;
+    }
+    if (chart.options?.plugins?.tooltip && base.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = base.plugins.tooltip.backgroundColor;
+      chart.options.plugins.tooltip.borderColor = base.plugins.tooltip.borderColor;
+      chart.options.plugins.tooltip.titleColor = base.plugins.tooltip.titleColor;
+      chart.options.plugins.tooltip.bodyColor = base.plugins.tooltip.bodyColor;
+    }
+    if (chart.options?.scales?.x) {
+      if (chart.options.scales.x.grid) chart.options.scales.x.grid.color = withAlpha(pal.grey3, 0.35);
+      if (chart.options.scales.x.ticks) chart.options.scales.x.ticks.color = pal.text2;
+    }
+    if (chart.options?.scales?.y) {
+      if (chart.options.scales.y.grid) chart.options.scales.y.grid.color = withAlpha(pal.grey3, 0.35);
+      if (chart.options.scales.y.ticks) chart.options.scales.y.ticks.color = pal.text2;
+    }
+  });
+
   const toggleCurrencyCard = (id) => {
     setExpandedCurrencyIds((prev) => (
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -390,6 +423,7 @@ const PurchasingPowerChart = () => {
         >
           {filteredTimeline.length > 0 ? (
             <Line
+              ref={chartRef}
               data={chartData}
               options={chartOptions}
               plugins={[lastPointLabelPlugin]}

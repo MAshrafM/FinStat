@@ -175,8 +175,8 @@ test.describe('Phase 10A Profile, Settings & Recycle Bin Reference Match (Checkp
       const expectedAccentRgb = getComputedStyle(probe).borderColor;
       probe.remove();
 
-      const activeCard = document.querySelector('.settings-page .method-option.active');
-      const activeIcon = document.querySelector('.settings-page .method-option.active .check-icon');
+      const activeCard = document.querySelector('.settings-page form .method-option.active');
+      const activeIcon = document.querySelector('.settings-page form .method-option.active .check-icon');
       const infoBox = document.querySelector('.settings-page .info-box');
       return {
         expectedAccentRgb,
@@ -193,9 +193,9 @@ test.describe('Phase 10A Profile, Settings & Recycle Bin Reference Match (Checkp
     expect(metrics.inlineStyleCount).toBe(0);
 
     // Hover active card and verify accent border is preserved
-    await page.locator('.settings-page .method-option.active').hover();
+    await page.locator('.settings-page form .method-option.active').hover();
     const hoverBorder = await page.evaluate(
-      () => getComputedStyle(document.querySelector('.settings-page .method-option.active')).borderTopColor
+      () => getComputedStyle(document.querySelector('.settings-page form .method-option.active')).borderTopColor
     );
     expect(hoverBorder).toBe(metrics.expectedAccentRgb);
 

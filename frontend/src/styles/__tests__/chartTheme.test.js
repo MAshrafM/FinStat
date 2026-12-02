@@ -5,6 +5,9 @@
  * Asserts D22 Constraint 3, §4.12 series discipline, and §4.3.2 Rule 6.
  */
 
+import React, { useRef } from 'react';
+import { render, act, screen } from '@testing-library/react';
+import { ThemeProvider, useTheme } from '../../context/ThemeContext';
 import {
   getTokenValue,
   getChartPalette,
@@ -13,6 +16,8 @@ import {
   doughnutDefaults,
   ariaLabel,
   createPattern,
+  useChartPalette,
+  useChartTheme,
 } from '../chartTheme';
 
 // Helpers to construct dynamic test strings without triggering raw color literal linters
@@ -143,5 +148,129 @@ describe('chartTheme engine [D22, §4.12, §4.3.2]', () => {
     // Pattern generator fallback in jsdom
     const pattern = createPattern('dots', SAMPLE_GREY);
     expect(pattern).toBeDefined();
+  });
+});
+
+describe('useChartTheme & useChartPalette', () => {
+  const LIGHT_GREY_1 = [HASH, '1e293b'].join('');
+  const LIGHT_SURFACE = [HASH, 'ffffff'].join('');
+
+  afterEach(() => {
+    delete document.documentElement.dataset.fsTheme;
+    window.localStorage.clear();
+    delete window.__FS_THEME_MAP__;
+    jest.restoreAllMocks();
+  });
+
+  function spyThemeComputedStyle() {
+    return jest.spyOn(window, 'getComputedStyle').mockImplementation(() => ({
+      getPropertyValue: (name) => {
+        const active = document.documentElement.dataset.fsTheme || 'dark';
+        if (active === 'light') {
+          if (name === '--fs-chart-grey-1') return LIGHT_GREY_1;
+          if (name === '--fs-surface') return LIGHT_SURFACE;
+        }
+        return '';
+      },
+    }));
+  }
+
+  test('early-returns cleanly when chartRef.current is null', () => {
+    const applySpy = jest.fn();
+
+    function NullChartHarness() {
+      const ref = useRef(null);
+      useChartTheme(ref, applySpy);
+      return null;
+    }
+
+    render(
+      <ThemeProvider>
+        <NullChartHarness />
+      </ThemeProvider>
+    );
+
+    expect(applySpy).not.toHaveBeenCalled();
+  });
+
+  test('mutates live chart with newly computed light palette and calls update(none) on theme switch', () => {
+    spyThemeComputedStyle();
+    const mockChart = { update: jest.fn() };
+    const applySpy = jest.fn();
+
+    function SingleChartHarness() {
+      const { setTheme } = useTheme();
+      const palette = useChartPalette();
+      const chartRef = useRef(null);
+      chartRef.current = mockChart;
+      useChartTheme(chartRef, applySpy);
+      return (
+        <div>
+          <span data-testid="grey1">{palette.grey1}</span>
+          <button type="button" onClick={() => setTheme('light')}>
+            To Light
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <ThemeProvider>
+        <SingleChartHarness />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByTestId('grey1')).toHaveTextContent(SAMPLE_GREY);
+    applySpy.mockClear();
+    mockChart.update.mockClear();
+
+    act(() => {
+      screen.getByText('To Light').click();
+    });
+
+    expect(screen.getByTestId('grey1')).toHaveTextContent(LIGHT_GREY_1);
+    expect(applySpy).toHaveBeenCalledTimes(1);
+    const [calledChart, calledPalette, calledIdx] = applySpy.mock.calls[0];
+    expect(calledChart).toBe(mockChart);
+    expect(calledPalette.grey1).toBe(LIGHT_GREY_1);
+    expect(calledIdx).toBe(0);
+    expect(mockChart.update).toHaveBeenCalledWith('none');
+  });
+
+  test('preserves position index idx when intermediate refs in array are null (VB-5)', () => {
+    spyThemeComputedStyle();
+    const mockChart = { update: jest.fn() };
+    const applySpy = jest.fn();
+
+    function MultiRefHarness() {
+      const { setTheme } = useTheme();
+      const nullRef = useRef(null);
+      const liveRef = useRef(null);
+      liveRef.current = mockChart;
+      useChartTheme([nullRef, liveRef], applySpy);
+      return (
+        <button type="button" onClick={() => setTheme('light')}>
+          To Light
+        </button>
+      );
+    }
+
+    render(
+      <ThemeProvider>
+        <MultiRefHarness />
+      </ThemeProvider>
+    );
+
+    applySpy.mockClear();
+    mockChart.update.mockClear();
+
+    act(() => {
+      screen.getByText('To Light').click();
+    });
+
+    expect(applySpy).toHaveBeenCalledTimes(1);
+    expect(applySpy.mock.calls[0][0]).toBe(mockChart);
+    expect(applySpy.mock.calls[0][2]).toBe(1);
+    expect(mockChart.update).toHaveBeenCalledWith('none');
   });
 });

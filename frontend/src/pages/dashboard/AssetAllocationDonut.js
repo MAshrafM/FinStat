@@ -1,11 +1,11 @@
 // frontend/src/pages/dashboard/AssetAllocationDonut.js
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaChartPie, FaChevronRight, FaPlus } from 'react-icons/fa';
 import { Doughnut } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip } from 'chart.js';
 import { formatCurrency } from '../../utils/formatters';
-import { getChartPalette, doughnutDefaults, ariaLabel } from '../../styles/chartTheme';
+import { useChartPalette, useChartTheme, doughnutDefaults, ariaLabel } from '../../styles/chartTheme';
 
 ChartJS.register(ArcElement, Tooltip);
 
@@ -50,7 +50,8 @@ const AssetAllocationDonut = ({
     };
   }, [holdings, chartMode]);
 
-  const palette = getChartPalette();
+  const chartRef = useRef(null);
+  const palette = useChartPalette();
 
   const chartData = useMemo(() => {
     const colors = [
@@ -79,14 +80,33 @@ const AssetAllocationDonut = ({
       doughnutDefaults({
         plugins: {
           tooltip: {
+            backgroundColor: palette.surface,
+            bodyColor: palette.text2,
             callbacks: {
               label: (context) => ` ${formatCurrency(context.raw)}`,
             },
           },
         },
       }),
-    []
+    [palette]
   );
+
+  useChartTheme(chartRef, (chart, pal) => {
+    if (chart.data?.datasets?.[0]) {
+      const len = chart.data.datasets[0].data?.length || 0;
+      chart.data.datasets[0].backgroundColor = Array.from(
+        { length: len },
+        (_, i) => pal.greys[i % pal.greys.length]
+      );
+    }
+    const defaults = doughnutDefaults();
+    if (chart.options?.plugins?.tooltip && defaults.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = pal.surface;
+      chart.options.plugins.tooltip.bodyColor = pal.text2;
+      chart.options.plugins.tooltip.borderColor = defaults.plugins.tooltip.borderColor;
+      chart.options.plugins.tooltip.titleColor = defaults.plugins.tooltip.titleColor;
+    }
+  });
 
   return (
     <section className="dash-panel dash-allocation">
@@ -125,7 +145,7 @@ const AssetAllocationDonut = ({
             role="img"
             aria-label={ariaLabel('Asset allocation', chartSegments.cappedList)}
           >
-            <Doughnut data={chartData} options={chartOptions} />
+            <Doughnut ref={chartRef} data={chartData} options={chartOptions} />
             <div className="dash-donut-center">
               <span>{chartMode === 'current' ? 'Current value' : 'Total invested'}</span>
               <strong className="fs-num">{formatCurrency(chartSegments.total)}</strong>
