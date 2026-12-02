@@ -162,7 +162,7 @@ This guarantees native `<select>`, `<option>`, `<input type="date">`, and scroll
 | **MT-D5** | **Upfront Mockup Taste Review (Phase MT-1)** | Approved | Interactive HTML mocks comparing both **Deep Dark-Tinted Glass** and **Lighter Frosted Glass** variants (plus Dark & Light) are reviewed and edited before touching app code. |
 | **MT-D6** | **Smart 3-Tier Verification (Retire 334-PNG Sweep)** | Approved | Intentionally retire the legacy 334-PNG full-screenshot sweep in favor of: (1) 2-second `tokens.js --check` authoritative multi-stop contrast math, (2) 14-PNG/theme Canary Playwright check (`6×2 + 2 overlays at 1440px`, ~45 s/theme), and (3) 65-route × 4-theme headless `axe-core` & `390px` overflow sweep in MT-5A. |
 | **MT-D7** | **Path-Filtered `backend-tests` Job in `.github/workflows/ci.yml`** | Approved | Keep `backend-tests` permanently in `deploy-production.needs`, but add a `dorny/paths-filter` (or `git diff`) check so `backend-tests` exits in ~2 seconds as a green no-op when `backend/**` has zero changes, and automatically runs full MongoDB tests if any backend file is touched (closes **B3**). |
-| **MT-D8** | **Glass Intensity Winner** | *Pending MT-1* | Deep Dark-Tinted Glass vs Lighter Frosted Glass — to be locked during Phase MT-1 Taste Checkpoint #1. |
+| **MT-D8** | **Glass & Metamorph Theme Winners** | Approved | **Taste Checkpoint #1 Signed Off (2026-12-02)**: `light` uses colored chart series; `blue-glass` = **Variant A (Deep)** with opaque surfaces over sapphire/teal radial backdrop (`color-scheme: dark`); `green-glass` = **Variant B (Frosted)** with opaque mint-tinted surfaces over mint/emerald radial backdrop (`color-scheme: light`). |
 | **MT-D9** | **`:root` Verbatim Dark Baseline (`tokens.css`)** | Approved | Emit `:root, :root[data-fs-theme="dark"]` in `tokens.css` so pre-JS / no-JS renders always have full Dark Graphite tokens while preserving scoped `[data-fs-theme="<id>"]` blocks for all themes (closes **B1**). |
 
 ---
@@ -189,7 +189,7 @@ Because all 65 rendering routes already consume CSS variables via `html[data-fs-
 
 | Sub-Phase | Name | Size | Branch Name | Key Deliverables | Taste Checkpoint | Status |
 | :---: | :--- | :---: | :--- | :--- | :---: | :---: |
-| **MT-1** | **Interactive HTML Mockup & Taste Review** | **M** | `phase-mt-1-mockups` | Static 4-theme showcase (`docs/plans/01-multi-theme-expansion/reference/`) with Dashboard, Dense Table, Form frames + **Variant A (Deep Glass)** vs **Variant B (Lighter Frosted Glass)** toggle + `390px` & reduced-transparency preview | **#1 (Mandatory Gate)** | `planned` |
+| **MT-1** | **Interactive HTML Mockup & Taste Review** | **M** | `phase-mt-1-mockups` | Static 4-theme showcase (`docs/plans/01-multi-theme-expansion/reference/`) with Dashboard, Dense Table, Form frames + **Variant A (Deep Glass)** vs **Variant B (Lighter Frosted Glass)** toggle + `390px` & reduced-transparency preview | **#1 (Signed Off)** | `done` |
 | **MT-2A** | **Governance, Linter, Token CLI, Canary Harness & Path-Filtered CI** | **M** | `phase-mt-2a-governance` | Multi-theme `tokens.json` v2 (`:root` dark baseline + verbatim MT-1 mock diff check) + `tokens.js` (4-theme generator, multi-stop composited contrast, focus-ring & chart ≥ 1.35:1 checks), CDP spike, amend `.stylelintrc.json` & `AGENTS.md`, step-level path-filtered `backend-tests` in `ci.yml`, `index.css` `--fs-color-scheme`, add Playwright `canary` project (`dark` 14 PNGs incl. 2 overlays) | — | `planned` |
 | **MT-2B** | **Theme Engine, Anti-FOWT & Settings Switcher** | **M** | `phase-mt-2b-engine` | External `public/theme-bootstrap.js` (`window.__FS_THEME_MAP__` `{ id: themeColor }` preceding CRA CSS `<link>` + `<meta name="theme-color">` default `#0c0d0f`), `ThemeContext.js` (lazy `localStorage` write, imperative DOM write before `setState`), `/settings` native-radio 4-card picker (`data-testid="theme-picker"` / `theme-option-${id}`), `useChartTheme(chartRef, applyTheme)`, unit + `jest-axe` tests | — | `planned` |
 | **MT-3A** | **Light Theme Rollout** | **S** | `phase-mt-3a-light` | Finalize `:root[data-fs-theme="light"]` tokens (token-only `theme.css` adjustments), expand Playwright `canary` project to create `light` baselines (14 PNGs) + `axe-core` | **#2 (Light Sign-Off)** | `planned` |
@@ -406,7 +406,7 @@ Instead of re-running all 334 screenshots on every phase:
 
 | Sub-Phase | Status | Size | Branch | Merge SHA | Notes |
 | :---: | :---: | :---: | :--- | :---: | :--- |
-| **MT-1** | `planned` | M | — | — | Interactive 4-theme HTML mockup (incl. Deep vs Frosted glass variants) & Taste Check #1 |
+| **MT-1** | `done` | M | `phase-mt-1-mockups` | *Ready to merge* | Taste Check #1 signed off: `light` colored charts; `blue-glass` Deep opaque (`dark`); `green-glass` Frosted opaque (`light`) |
 | **MT-2A** | `planned` | M | — | — | Multi-theme `tokens.json` / `tokens.js` (`:root` dark baseline), linter/CI path-filter, `index.css` |
 | **MT-2B** | `planned` | M | — | — | External `theme-bootstrap.js`, `ThemeContext`, native-radio `/settings` switcher, `useLayoutEffect` Chart repaint |
 | **MT-3A** | `planned` | S | — | — | Light Theme rollout & Taste Check #2 |

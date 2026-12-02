@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en" data-fs-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FinStat Multi-Theme Showcase — Phase MT-1 Taste Review</title>
+  <link rel="stylesheet" href="./mock-tokens.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      color-scheme: var(--fs-color-scheme, dark);
+      background-color: var(--fs-bg);
+      background-image: var(--fs-canvas-backdrop);
+      background-attachment: fixed;
+      color: var(--fs-text);
+      font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 14px;
+      line-height: 22px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .fs-num { font-variant-numeric: tabular-nums; }
+    .fs-mono { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* Taste Review Control Bar */
+    .review-bar {
+      position: sticky;
+      top: 0;
+      z-index: 1200;
+      background: var(--fs-chrome);
+      -webkit-backdrop-filter: var(--fs-glass-blur);
+      backdrop-filter: var(--fs-glass-blur);
+      border-bottom: 1px solid var(--fs-border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .review-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--fs-accent);
+      display: inline-block;
+    }
+    .theme-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .theme-pill {
+      appearance: none;
+      border: 1px solid var(--fs-border-control);
+      background: var(--fs-surface-glass);
+      color: var(--fs-text-2);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .theme-pill:hover { border-color: var(--fs-accent); color: var(--fs-text); }
+    .theme-pill.active {
+      background: var(--fs-accent);
+      color: var(--fs-accent-text);
+      border-color: var(--fs-accent);
+      font-weight: 600;
+    }
+    .theme-pill:focus-visible,
+    .fs-btn:focus-visible,
+    .fs-input:focus-visible,
+    .fs-select:focus-visible {
+      outline: var(--fs-focus-ring);
+      outline-offset: 2px;
+    }
+    .review-toggles {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--fs-text-2);
+    }
+    .review-toggles label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .meta-strip {
+      max-width: 1280px;
+      margin: 14px auto 0;
+      padding: 0 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--fs-text-3);
+    }
+    .meta-chip {
+      background: var(--fs-surface-glass);
+      -webkit-backdrop-filter: var(--fs-glass-blur);
+      backdrop-filter: var(--fs-glass-blur);
+      border: 1px solid var(--fs-border);
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+
+    /* App Shell Layout */
+    .shell-wrap {
+      max-width: 1280px;
+      margin: 16px auto 48px;
+      padding: 0 20px;
+      transition: max-width 200ms ease;
+    }
+    body.mobile-390 .shell-wrap {
+      max-width: 414px;
+    }
+    .app-frame {
+      border: 1px solid var(--fs-border);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: var(--fs-shadow);
+      background: var(--fs-bg);
+      background-image: var(--fs-canvas-backdrop);
+    }
+    .app-topbar {
+      background: var(--fs-chrome);
+      -webkit-backdrop-filter: var(--fs-glass-blur);
+      backdrop-filter: var(--fs-glass-blur);
+      border-bottom: 1px solid var(--fs-border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .app-brand {
+      font-weight: 600;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .app-nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    body.mobile-390 .app-nav { display: none; }
+    .nav-link {
+      font-size: 13px;
+      color: var(--fs-text-2);
+      padding: 5px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+    }
+    .nav-link.active {
+      background: var(--fs-surface-glass-raised);
+      color: var(--fs-text);
+      border: 1px solid var(--fs-glass-border-highlight);
+    }
+
+    .app-body {
+      display: grid;
+      grid-template-columns: 210px 1fr;
+    }
+    body.mobile-390 .app-body { grid-template-columns: 1fr; }
+
+    .app-sidebar {
+      background: var(--fs-chrome);
+      -webkit-backdrop-filter: var(--fs-glass-blur);
+      backdrop-filter: var(--fs-glass-blur);
+      border-right: 1px solid var(--fs-border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    body.mobile-390 .app-sidebar { display: none; }
+    .side-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--fs-text-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .side-item.active {
+      background: var(--fs-surface-glass-raised);
+      color: var(--fs-text);
+      border-left: 3px solid var(--fs-accent);
+      font-weight: 600;
+    }
+
+    .app-main {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Section Header */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 26px;
+      font-weight: 600;
+    }
+    .section-sub {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--fs-text-3);
+    }
+
+    /* Cards & Glass Surfaces */
+    .fs-card {
+      background: var(--fs-surface-glass);
+      -webkit-backdrop-filter: var(--fs-glass-blur);
+      backdrop-filter: var(--fs-glass-blur);
+      border: 1px solid var(--fs-border);
+      border-top-color: var(--fs-glass-border-highlight);
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: var(--fs-shadow);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    body.mobile-390 .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .kpi-label { font-size: 12px; color: var(--fs-text-3); margin-bottom: 6px; }
+    .kpi-value { font-size: 20px; font-weight: 600; color: var(--fs-text); }
+    .kpi-meta { margin-top: 6px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+
+    /* Buttons */
+    .fs-btn {
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      min-height: 40px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fs-btn-primary {
+      background: var(--fs-accent);
+      color: var(--fs-accent-text);
+    }
+    .fs-btn-primary:hover { background: var(--fs-accent-hover); }
+    .fs-btn-secondary {
+      background: var(--fs-surface-glass-raised);
+      color: var(--fs-text);
+      border-color: var(--fs-border-control);
+    }
+
+    /* Badges & Deltas */
+    .fs-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--fs-surface-glass-raised);
+      border: 1px solid var(--fs-border);
+      color: var(--fs-text-2);
+    }
+    .fs-delta-pos { color: var(--fs-positive); font-weight: 600; }
+    .fs-delta-neg { color: var(--fs-negative); font-weight: 600; }
+    .fs-warn { color: var(--fs-warning); font-weight: 600; }
+
+    /* Chart & Progress Mock */
+    .dash-split {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 14px;
+    }
+    body.mobile-390 .dash-split { grid-template-columns: 1fr; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 92px 1fr 78px;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+    .bar-track {
+      height: 10px;
+      border-radius: 4px;
+      background: var(--fs-surface-glass-raised);
+      border: 1px solid var(--fs-border);
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 3px; }
+    .prog-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--fs-surface-glass-raised);
+      border: 1px solid var(--fs-border);
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .prog-fill { height: 100%; background: var(--fs-accent); width: 68%; }
+
+    /* Dense Table & D19 Mobile Cards */
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      color: var(--fs-text-3);
+      font-weight: 600;
+      border-bottom: 1px solid var(--fs-border-strong);
+      font-size: 12px;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--fs-border);
+      color: var(--fs-text-2);
+    }
+    tr:hover td { background: var(--fs-row-hover); color: var(--fs-text); }
+    .num-col { text-align: right; }
+    .mobile-cards { display: none; flex-direction: column; gap: 10px; }
+    body.mobile-390 .desktop-table { display: none; }
+    body.mobile-390 .mobile-cards { display: flex; }
+    .m-card {
+      background: var(--fs-surface-glass-raised);
+      border: 1px solid var(--fs-border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Form Frame */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    body.mobile-390 .form-grid { grid-template-columns: 1fr; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--fs-text-2); }
+    .fs-input, .fs-select {
+      background: var(--fs-surface-glass-raised);
+      color: var(--fs-text);
+      border: 1px solid var(--fs-border-control);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-size: 13px;
+      min-height: 40px;
+      font-family: inherit;
+    }
+    .field-error { font-size: 12px; color: var(--fs-negative); }
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--fs-border);
+    }
+
+    /* Reduced Transparency Fallback Preview (matches MT-4A/MT-5A contract) */
+    html[data-fs-reduced-transparency="true"] .review-bar,
+    html[data-fs-reduced-transparency="true"] .meta-chip,
+    html[data-fs-reduced-transparency="true"] .app-topbar,
+    html[data-fs-reduced-transparency="true"] .app-sidebar,
+    html[data-fs-reduced-transparency="true"] .fs-card {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: var(--fs-glass-fallback-surface);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .review-bar, .meta-chip, .app-topbar, .app-sidebar, .fs-card {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: var(--fs-glass-fallback-surface);
+      }
+    }
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      .review-bar, .meta-chip, .app-topbar, .app-sidebar, .fs-card {
+        background: var(--fs-glass-fallback-surface);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-bar">
+    <div class="review-title">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>Phase MT-1 — Multi-Theme Taste Review</span>
+    </div>
+
+    <div class="theme-pills" role="group" aria-label="Theme Preview Switcher">
+      <button type="button" class="theme-pill active" data-theme="dark">Dark Graphite</button>
+      <button type="button" class="theme-pill" data-theme="light">Light</button>
+      <button type="button" class="theme-pill" data-theme="blue-glass-deep">Blue Glass (A: Deep)</button>
+      <button type="button" class="theme-pill" data-theme="blue-glass-frosted">Blue Glass (B: Frosted)</button>
+      <button type="button" class="theme-pill" data-theme="green-glass-deep">Green Glass (A: Deep)</button>
+      <button type="button" class="theme-pill" data-theme="green-glass-frosted">Green Glass (B: Frosted)</button>
+    </div>
+
+    <div class="review-toggles">
+      <label><input type="checkbox" id="toggle-rt" /> Reduced Transparency</label>
+      <label><input type="checkbox" id="toggle-mobile" /> 390px Mobile</label>
+    </div>
+  </header>
+
+  <div class="meta-strip">
+    <span class="meta-chip" id="meta-active">Theme: dark</span>
+    <span class="meta-chip" id="meta-scheme">color-scheme: dark</span>
+    <span class="meta-chip" id="meta-surface">Surface: opaque</span>
+    <span class="meta-chip">Accent: Brand Teal (WCAG AA verified)</span>
+  </div>
+
+  <div class="shell-wrap">
+    <div class="app-frame">
+      <div class="app-topbar">
+        <div class="app-brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>FinStat</span>
+        </div>
+        <nav class="app-nav" aria-label="Primary">
+          <a href="#dash" class="nav-link active">Dashboard</a>
+          <a href="#table" class="nav-link">Expenditures</a>
+          <a href="#form" class="nav-link">Paychecks</a>
+          <a href="#settings" class="nav-link">Settings</a>
+        </nav>
+        <button type="button" class="fs-btn fs-btn-primary">+ Add Transaction</button>
+      </div>
+
+      <div class="app-body">
+        <aside class="app-sidebar" aria-label="Sidebar">
+          <div class="side-item active"><span>Overview</span><span class="fs-badge">EGP</span></div>
+          <div class="side-item"><span>Portfolio</span></div>
+          <div class="side-item"><span>Expenditures</span></div>
+          <div class="side-item"><span>Credit Cards</span></div>
+          <div class="side-item"><span>Payroll &amp; Tax</span></div>
+          <div class="side-item"><span>Settings</span></div>
+        </aside>
+
+        <main class="app-main">
+          <!-- Frame 03: Dashboard -->
+          <section id="dash">
+            <div class="section-head">
+              <div>
+                <h2>1. Dashboard (Frame 03)</h2>
+                <p class="section-sub">KPI tiles, Chart.js neutral grey series, and Brand Teal interactive CTA.</p>
+              </div>
+              <button type="button" class="fs-btn fs-btn-secondary">Export Summary</button>
+            </div>
+
+            <div class="kpi-grid" style="margin-top: 12px;">
+              <div class="fs-card">
+                <div class="kpi-label">Net Worth</div>
+                <div class="kpi-value fs-num">EGP 1,842,500</div>
+                <div class="kpi-meta"><span class="fs-delta-pos">▲ +4.2%</span><span>vs last month</span></div>
+              </div>
+              <div class="fs-card">
+                <div class="kpi-label">Monthly Spend</div>
+                <div class="kpi-value fs-num">EGP 28,410</div>
+                <div class="kpi-meta"><span class="fs-badge">68% of budget</span></div>
+              </div>
+              <div class="fs-card">
+                <div class="kpi-label">Portfolio Unrealised</div>
+                <div class="kpi-value fs-num">EGP 142,800</div>
+                <div class="kpi-meta"><span class="fs-delta-pos">▲ +11.8%</span><span>Gain</span></div>
+              </div>
+              <div class="fs-card">
+                <div class="kpi-label">Card Utilization</div>
+                <div class="kpi-value fs-num">34.0%</div>
+                <div class="kpi-meta"><span class="fs-warn">Elevated</span><span>(&lt; 70%)</span></div>
+              </div>
+            </div>
+
+            <div class="dash-split" style="margin-top: 14px;">
+              <div class="fs-card">
+                <strong>Asset Allocation (Chart Series)</strong>
+                <div class="bar-row">
+                  <span>Equities</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: 72%; background: var(--fs-chart-grey-4);"></div></div>
+                  <span class="fs-num num-col">42.0%</span>
+                </div>
+                <div class="bar-row">
+                  <span>Certificates</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: 54%; background: var(--fs-chart-grey-2);"></div></div>
+                  <span class="fs-num num-col">31.5%</span>
+                </div>
+                <div class="bar-row">
+                  <span>Gold 24K</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: 32%; background: var(--fs-chart-grey-1);"></div></div>
+                  <span class="fs-num num-col">18.5%</span>
+                </div>
+                <div class="bar-row">
+                  <span>Other</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: 16%; background: var(--fs-chart-grey-3);"></div></div>
+                  <span class="fs-num num-col">8.0%</span>
+                </div>
+              </div>
+
+              <div class="fs-card">
+                <strong>Monthly Budget Pulse</strong>
+                <div class="prog-track"><div class="prog-fill"></div></div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--fs-text-3);">
+                  <span>Spent: <strong style="color:var(--fs-text);">EGP 28,410</strong></span>
+                  <span>Cap: EGP 42,000</span>
+                </div>
+                <div style="margin-top: 12px; display:flex; gap:8px;">
+                  <span class="fs-badge">Groceries</span>
+                  <span class="fs-badge">Utilities</span>
+                  <span class="fs-badge">Transport</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Frame 01: Dense Table -->
+          <section id="table" class="fs-card">
+            <div class="section-head" style="margin-bottom: 12px;">
+              <div>
+                <h2>2. Dense Table (Frame 01)</h2>
+                <p class="section-sub">Neutral ledger figures, crisp row hover, and D19 mobile cards at 390px.</p>
+              </div>
+              <span class="fs-badge">AD13 Neutral Amounts</span>
+            </div>
+
+            <div class="table-wrap desktop-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Merchant</th>
+                    <th>Category</th>
+                    <th class="num-col">Amount (EGP)</th>
+                    <th class="num-col">Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="fs-mono">2026-12-01</td>
+                    <td>Carrefour Hypermarket</td>
+                    <td><span class="fs-badge">Groceries</span></td>
+                    <td class="fs-num num-col">2,480.00</td>
+                    <td class="fs-num num-col">38,520.00</td>
+                  </tr>
+                  <tr>
+                    <td class="fs-mono">2026-11-29</td>
+                    <td>WE Fiber Internet</td>
+                    <td><span class="fs-badge">Utilities</span></td>
+                    <td class="fs-num num-col">640.00</td>
+                    <td class="fs-num num-col">41,000.00</td>
+                  </tr>
+                  <tr>
+                    <td class="fs-mono">2026-11-27</td>
+                    <td>Salary Disbursement</td>
+                    <td><span class="fs-badge">Income</span></td>
+                    <td class="fs-num num-col fs-delta-pos">+42,000.00</td>
+                    <td class="fs-num num-col">41,640.00</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="mobile-cards">
+              <div class="m-card">
+                <div>
+                  <strong>Carrefour Hypermarket</strong>
+                  <div style="font-size:12px; color:var(--fs-text-3);">2026-12-01 · Groceries</div>
+                </div>
+                <div class="fs-num" style="text-align:right;">
+                  <strong>2,480.00</strong>
+                  <div style="font-size:12px; color:var(--fs-text-3);">Bal 38,520</div>
+                </div>
+              </div>
+              <div class="m-card">
+                <div>
+                  <strong>WE Fiber Internet</strong>
+                  <div style="font-size:12px; color:var(--fs-text-3);">2026-11-29 · Utilities</div>
+                </div>
+                <div class="fs-num" style="text-align:right;">
+                  <strong>640.00</strong>
+                  <div style="font-size:12px; color:var(--fs-text-3);">Bal 41,000</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Frame 02: Form -->
+          <section id="form" class="fs-card">
+            <div class="section-head" style="margin-bottom: 12px;">
+              <div>
+                <h2>3. Form &amp; Native Controls (Frame 02)</h2>
+                <p class="section-sub">Verify native &lt;select&gt;, &lt;input type="date"&gt;, focus rings, and validation errors.</p>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="f-desc">Description</label>
+                <input id="f-desc" class="fs-input" type="text" value="Monthly Telecom Bill" />
+              </div>
+              <div class="field">
+                <label for="f-cat">Category (Native Select)</label>
+                <select id="f-cat" class="fs-select">
+                  <option>Utilities</option>
+                  <option>Groceries</option>
+                  <option>Transport</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="f-date">Transaction Date (Native Picker)</label>
+                <input id="f-date" class="fs-input" type="date" value="2026-12-02" />
+              </div>
+              <div class="field">
+                <label for="f-amt">Amount (EGP)</label>
+                <input id="f-amt" class="fs-input" type="text" value="-50" aria-invalid="true" />
+                <span class="field-error">Amount must be greater than 0.00 EGP</span>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="fs-btn fs-btn-secondary">Discard</button>
+              <button type="button" class="fs-btn fs-btn-primary">Save Transaction</button>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const root = document.documentElement;
+    const pills = document.querySelectorAll('.theme-pill');
+    const metaActive = document.getElementById('meta-active');
+    const metaScheme = document.getElementById('meta-scheme');
+    const metaSurface = document.getElementById('meta-surface');
+
+    function updateMeta(theme) {
+      const cs = getComputedStyle(root);
+      const scheme = cs.getPropertyValue('--fs-color-scheme').trim();
+      const blur = cs.getPropertyValue('--fs-glass-blur').trim();
+      const isRt = root.getAttribute('data-fs-reduced-transparency') === 'true';
+      metaActive.textContent = 'Theme: ' + theme;
+      metaScheme.textContent = 'color-scheme: ' + scheme;
+      metaSurface.textContent = 'Surface: ' + (blur === 'none' || isRt ? 'opaque' : 'translucent glass (' + blur + ')');
+    }
+
+    pills.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.theme;
+        root.setAttribute('data-fs-theme', theme);
+        pills.forEach((p) => p.classList.toggle('active', p === btn));
+        updateMeta(theme);
+      });
+    });
+
+    document.getElementById('toggle-rt').addEventListener('change', (e) => {
+      if (e.target.checked) {
+        root.setAttribute('data-fs-reduced-transparency', 'true');
+      } else {
+        root.removeAttribute('data-fs-reduced-transparency');
+      }
+      updateMeta(root.getAttribute('data-fs-theme'));
+    });
+
+    document.getElementById('toggle-mobile').addEventListener('change', (e) => {
+      document.body.classList.toggle('mobile-390', e.target.checked);
+    });
+
+    updateMeta('dark');
+  </script>
+</body>
+</html>
