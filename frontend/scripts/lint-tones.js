@@ -41,6 +41,7 @@ const EXEMPT_BASENAMES = new Set([
   'tokens.css',
   'theme.css',
   'theme-components.css',
+  'themes-glass.css',
 ]);
 
 const FORBIDDEN_PATTERN = /var\(--fs-(?:positive|negative|warning|accent(?:-hover|-active|-text)?)\)/g;

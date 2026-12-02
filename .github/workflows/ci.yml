@@ -46,7 +46,16 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Check Backend File Changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+
       - name: Start MongoDB Replica Set
+        if: steps.filter.outputs.backend == 'true'
         uses: supercharge/mongodb-github-action@1.12.1
         with:
           mongodb-version: '6.0'
@@ -54,6 +63,7 @@ jobs:
           mongodb-port: 27017
 
       - name: Setup Node.js 20.x
+        if: steps.filter.outputs.backend == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20.x
@@ -61,10 +71,12 @@ jobs:
           cache-dependency-path: backend/package-lock.json
 
       - name: Install Backend Dependencies
+        if: steps.filter.outputs.backend == 'true'
         working-directory: backend
         run: npm ci
 
       - name: Run Backend Integration Tests (In-Band)
+        if: steps.filter.outputs.backend == 'true'
         working-directory: backend
         run: npx jest --runInBand --detectOpenHandles
         env:
@@ -153,9 +165,9 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Check Token Tables & Font Budget
+      - name: Check Token Tables, Multi-Theme Contrast & Font Budget
         run: |
-          node frontend/scripts/tokens.js --check --tables
+          node frontend/scripts/tokens.js --check
           node frontend/scripts/tokens.js --check --fonts
 
       - name: Run Tone & Accent Linter

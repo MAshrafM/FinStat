@@ -20,9 +20,9 @@ body {
   color: var(--fs-text);
 }
 
-/* Phase 2A / D22 Gated Theme Rules (Attribute-existence form preserves multi-theme door) */
+/* Phase 2A / D22 / MT-2A Gated Theme Rules (Attribute-existence form preserves multi-theme door) */
 html[data-fs-theme] {
-  color-scheme: dark;
+  color-scheme: var(--fs-color-scheme, dark);
   background-color: var(--fs-bg);
   color: var(--fs-text);
 }

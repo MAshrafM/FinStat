@@ -21,11 +21,12 @@ const ToastContainer = ({ toasts, onDismiss }) => {
   };
 
   const content = (
-    <div className="toast-container" aria-live="polite" aria-label="Notifications">
+    <div className="toast-container" data-testid="toast-container" aria-live="polite" aria-label="Notifications">
       {toasts.map((toast) => (
         <div
           key={toast.id}
           className={`toast-item toast-${toast.type || 'error'}`}
+          data-testid={`toast-item-${toast.type || 'error'}`}
           role="alert"
         >
           <div className="toast-content">
