@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Multi-Theme Phase MT-2A: Governance, Multi-Theme Token CLI & Canary Harness
+- **Multi-Theme `tokens.json` v2 & `tokens.js` Generator**: Upgraded `frontend/src/styles/tokens.json` to v2 (`shared` + `themes.dark`, `light`, `blue-glass`, `green-glass`), emitting `:root, :root[data-fs-theme="dark"]` + static `--fs-swatch-*` tokens + scoped theme blocks in `tokens.css` and `frontend/src/styles/themeManifest.generated.js`, with automated multi-theme WCAG 2.1 AA contrast, focus-ring, and chart-series verification.
+- **Linter, CI & `index.css` Amendments (`MT-D2`, `MT-D7`)**: Retired Dark-only anti-slop bans (`backdrop-filter`, gradients, `rgba`, shadows) in `frontend/.stylelintrc.json`, updated `lint-tones.js` and `AGENTS.md`, parameterized `color-scheme: var(--fs-color-scheme, dark)` in `frontend/src/index.css`, and added step-level `dorny/paths-filter@v3` (`backend/**`) gating inside `.github/workflows/ci.yml`'s `backend-tests` job.
+- **Playwright Canary Harness & CDP Spike**: Added `canary` project (`frontend/playwright.config.js`, `frontend/tests/visual/canary-themes.spec.js`) with stable Toast `data-testid`s in `ToastContainer.js` (`14/14` `dark` canary baselines passing at `0` diff) and verified Chromium CDP `prefers-reduced-transparency: reduce` emulation (`true`).
+
 ### Added - Multi-Theme Phase MT-1: Interactive HTML Mockup & Taste Checkpoint #1
 - **4-Theme Interactive Showcase**: Created `docs/plans/01-multi-theme-expansion/reference/theme-showcase.html` and `mock-tokens.css` covering `dark`, `light`, `blue-glass` (Variant A Deep & Variant B Frosted), and `green-glass` (Variant A Deep & Variant B Frosted) across Dashboard, Dense Table (incl. `390px` D19 mobile cards), and Form frames with opaque 6-digit hex backdrop stops.
 - **Taste Checkpoint #1 Sign-Off**: Locked `light` with WCAG-verified colored chart series, `blue-glass` as Variant A (Deep, opaque surfaces over sapphire/teal backdrop, `color-scheme: dark`), and `green-glass` as Variant B (Frosted, opaque mint surfaces over mint/emerald backdrop, `color-scheme: light`).

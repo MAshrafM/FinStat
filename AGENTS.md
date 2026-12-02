@@ -30,28 +30,22 @@ Every agent modifying visual components or creating new interfaces must review a
 
 The following anti-patterns are mechanically blocked by linters (`.stylelintrc.json`, `lint-tones.js`, `.eslintrc.json`, and `lint-ratchet.js`):
 
-1. **Gradients**:
-   - `background: linear-gradient(...)`, `background-image: linear-gradient(...)`
-   - Canvas: `ctx.createLinearGradient(...)`, `ctx.createRadialGradient(...)`
-   - `mask: linear-gradient(...)`, `mask-image: linear-gradient(...)`
-   - `border-image: linear-gradient(...)`, `border-image-source: linear-gradient(...)`
-2. **Blurs & Frosting**:
-   - `filter: blur(...)`, `backdrop-filter: blur(...)`
-3. **Box-Shadow Glows**:
-   - Only `box-shadow: none` or `var(--fs-shadow)` is allowed. Arbitrary pixel shadows and glows are banned.
-4. **Unlisted Radii (8px Ceiling)**:
+1. **Raw Hex & Named Colors in CSS**:
+   - Raw hex (`color-no-hex`), named colors (`color-named: never`), and `!important` (`declaration-no-important`) are banned in page/component CSS. Use `var(--fs-*)` tokens.
+   - *(Multi-Theme Amendment `MT-D2`)*: Dark-Graphite-only bans on `backdrop-filter`, gradients, `rgba/hsla`, and custom `box-shadow` have been retired in `.stylelintrc.json` to support Multi-Theme Expansion (`blue-glass`, `green-glass`), while `themes-glass.css` scopes glass/backdrop rules strictly to `[data-fs-theme="blue-glass"]` and `[data-fs-theme="green-glass"]`.
+2. **Unlisted Radii (8px Ceiling)**:
    - Allowed: `0`, `var(--fs-radius-sm)` (4px), `var(--fs-radius-md)` (6px), `var(--fs-radius-lg)` (8px), `var(--fs-radius-pill)`.
    - Radius > 8px is forbidden (except pill, which is reserved for chips and avatars, never buttons).
    - Radius longhands (`border-top-left-radius`, etc.) are completely disallowed.
-5. **White Text on Accent**:
-   - White text on `--fs-accent` is banned. Use `.fs-btn-primary` or `--fs-ink`.
-6. **Direct Usage of `var(--fs-accent)` in Page CSS**:
+3. **White Text on Accent**:
+   - White text on bright `--fs-accent` (`#14b8a6`) is banned. Use `.fs-btn-primary` or `var(--fs-accent-text)` (dark `--fs-ink` on bright teal; white only on light-mode dark teal `>= 4.5:1` verified by `tokens.js --check`).
+4. **Direct Usage of `var(--fs-accent)` in Page CSS**:
    - `var(--fs-accent)` cannot be referenced directly in page CSS files. Use primitive utility classes (`.fs-btn-primary`, etc.) from `theme.css`.
-7. **Colour-Bearing Inline Styles in JSX**:
+5. **Colour-Bearing Inline Styles in JSX**:
    - `style={{ color: ... }}`, `style={{ background: ... }}` are banned in `.js`/`.jsx` files.
-8. **Raw Hex Literals in JS**:
+6. **Raw Hex Literals in JS**:
    - `#14b8a6` and raw hex colors are banned across `.js`/`.jsx` files outside theme files.
-9. **Deleting `data-testid` or `aria-label`**:
+7. **Deleting `data-testid` or `aria-label`**:
    - Existing test IDs and accessibility labels must be preserved (Invariant I5).
 
 ---

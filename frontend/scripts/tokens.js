@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Design Tokens CLI & Contrast Verification Tool
- * FinStat UI/UX Overhaul — Governed by UI-UX-PLAN.md §4.9
+ * Design Tokens CLI & Multi-Theme Contrast Verification Tool
+ * FinStat Multi-Theme Expansion — Governed by MULTI-THEME-ACTION-PLAN.md (v1.8)
  *
  * Usage:
  *   node frontend/scripts/tokens.js --check --tables
  *   node frontend/scripts/tokens.js --check --fonts
+ *   node frontend/scripts/tokens.js --check
  *   node frontend/scripts/tokens.js --write
  */
 
@@ -15,6 +16,8 @@ const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const TOKENS_PATH = path.join(ROOT_DIR, 'frontend/src/styles/tokens.json');
 const CSS_PATH = path.join(ROOT_DIR, 'frontend/src/styles/tokens.css');
+const MANIFEST_PATH = path.join(ROOT_DIR, 'frontend/src/styles/themeManifest.generated.js');
+const BOOTSTRAP_PATH = path.join(ROOT_DIR, 'frontend/public/theme-bootstrap.js');
 const PLAN_PATH = path.join(ROOT_DIR, 'docs/archive/02-ui-dark-graphite/UI-UX-PLAN.md');
 const FONTS_DIR = path.join(ROOT_DIR, 'frontend/src/assets/fonts');
 
@@ -42,12 +45,12 @@ function calculateContrast(hex1, hex2) {
 }
 
 function compositeColor(rgbaStr, bgHex) {
-  const match = rgbaStr.match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
+  const match = rgbaStr.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/);
   if (!match) return null;
   const r = parseInt(match[1], 10);
   const g = parseInt(match[2], 10);
   const b = parseInt(match[3], 10);
-  const a = parseFloat(match[4]);
+  const a = match[4] !== undefined ? parseFloat(match[4]) : 1;
 
   const cleanBg = bgHex.replace('#', '');
   const bgR = parseInt(cleanBg.slice(0, 2), 16);
@@ -63,34 +66,72 @@ function compositeColor(rgbaStr, bgHex) {
 
 // --- Token Resolution ---
 
-function resolveHex(tokenOrHex, tokens) {
+function mergeThemeTokens(tokensData, themeName) {
+  if (!tokensData.themes) return tokensData;
+  const themeObj = tokensData.themes[themeName];
+  if (!themeObj) return null;
+  return {
+    ...(tokensData.shared || {}),
+    ...themeObj,
+    tables: tokensData.tables,
+  };
+}
+
+function resolveHex(tokenOrHex, themeTokens) {
   if (!tokenOrHex) return null;
-  if (tokenOrHex.startsWith('#') || tokenOrHex.startsWith('rgba(')) return tokenOrHex;
+  if (/^#[0-9a-f]{6}$/i.test(tokenOrHex) || tokenOrHex.startsWith('rgba(') || tokenOrHex.startsWith('rgb(')) {
+    return tokenOrHex;
+  }
   if (tokenOrHex.startsWith('var(')) {
     const match = tokenOrHex.match(/var\(([^)]+)\)/);
-    if (match) return resolveHex(match[1], tokens);
+    if (match) return resolveHex(match[1], themeTokens);
   }
 
-  // Look in token sections
-  const sections = ['surfaces', 'borders', 'text', 'tones', 'actions', 'focus', 'platformSurfaces', 'accents', 'charts'];
+  const sections = ['metaTheme', 'surfaces', 'borders', 'text', 'tones', 'actions', 'focus', 'platformSurfaces', 'accents', 'charts'];
   for (const s of sections) {
-    if (tokens[s] && tokens[s][tokenOrHex]) {
-      const val = tokens[s][tokenOrHex];
-      if (val.startsWith('#') || val.startsWith('rgba(')) return val;
-      if (val.startsWith('var(')) return resolveHex(val, tokens);
+    if (themeTokens[s] && themeTokens[s][tokenOrHex]) {
+      const val = themeTokens[s][tokenOrHex];
+      if (/^#[0-9a-f]{6}$/i.test(val) || val.startsWith('rgba(') || val.startsWith('rgb(')) return val;
+      if (val.startsWith('var(')) return resolveHex(val, themeTokens);
     }
   }
   return null;
 }
 
-// --- Table Generation matching §4.9 verbatim ---
+function resolveOpaqueOnStops(valOrRgba, stops) {
+  if (!valOrRgba) return [];
+  if (/^#[0-9a-f]{6}$/i.test(valOrRgba)) return [valOrRgba];
+  if (valOrRgba.startsWith('rgba(') || valOrRgba.startsWith('rgb(')) {
+    return stops.map((s) => compositeColor(valOrRgba, s));
+  }
+  return [];
+}
 
-function generateMarkdownTables(tokens) {
+function extractBackdropStops(backdropVal, fallbackBgHex) {
+  if (!backdropVal || backdropVal === 'none') {
+    return [fallbackBgHex];
+  }
+  if (/rgba?\(|hsla?\(/i.test(backdropVal)) {
+    throw new Error(`--fs-canvas-backdrop must use opaque 6-digit hex stops only (found rgb/hsl): ${backdropVal}`);
+  }
+  const hexes = backdropVal.match(/#[0-9a-fA-F]{6}\b/g);
+  if (!hexes || hexes.length === 0) {
+    throw new Error(`--fs-canvas-backdrop has no parseable 6-digit hex stops: ${backdropVal}`);
+  }
+  const sorted = [...new Set(hexes.map((h) => h.toLowerCase()))].sort(
+    (a, b) => relativeLuminance(a) - relativeLuminance(b)
+  );
+  return [sorted[0], sorted[sorted.length - 1]];
+}
+
+// --- Table Generation matching UI-UX-PLAN.md §4.9 verbatim ---
+
+function generateMarkdownTables(tokensData) {
+  const tokens = mergeThemeTokens(tokensData, 'dark');
   const surfaceHex = tokens.surfaces['--fs-surface'];
   const bgHex = tokens.surfaces['--fs-bg'];
   const raisedHex = tokens.surfaces['--fs-surface-raised'];
 
-  // 1. Text Pairs (§4.9.1)
   const textRows = [];
   textRows.push('| Pair | Surface | bg | Raised | Target | Status |');
   textRows.push('| :--- | ---: | ---: | ---: | ---: | :--- |');
@@ -111,7 +152,6 @@ function generateMarkdownTables(tokens) {
       raisedVal = calculateContrast(fgHex, raisedHex);
     }
 
-    // Exact bold formatting per §4.9.1
     if (item.pair.includes('--fs-text-4')) {
       surfaceVal = `**${surfaceVal}**`;
     }
@@ -119,7 +159,6 @@ function generateMarkdownTables(tokens) {
     textRows.push(`| ${item.pair} | ${surfaceVal} | ${bgVal} | ${raisedVal} | ${item.target} | ${item.status} |`);
   }
 
-  // 2. Non-Text Pairs (§4.9.2)
   const nonTextRows = [];
   nonTextRows.push('| Pair | Surface | bg | Raised | Status |');
   nonTextRows.push('| :--- | ---: | ---: | ---: | :--- |');
@@ -163,7 +202,6 @@ function generateMarkdownTables(tokens) {
     nonTextRows.push(`| ${item.pair} | ${surfaceVal} | ${bgVal} | ${raisedVal} | ${item.status} |`);
   }
 
-  // 3. Platform Surfaces (§4.9.3)
   const platformRows = [];
   platformRows.push('| Pair | Surface | Status |');
   platformRows.push('| :--- | ---: | :--- |');
@@ -197,6 +235,101 @@ function generateMarkdownTables(tokens) {
     `#### 4.9.3 Platform surfaces\n\n` +
     platformRows.join('\n')
   );
+}
+
+// --- Multi-Theme WCAG 2.1 AA Verification ---
+
+function verifyAllThemesContrast(tokensData) {
+  const errors = [];
+  const themeNames = Object.keys(tokensData.themes || {});
+  if (themeNames.length === 0) {
+    errors.push('No themes found under tokens.themes');
+    return errors;
+  }
+
+  for (const themeName of themeNames) {
+    const t = mergeThemeTokens(tokensData, themeName);
+    const scheme = t.metaTheme?.['--fs-color-scheme'];
+    if (scheme !== 'dark' && scheme !== 'light') {
+      errors.push(`[${themeName}] --fs-color-scheme must be 'dark' or 'light' (got: ${scheme})`);
+    }
+    const themeColor = t.metaTheme?.['--fs-theme-color'];
+    if (!themeColor || !/^#[0-9a-f]{6}$/i.test(themeColor)) {
+      errors.push(`[${themeName}] --fs-theme-color must be an opaque 6-digit hex (got: ${themeColor})`);
+    }
+
+    const bgHex = resolveHex('--fs-bg', t);
+    let stops;
+    try {
+      stops = extractBackdropStops(t.surfaces?.['--fs-canvas-backdrop'], bgHex);
+    } catch (err) {
+      errors.push(`[${themeName}] ${err.message}`);
+      continue;
+    }
+
+    const glassVal = resolveHex('--fs-surface-glass', t);
+    const isTranslucent = Boolean(glassVal && glassVal.startsWith('rgba('));
+    const minTextRatio = isTranslucent ? 4.8 : 4.5;
+    const surfs = resolveOpaqueOnStops(glassVal, stops);
+
+    const textTokens = ['--fs-text', '--fs-text-2', '--fs-text-3', '--fs-positive', '--fs-negative', '--fs-warning'];
+    for (const tok of textTokens) {
+      const fg = resolveHex(tok, t);
+      if (!fg) {
+        errors.push(`[${themeName}] Missing text token ${tok}`);
+        continue;
+      }
+      const minCr = Math.min(...surfs.map((s) => parseFloat(calculateContrast(fg, s))));
+      if (minCr < minTextRatio) {
+        errors.push(`[${themeName}] ${tok} contrast ${minCr.toFixed(2)} < ${minTextRatio}:1`);
+      }
+    }
+
+    // Accent text on accent
+    const accent = resolveHex('--fs-accent', t);
+    const accentText = resolveHex('--fs-accent-text', t);
+    const accentCr = parseFloat(calculateContrast(accentText, accent));
+    if (accentCr < 4.5) {
+      errors.push(`[${themeName}] --fs-accent-text on --fs-accent contrast ${accentCr.toFixed(2)} < 4.5:1`);
+    }
+
+    // Focus ring vs surface & bg
+    const focusColor = resolveHex('--fs-focus-ring-color', t);
+    const focusSurfMin = Math.min(...surfs.map((s) => parseFloat(calculateContrast(focusColor, s))));
+    const focusBgMin = Math.min(...stops.map((s) => parseFloat(calculateContrast(focusColor, s))));
+    if (focusSurfMin < 3.0 || focusBgMin < 3.0) {
+      errors.push(`[${themeName}] --fs-focus-ring-color contrast (surf=${focusSurfMin.toFixed(2)}, bg=${focusBgMin.toFixed(2)}) < 3.0:1`);
+    }
+
+    // Interactive border / glass highlight
+    if (themeName !== 'dark') {
+      const borderCtrl = resolveHex('--fs-border-control', t);
+      const borderSurfs = resolveOpaqueOnStops(borderCtrl, stops);
+      const borderMin = Math.min(
+        ...borderSurfs.flatMap((b, idx) => [parseFloat(calculateContrast(b, stops[idx]))])
+      );
+      if (borderMin < 3.0) {
+        errors.push(`[${themeName}] --fs-border-control contrast ${borderMin.toFixed(2)} < 3.0:1`);
+      }
+    }
+
+    // Chart series >= 3.0:1 vs surface & >= 1.35:1 adjacent
+    const greys = ['--fs-chart-grey-1', '--fs-chart-grey-2', '--fs-chart-grey-3', '--fs-chart-grey-4'].map((k) => resolveHex(k, t));
+    for (let i = 0; i < greys.length; i++) {
+      const gMin = Math.min(...surfs.map((s) => parseFloat(calculateContrast(greys[i], s))));
+      if (gMin < 3.0) {
+        errors.push(`[${themeName}] --fs-chart-grey-${i + 1} contrast ${gMin.toFixed(2)} < 3.0:1`);
+      }
+      if (i < greys.length - 1) {
+        const adjCr = parseFloat(calculateContrast(greys[i], greys[i + 1]));
+        if (adjCr < 1.35) {
+          errors.push(`[${themeName}] --fs-chart-grey-${i + 1} vs ${i + 2} contrast ${adjCr.toFixed(2)} < 1.35:1`);
+        }
+      }
+    }
+  }
+
+  return errors;
 }
 
 // --- Font Budget Verification ---
@@ -236,11 +369,11 @@ function checkFonts() {
     totalBytes += stat.size;
   }
 
-  const budgetBytes = 90 * 1024; // 92,160 bytes
+  const budgetBytes = 90 * 1024;
   const totalKb = (totalBytes / 1024).toFixed(2);
 
   if (totalBytes > budgetBytes) {
-    console.error(`✗ Font budget exceeded: ${totalKb} KB > 90.00 KB limit (${totalBytes} > ${budgetBytes} bytes)`);
+    console.error(`✗ Font budget exceeded: ${totalKb} KB > 90.00 KB limit`);
     process.exit(1);
   }
 
@@ -248,47 +381,141 @@ function checkFonts() {
   process.exit(0);
 }
 
-function generateTokensCss(tokens) {
-  const sections = [
+// --- CSS & Manifest Generators ---
+
+function generateTokensCss(tokensData) {
+  const sharedSections = [
+    { key: 'radii', comment: 'Radii (8px ceiling)' },
+    { key: 'motion', comment: 'Motion Durations & Curves' },
+    { key: 'zIndex', comment: 'Z-Index Scale' },
+    { key: 'breakpoints', comment: 'Breakpoints' },
+    { key: 'typography', comment: 'Typography Tokens' },
+    { key: 'swatches', comment: 'Static Settings Swatch Tokens (MT-2A / B14)' },
+  ];
+
+  const themeSections = [
+    { key: 'metaTheme', comment: 'Theme Metadata' },
     { key: 'surfaces', comment: 'Surfaces' },
     { key: 'borders', comment: 'Borders' },
     { key: 'text', comment: 'Typography & Text Colors' },
     { key: 'tones', comment: 'Semantic Tones' },
-    { key: 'charts', comment: 'Chart Neutral Greys (D22 / Phase 3A)' },
-    { key: 'accents', comment: 'Interactive Accent' },
+    { key: 'charts', comment: 'Chart Series Tokens' },
+    { key: 'accents', comment: 'Interactive Accent (FinStat Brand Teal)' },
     { key: 'actions', comment: 'Action Tokens' },
-    { key: 'radii', comment: 'Radii (8px ceiling)' },
     { key: 'focus', comment: 'Focus Ring & Offset' },
-    { key: 'motion', comment: 'Motion Durations & Curves' },
-    { key: 'zIndex', comment: 'Z-Index Scale' },
-    { key: 'breakpoints', comment: 'Breakpoints' },
     { key: 'platformSurfaces', comment: 'Platform Surfaces & Scrim' },
     { key: 'shadows', comment: 'Shadows' },
-    { key: 'typography', comment: 'Typography Tokens' },
   ];
 
   const lines = [];
   lines.push('/* fs-tokens:start */');
-  lines.push(':root[data-fs-theme="dark"] {');
 
-  for (const { key, comment } of sections) {
-    if (!tokens[key]) continue;
-    lines.push(`  /* ${comment} */`);
-    for (const [prop, val] of Object.entries(tokens[key])) {
-      if (prop.startsWith('_')) continue;
-      lines.push(`  ${prop}: ${val};`);
+  for (const [themeName, themeObj] of Object.entries(tokensData.themes)) {
+    if (themeName === 'dark') {
+      lines.push(':root,');
+      lines.push(':root[data-fs-theme="dark"] {');
+    } else {
+      lines.push(`:root[data-fs-theme="${themeName}"] {`);
     }
+
+    for (const { key, comment } of themeSections) {
+      if (!themeObj[key]) continue;
+      lines.push(`  /* ${comment} */`);
+      for (const [prop, val] of Object.entries(themeObj[key])) {
+        if (prop.startsWith('_')) continue;
+        lines.push(`  ${prop}: ${val};`);
+      }
+      lines.push('');
+    }
+
+    if (themeName === 'dark' && tokensData.shared) {
+      for (const { key, comment } of sharedSections) {
+        if (!tokensData.shared[key]) continue;
+        lines.push(`  /* ${comment} */`);
+        for (const [prop, val] of Object.entries(tokensData.shared[key])) {
+          if (prop.startsWith('_')) continue;
+          lines.push(`  ${prop}: ${val};`);
+        }
+        lines.push('');
+      }
+    }
+
+    if (lines[lines.length - 1] === '') lines.pop();
+    lines.push('}');
     lines.push('');
   }
 
-  if (lines[lines.length - 1] === '') {
-    lines.pop();
-  }
-
-  lines.push('}');
+  if (lines[lines.length - 1] === '') lines.pop();
   lines.push('/* fs-tokens:end */\n');
 
   return lines.join('\n');
+}
+
+function getThemeColorMap(tokensData) {
+  const map = {};
+  for (const [id, themeObj] of Object.entries(tokensData.themes || {})) {
+    map[id] = themeObj.metaTheme['--fs-theme-color'];
+  }
+  return map;
+}
+
+function generateManifestJs(tokensData) {
+  const map = getThemeColorMap(tokensData);
+  const ids = Object.keys(map);
+  return [
+    '/* eslint-disable no-restricted-syntax */',
+    '// AUTO-GENERATED by frontend/scripts/tokens.js --write. Do not edit manually.',
+    `export const THEME_MAP = ${JSON.stringify(map, null, 2)};`,
+    `export const THEME_IDS = ${JSON.stringify(ids)};`,
+    '',
+  ].join('\n');
+}
+
+function generateBootstrapSentinelBlock(tokensData) {
+  const map = getThemeColorMap(tokensData);
+  return [
+    '/* fs-theme-map:start */',
+    `  window.__FS_THEME_MAP__ = ${JSON.stringify(map)};`,
+    '  /* fs-theme-map:end */',
+  ].join('\n');
+}
+
+function verifyBootstrapSync(tokensData) {
+  if (!fs.existsSync(BOOTSTRAP_PATH)) {
+    return { skipped: true, errors: [] };
+  }
+  const content = fs.readFileSync(BOOTSTRAP_PATH, 'utf8');
+  const startMatches = content.match(/\/\* fs-theme-map:start \*\//g) || [];
+  const endMatches = content.match(/\/\* fs-theme-map:end \*\//g) || [];
+  if (startMatches.length !== 1 || endMatches.length !== 1) {
+    return {
+      skipped: false,
+      errors: [`theme-bootstrap.js must contain exactly one fs-theme-map:start and fs-theme-map:end sentinel (found ${startMatches.length}/${endMatches.length})`],
+    };
+  }
+  const match = content.match(/window\.__FS_THEME_MAP__\s*=\s*(\{[^}]+\})/);
+  if (!match) {
+    return { skipped: false, errors: ['Could not parse window.__FS_THEME_MAP__ in theme-bootstrap.js'] };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(match[1]);
+  } catch (e) {
+    return { skipped: false, errors: [`Invalid JSON in window.__FS_THEME_MAP__: ${e.message}`] };
+  }
+  const expected = getThemeColorMap(tokensData);
+  const expKeys = Object.keys(expected).sort();
+  const actKeys = Object.keys(parsed).sort();
+  if (JSON.stringify(expKeys) !== JSON.stringify(actKeys)) {
+    return { skipped: false, errors: [`Theme ID mismatch in theme-bootstrap.js: expected [${expKeys}], got [${actKeys}]`] };
+  }
+  const errs = [];
+  for (const k of expKeys) {
+    if (parsed[k] !== expected[k]) {
+      errs.push(`theme-bootstrap.js color mismatch for '${k}': expected ${expected[k]}, got ${parsed[k]}`);
+    }
+  }
+  return { skipped: false, errors: errs };
 }
 
 // --- Main Execution Modes ---
@@ -323,15 +550,14 @@ function main() {
     process.exit(1);
   }
 
-  const tokens = JSON.parse(fs.readFileSync(TOKENS_PATH, 'utf8'));
-  const generatedMarkdown = generateMarkdownTables(tokens);
-  const generatedCss = generateTokensCss(tokens);
+  const tokensData = JSON.parse(fs.readFileSync(TOKENS_PATH, 'utf8'));
+  const generatedMarkdown = generateMarkdownTables(tokensData);
+  const generatedCss = generateTokensCss(tokensData);
+  const generatedManifest = generateManifestJs(tokensData);
 
   const planContent = fs.readFileSync(PLAN_PATH, 'utf8').replace(/\r\n/g, '\n');
-
   const startMarker = '#### 4.9.1 Text pairs';
   const endMarker = '**Rules derived from the table:**';
-
   const startIndex = planContent.indexOf(startMarker);
   const endIndex = planContent.indexOf(endMarker);
 
@@ -348,11 +574,7 @@ function main() {
       console.log('✓ All §4.9 contrast tables (including §4.9.3) match tokens.json exactly! (0 drift)');
       process.exit(0);
     } else {
-      console.error('✗ Contrast tables drift detected in §4.9:');
-      console.error('--- Current in UI-UX-PLAN.md ---');
-      console.error(currentTablesBlock);
-      console.error('--- Expected from tokens.json ---');
-      console.error(expectedTablesBlock);
+      console.error('✗ Contrast tables drift detected in §4.9.');
       process.exit(1);
     }
   }
@@ -360,31 +582,46 @@ function main() {
   if (isCheck) {
     let hasError = false;
 
-    // 1. Check tables
     if (currentTablesBlock === expectedTablesBlock) {
       console.log('✓ All §4.9 contrast tables match tokens.json (0 drift).');
     } else {
-      console.error('✗ Contrast tables drift detected in §4.9:');
+      console.error('✗ Contrast tables drift detected in §4.9.');
       hasError = true;
     }
 
-    // 2. Check tokens.css
-    if (!fs.existsSync(CSS_PATH)) {
-      console.error(`✗ tokens.css not found at ${CSS_PATH}`);
+    if (!fs.existsSync(CSS_PATH) || fs.readFileSync(CSS_PATH, 'utf8').replace(/\r\n/g, '\n') !== generatedCss) {
+      console.error('✗ tokens.css drift detected.');
       hasError = true;
     } else {
-      const currentCss = fs.readFileSync(CSS_PATH, 'utf8').replace(/\r\n/g, '\n');
-      if (currentCss === generatedCss) {
-        console.log('✓ tokens.css matches tokens.json verbatim (0 drift).');
-      } else {
-        console.error('✗ Drift detected between tokens.json and tokens.css:');
-        hasError = true;
-      }
+      console.log('✓ tokens.css matches tokens.json verbatim (0 drift).');
     }
 
-    if (hasError) {
-      process.exit(1);
+    if (!fs.existsSync(MANIFEST_PATH) || fs.readFileSync(MANIFEST_PATH, 'utf8').replace(/\r\n/g, '\n') !== generatedManifest) {
+      console.error('✗ themeManifest.generated.js drift detected.');
+      hasError = true;
+    } else {
+      console.log('✓ themeManifest.generated.js matches tokens.json verbatim (0 drift).');
     }
+
+    const bootstrapRes = verifyBootstrapSync(tokensData);
+    if (bootstrapRes.skipped) {
+      console.log('• theme-bootstrap.js not yet created (MT-2B); parity check skipped cleanly.');
+    } else if (bootstrapRes.errors.length > 0) {
+      bootstrapRes.errors.forEach((e) => console.error(`✗ ${e}`));
+      hasError = true;
+    } else {
+      console.log('✓ theme-bootstrap.js matches tokens.json verbatim (0 drift).');
+    }
+
+    const contrastErrors = verifyAllThemesContrast(tokensData);
+    if (contrastErrors.length > 0) {
+      contrastErrors.forEach((e) => console.error(`✗ Contrast check: ${e}`));
+      hasError = true;
+    } else {
+      console.log(`✓ Multi-theme WCAG 2.1 AA contrast passed (${Object.keys(tokensData.themes).join(', ')}).`);
+    }
+
+    if (hasError) process.exit(1);
     console.log('✓ All tokens checks passed successfully.');
     process.exit(0);
   }
@@ -396,10 +633,19 @@ function main() {
       '\n\n' +
       planContent.substring(endIndex);
     fs.writeFileSync(PLAN_PATH, updatedPlan, 'utf8');
-    console.log('✓ Successfully wrote §4.9 contrast tables to UI-UX-PLAN.md');
-
     fs.writeFileSync(CSS_PATH, generatedCss, 'utf8');
-    console.log(`✓ Successfully generated tokens.css at ${CSS_PATH}`);
+    fs.writeFileSync(MANIFEST_PATH, generatedManifest, 'utf8');
+    console.log(`✓ Generated tokens.css and themeManifest.generated.js`);
+
+    if (fs.existsSync(BOOTSTRAP_PATH)) {
+      const bContent = fs.readFileSync(BOOTSTRAP_PATH, 'utf8');
+      const updatedB = bContent.replace(
+        /\/\* fs-theme-map:start \*\/[\s\S]*?\/\* fs-theme-map:end \*\//,
+        generateBootstrapSentinelBlock(tokensData)
+      );
+      fs.writeFileSync(BOOTSTRAP_PATH, updatedB, 'utf8');
+      console.log('✓ Updated fs-theme-map sentinel in theme-bootstrap.js');
+    }
     process.exit(0);
   }
 }
@@ -414,5 +660,6 @@ module.exports = {
   compositeColor,
   generateMarkdownTables,
   generateTokensCss,
+  verifyAllThemesContrast,
   resolveHex,
 };

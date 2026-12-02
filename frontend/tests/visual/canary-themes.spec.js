@@ -1,0 +1,178 @@
+/* eslint-disable testing-library/await-async-utils */
+/**
+ * frontend/tests/visual/canary-themes.spec.js
+ *
+ * Smart 14-PNG/theme Canary Visual Gate per MULTI-THEME-ACTION-PLAN.md §7.2:
+ * - 6 representative routes x 2 widths (1440px, 390px) = 12 PNGs
+ * - 2 deterministic overlay states at 1440px = 2 PNGs
+ *   1. Open <ConfirmModal> on /credit-cards
+ *   2. Visible <Toast> on /expenditures (persistent duration=0 + clock paused)
+ */
+
+const { test, expect } = require('@playwright/test');
+const { setFixedClock } = require('./fixtures/clock');
+const { setupPaycheckMocks } = require('./fixtures/paycheckMocks');
+const { setupCreditCardsMocks } = require('./fixtures/creditCardsMocks');
+const { setupProfileSettingsMocks } = require('./fixtures/profileSettingsMocks');
+
+const ACTIVE_THEMES = ['dark'];
+const WIDTHS = [1440, 390];
+
+const AUTH_CANARY_ROUTES = [
+  { slug: 'dashboard', path: '/dashboard' },
+  { slug: 'expenditures', path: '/expenditures' },
+  { slug: 'salary-paychecks-new', path: '/salary/paychecks/new' },
+  { slug: 'credit-cards', path: '/credit-cards' },
+  { slug: 'settings', path: '/settings' },
+];
+
+async function setupRouteMocks(page, slug) {
+  if (slug === 'salary-paychecks-new') {
+    await setupPaycheckMocks(page, 'salary-paycheck-new');
+  } else if (slug === 'credit-cards') {
+    await setupCreditCardsMocks(page);
+  } else if (slug === 'settings') {
+    await setupProfileSettingsMocks(page, 'settings');
+  }
+}
+
+async function preparePage(page, theme, width) {
+  await page.setViewportSize({ width, height: 900 });
+  await setFixedClock(page);
+  await page.addInitScript((t) => {
+    window.__VISUAL_TEST__ = true;
+    try {
+      localStorage.setItem('fs-theme', t);
+    } catch (e) {
+      // ignore storage restriction
+    }
+    document.documentElement.dataset.fsTheme = t;
+  }, theme);
+}
+
+async function waitForStableRender(page, hideToasts = true) {
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  await page
+    .locator('.loading-spinner, .loading-spinner-ring, .dash-loading-spinner, .fs-loading, .fs-skeleton')
+    .waitFor({ state: 'detached', timeout: 5000 })
+    .catch(() => {});
+  await page.evaluate(() => document.fonts.ready).catch(() => {});
+  await page
+    .addStyleTag({
+      content: `
+        *, *::before, *::after { transition: none !important; animation: none !important; }
+        ${hideToasts ? `.toast-container, [data-testid="toast-container"], .undo-toast-wrapper { display: none !important; }` : ''}
+      `,
+    })
+    .catch(() => {});
+  await page.waitForTimeout(300);
+}
+
+async function getMasks(page) {
+  const maskLocators = [
+    page.locator('time'),
+    page.locator('[data-testid$="-id"]'),
+    page.locator('[data-testid*="timestamp"]'),
+    page.locator('[data-testid*="date"]'),
+    page.locator('[data-visual-mask="true"]'),
+  ];
+  const activeMasks = [];
+  for (const loc of maskLocators) {
+    if ((await loc.count().catch(() => 0)) > 0) {
+      activeMasks.push(loc);
+    }
+  }
+  return activeMasks;
+}
+
+test.setTimeout(60000);
+
+for (const theme of ACTIVE_THEMES) {
+  test.describe(`Canary Visual Gate — ${theme}`, () => {
+    for (const route of AUTH_CANARY_ROUTES) {
+      for (const width of WIDTHS) {
+        test(`${theme} | ${route.slug} @ ${width}px`, async ({ page }) => {
+          await preparePage(page, theme, width);
+          await setupRouteMocks(page, route.slug);
+          await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+          await waitForStableRender(page, true);
+
+          await expect(page).toHaveScreenshot(`canary/${theme}/${route.slug}-${width}.png`, {
+            mask: await getMasks(page),
+            fullPage: true,
+            animations: 'disabled',
+            timeout: 15000,
+          });
+        });
+      }
+    }
+
+    test(`${theme} | overlay ConfirmModal on /credit-cards @ 1440px`, async ({ page }) => {
+      await preparePage(page, theme, 1440);
+      await setupRouteMocks(page, 'credit-cards');
+      await page.goto('/credit-cards', { waitUntil: 'domcontentloaded' });
+      await waitForStableRender(page, true);
+
+      const deleteBtn = page.locator('[aria-label*="Delete"], button:has-text("Delete")').first();
+      await deleteBtn.click();
+      const dialog = page.locator('[role="dialog"]').first();
+      await expect(dialog).toBeVisible({ timeout: 5000 });
+
+      await expect(page).toHaveScreenshot(`canary/${theme}/overlay-confirm-modal-1440.png`, {
+        mask: await getMasks(page),
+        animations: 'disabled',
+        timeout: 15000,
+      });
+    });
+
+    test(`${theme} | overlay Toast on /expenditures @ 1440px`, async ({ page }) => {
+      await page.clock.install({ time: new Date('2026-01-15T09:00:00Z') });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript((t) => {
+        window.__VISUAL_TEST__ = true;
+        try {
+          localStorage.setItem('fs-theme', t);
+        } catch (e) {
+          // ignore
+        }
+        document.documentElement.dataset.fsTheme = t;
+      }, theme);
+
+      await page.goto('/expenditures', { waitUntil: 'domcontentloaded' });
+      await waitForStableRender(page, false);
+
+      await page.evaluate(() => {
+        if (typeof window.__showToast === 'function') {
+          window.__showToast('Expenditure saved successfully', 'success', 0);
+        }
+      });
+      const toast = page.locator('[data-testid="toast-item-success"]');
+      await expect(toast).toBeVisible({ timeout: 5000 });
+
+      await expect(page).toHaveScreenshot(`canary/${theme}/overlay-toast-1440.png`, {
+        mask: await getMasks(page),
+        animations: 'disabled',
+        timeout: 15000,
+      });
+    });
+  });
+
+  test.describe(`Canary Visual Gate (Unauthenticated) — ${theme}`, () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    for (const width of WIDTHS) {
+      test(`${theme} | landing @ ${width}px`, async ({ page }) => {
+        await preparePage(page, theme, width);
+        await page.goto('/landing', { waitUntil: 'domcontentloaded' });
+        await waitForStableRender(page, true);
+
+        await expect(page).toHaveScreenshot(`canary/${theme}/landing-${width}.png`, {
+          mask: await getMasks(page),
+          fullPage: true,
+          animations: 'disabled',
+          timeout: 15000,
+        });
+      });
+    }
+  });
+}

@@ -64,6 +64,11 @@ module.exports = defineConfig({
       dependencies: ['setup'],
       testMatch: /a11y\.spec\.js/,
     },
+    {
+      name: 'canary',
+      dependencies: ['setup'],
+      testMatch: /canary-themes\.spec\.js/,
+    },
   ],
   webServer: [
     {
