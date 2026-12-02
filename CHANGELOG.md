@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Multi-Theme Phase MT-1: Interactive HTML Mockup & Taste Checkpoint #1
+- **4-Theme Interactive Showcase**: Created `docs/plans/01-multi-theme-expansion/reference/theme-showcase.html` and `mock-tokens.css` covering `dark`, `light`, `blue-glass` (Variant A Deep & Variant B Frosted), and `green-glass` (Variant A Deep & Variant B Frosted) across Dashboard, Dense Table (incl. `390px` D19 mobile cards), and Form frames with opaque 6-digit hex backdrop stops.
+- **Taste Checkpoint #1 Sign-Off**: Locked `light` with WCAG-verified colored chart series, `blue-glass` as Variant A (Deep, opaque surfaces over sapphire/teal backdrop, `color-scheme: dark`), and `green-glass` as Variant B (Frosted, opaque mint surfaces over mint/emerald backdrop, `color-scheme: light`).
+
 ### Changed - Documentation Reorganization & Next-Phase Planning (2026-12-02)
 - **Docs Restructure**: Archived completed Overhaul #1 (`docs/archive/01-audit-remediation/`) and Overhaul #2 (`docs/archive/02-ui-dark-graphite/`), created the master documentation hub (`docs/README.md`) and archive summary (`docs/archive/README.md`), and established `docs/plans/` with scoped briefs for Multi-Theme UI Expansion (`01-multi-theme-expansion/`) and Application Audit v2 (`02-app-audit-v2/`).
 - **Tooling & Governance Sync**: Updated `.gitignore`, `frontend/scripts/tokens.js`, 10 Playwright visual specs, `AGENTS.md`, and backfilled missing UI Overhaul phases (`1A`–`3A`, `6B`, `7A`) into `CHANGELOG.md` in reverse-chronological order.
