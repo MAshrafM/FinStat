@@ -1,5 +1,5 @@
 // frontend/src/pages/currency/CurrencyDetailPage.js
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { getCurrencyById, getRateHistory, deleteCurrency } from '../../services/currencyService';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -9,7 +9,8 @@ import { Badge, Delta, Loading } from '../../components/ui';
 import {
   ariaLabel,
   baseChartOptions,
-  getChartPalette,
+  useChartPalette,
+  useChartTheme,
   withAlpha,
 } from '../../styles/chartTheme';
 import {
@@ -82,7 +83,8 @@ const CurrencyDetailPage = () => {
   const [fetchError, setFetchError] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  const palette = useMemo(() => getChartPalette(), []);
+  const chartRef = useRef(null);
+  const palette = useChartPalette();
 
   const fetchDetails = useCallback(async () => {
     try {
@@ -238,6 +240,35 @@ const CurrencyDetailPage = () => {
       },
     };
   }, [palette, code]);
+
+  useChartTheme(chartRef, (chart, pal) => {
+    if (chart.data?.datasets?.[0]) {
+      chart.data.datasets[0].borderColor = pal.grey4;
+      chart.data.datasets[0].backgroundColor = withAlpha(pal.grey4, 0.12);
+      chart.data.datasets[0].pointBackgroundColor = pal.grey4;
+    }
+    const base = baseChartOptions();
+    if (chart.options?.plugins?.legend?.labels) {
+      chart.options.plugins.legend.labels.color = pal.text2;
+    }
+    if (chart.options?.plugins?.tooltip && base.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = base.plugins.tooltip.backgroundColor;
+      chart.options.plugins.tooltip.borderColor = base.plugins.tooltip.borderColor;
+      chart.options.plugins.tooltip.titleColor = base.plugins.tooltip.titleColor;
+      chart.options.plugins.tooltip.bodyColor = base.plugins.tooltip.bodyColor;
+    }
+    if (chart.options?.scales?.y) {
+      if (chart.options.scales.y.grid && base.scales?.y?.grid) {
+        chart.options.scales.y.grid.color = base.scales.y.grid.color;
+      }
+      if (chart.options.scales.y.ticks && base.scales?.y?.ticks) {
+        chart.options.scales.y.ticks.color = base.scales.y.ticks.color;
+      }
+    }
+    if (chart.options?.scales?.x?.ticks && base.scales?.x?.ticks) {
+      chart.options.scales.x.ticks.color = base.scales.x.ticks.color;
+    }
+  });
 
   const currLastPointLabelPlugin = useMemo(() => ({
     id: 'currLastPointLabelPlugin',
@@ -510,6 +541,7 @@ const CurrencyDetailPage = () => {
           data-plugin-ids="currLastPointLabelPlugin"
         >
           <Line
+            ref={chartRef}
             data={chartData}
             options={chartOptions}
             plugins={[currLastPointLabelPlugin]}

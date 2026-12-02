@@ -1,14 +1,35 @@
 // frontend/src/pages/profile/SettingsPage.js
 import React, { useState, useEffect, useCallback } from 'react';
-import { Sliders, Save, CheckCircle, HelpCircle, ArrowLeft, Trash2 } from 'lucide-react';
+import { Sliders, Save, CheckCircle, HelpCircle, ArrowLeft, Trash2, Palette } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getUserProfile, updateUserProfile } from '../../services/userService';
 import { useToast } from '../../context/ToastContext';
+import { useTheme } from '../../context/ThemeContext';
 import { Loading } from '../../components/ui';
 import './SettingsPage.css';
 
+const THEME_META = {
+  dark: {
+    label: 'Dark Graphite',
+    description: 'Default high-contrast dark graphite workspace.',
+  },
+  light: {
+    label: 'Light',
+    description: 'Clean daylight surface with crisp contrast.',
+  },
+  'blue-glass': {
+    label: 'Blue Glass',
+    description: 'Deep sapphire translucent glass workspace.',
+  },
+  'green-glass': {
+    label: 'Green Glass',
+    description: 'Frosted mint-emerald translucent workspace.',
+  },
+};
+
 const SettingsPage = () => {
   const { addToast } = useToast();
+  const { theme, setTheme, availableThemes } = useTheme();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [costBasisMethod, setCostBasisMethod] = useState('average');
@@ -75,6 +96,58 @@ const SettingsPage = () => {
         </div>
 
         <div className="settings-body">
+          <div className="settings-card">
+            <div className="settings-section">
+              <div className="section-title">
+                <Palette size={20} className="section-icon" aria-hidden="true" />
+                <h2>Appearance &amp; Theme</h2>
+              </div>
+              <p className="section-description">
+                Choose the visual theme applied across all FinStat views and charts.
+              </p>
+
+              <fieldset data-testid="theme-picker" className="theme-picker-group">
+                <legend className="fs-visually-hidden">Application Theme</legend>
+                <div className="theme-picker-grid">
+                  {availableThemes.map((id) => {
+                    const meta = THEME_META[id] || {
+                      label: id,
+                      description: 'Application color theme.',
+                    };
+                    const isSelected = theme === id;
+                    return (
+                      <label
+                        key={id}
+                        data-testid={`theme-option-${id}`}
+                        aria-label={meta.label}
+                        className={`method-option theme-option ${isSelected ? 'active' : ''}`}
+                      >
+                        <input
+                          type="radio"
+                          name="fsTheme"
+                          value={id}
+                          checked={isSelected}
+                          onChange={() => setTheme(id)}
+                          aria-describedby={`theme-desc-${id}`}
+                        />
+                        <span className={`theme-swatch theme-swatch--${id}`} aria-hidden="true" />
+                        <div className="option-content">
+                          <div className="option-header">
+                            <strong>{meta.label}</strong>
+                            {isSelected && <CheckCircle size={18} className="check-icon" aria-hidden="true" />}
+                          </div>
+                          <span id={`theme-desc-${id}`} className="theme-desc">
+                            {meta.description}
+                          </span>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            </div>
+          </div>
+
           <form onSubmit={handleSave} className="settings-card">
             <div className="settings-section">
               <div className="section-title">

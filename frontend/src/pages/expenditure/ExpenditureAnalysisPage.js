@@ -1,12 +1,12 @@
 // frontend/src/pages/expenditure/ExpenditureAnalysisPage.js
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { getAllExpendituresForAnalysis } from '../../services/expenditureService';
 import { Bar, Pie } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
 import { formatCurrency } from '../../utils/formatters';
 import { EXPENDITURE_CATEGORIES } from '../../constants/categories';
 import { PageHeader, Badge, Loading } from '../../components/ui';
-import { getChartPalette, baseChartOptions, doughnutDefaults, ariaLabel } from '../../styles/chartTheme';
+import { getChartPalette, baseChartOptions, doughnutDefaults, ariaLabel, useChartTheme } from '../../styles/chartTheme';
 import './Expenditure.css';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
@@ -236,6 +236,16 @@ const ExpenditureAnalysisPage = () => {
     categoryVolumes: initialCategoryVolumes,
   };
 
+  const volAllRef = useRef(null);
+  const volYearRef = useRef(null);
+  const catAllRef = useRef(null);
+  const catYearRef = useRef(null);
+  const monthlyBarRef = useRef(null);
+  const chartRefs = useMemo(
+    () => [volAllRef, volYearRef, catAllRef, catYearRef, monthlyBarRef],
+    []
+  );
+
   const palette = getChartPalette();
 
   // Chart 1: Overall pie chart data (by volume)
@@ -372,6 +382,67 @@ const ExpenditureAnalysisPage = () => {
     },
   });
 
+  useChartTheme(chartRefs, (chart, pal, idx) => {
+    if (idx === 0 || idx === 1) {
+      if (chart.data?.datasets?.[0]) {
+        chart.data.datasets[0].backgroundColor = [pal.grey1, pal.grey2, pal.grey3];
+        chart.data.datasets[0].borderColor = pal.surface;
+      }
+    } else if (idx === 2 || idx === 3) {
+      const catPal = [pal.grey1, pal.grey2, pal.grey3, pal.grey4, pal.warning, pal.positive];
+      if (chart.data?.datasets?.[0]) {
+        const len = chart.data.datasets[0].data?.length || 0;
+        chart.data.datasets[0].backgroundColor = Array.from(
+          { length: len },
+          (_, i) => catPal[i % catPal.length]
+        );
+        chart.data.datasets[0].borderColor = pal.surface;
+      }
+    } else if (idx === 4) {
+      if (chart.data?.datasets?.[0]) chart.data.datasets[0].backgroundColor = pal.grey1;
+      if (chart.data?.datasets?.[1]) chart.data.datasets[1].backgroundColor = pal.grey2;
+      if (chart.data?.datasets?.[2]) chart.data.datasets[2].backgroundColor = pal.grey3;
+      const base = baseChartOptions();
+      if (chart.options?.plugins?.legend?.labels) {
+        chart.options.plugins.legend.labels.color = pal.text2;
+      }
+      if (chart.options?.plugins?.tooltip && base.plugins?.tooltip) {
+        chart.options.plugins.tooltip.backgroundColor = base.plugins.tooltip.backgroundColor;
+        chart.options.plugins.tooltip.borderColor = base.plugins.tooltip.borderColor;
+        chart.options.plugins.tooltip.titleColor = base.plugins.tooltip.titleColor;
+        chart.options.plugins.tooltip.bodyColor = base.plugins.tooltip.bodyColor;
+      }
+      if (chart.options?.scales?.x) {
+        if (chart.options.scales.x.grid && base.scales?.x?.grid) {
+          chart.options.scales.x.grid.color = base.scales.x.grid.color;
+        }
+        if (chart.options.scales.x.ticks && base.scales?.x?.ticks) {
+          chart.options.scales.x.ticks.color = base.scales.x.ticks.color;
+        }
+      }
+      if (chart.options?.scales?.y) {
+        if (chart.options.scales.y.grid && base.scales?.y?.grid) {
+          chart.options.scales.y.grid.color = base.scales.y.grid.color;
+        }
+        if (chart.options.scales.y.ticks && base.scales?.y?.ticks) {
+          chart.options.scales.y.ticks.color = base.scales.y.ticks.color;
+        }
+      }
+      return;
+    }
+
+    const donut = doughnutDefaults();
+    if (chart.options?.plugins?.legend?.labels) {
+      chart.options.plugins.legend.labels.color = pal.text2;
+    }
+    if (chart.options?.plugins?.tooltip && donut.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = donut.plugins.tooltip.backgroundColor;
+      chart.options.plugins.tooltip.borderColor = donut.plugins.tooltip.borderColor;
+      chart.options.plugins.tooltip.titleColor = donut.plugins.tooltip.titleColor;
+      chart.options.plugins.tooltip.bodyColor = donut.plugins.tooltip.bodyColor;
+    }
+  });
+
   // Table calculations for Volume by Type
   const totalOverallVolume =
     (overallSummary.volumeByType.W || 0) +
@@ -482,7 +553,7 @@ const ExpenditureAnalysisPage = () => {
               { label: 'Savings', value: formatCurrency(overallSummary.volumeByType.S) },
             ])}
           >
-            <Pie data={overallPieChartData} options={pieChartOptions} aria-hidden="true" />
+            <Pie ref={volAllRef} data={overallPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 1 */}
@@ -541,7 +612,7 @@ const ExpenditureAnalysisPage = () => {
               { label: 'Savings', value: formatCurrency(dataForYear.volumeByType.S) },
             ])}
           >
-            <Pie data={yearlyPieChartData} options={pieChartOptions} aria-hidden="true" />
+            <Pie ref={volYearRef} data={yearlyPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 2 */}
@@ -602,7 +673,7 @@ const ExpenditureAnalysisPage = () => {
               value: formatCurrency(overallCategoryValues[i]),
             })))}
           >
-            <Pie data={overallCategoryPieChartData} options={pieChartOptions} aria-hidden="true" />
+            <Pie ref={catAllRef} data={overallCategoryPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 3 */}
@@ -644,7 +715,7 @@ const ExpenditureAnalysisPage = () => {
               value: formatCurrency(yearlyCategoryValues[i]),
             })))}
           >
-            <Pie data={yearlyCategoryPieChartData} options={pieChartOptions} aria-hidden="true" />
+            <Pie ref={catYearRef} data={yearlyCategoryPieChartData} options={pieChartOptions} aria-hidden="true" />
           </div>
 
           {/* Accessible Table Alternative 4 */}
@@ -688,7 +759,7 @@ const ExpenditureAnalysisPage = () => {
           })))}
         >
           <div className="ex-chart-container">
-            <Bar options={barChartOptions} data={barChartData} aria-hidden="true" />
+            <Bar ref={monthlyBarRef} options={barChartOptions} data={barChartData} aria-hidden="true" />
           </div>
         </div>
 

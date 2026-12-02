@@ -7,6 +7,9 @@
  * - §4.3.2 Rule 6: Accent #14b8a6 is strictly banned as a chart series
  */
 
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useTheme } from '../context/ThemeContext';
+
 export function getTokenValue(name, fallback) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return fallback;
   const styles = getComputedStyle(document.documentElement);
@@ -209,4 +212,36 @@ export function createPattern(type, color) {
   } catch (e) {
     return color;
   }
+}
+
+export function useChartPalette() {
+  const { theme } = useTheme();
+  return useMemo(() => (theme ? getChartPalette() : getChartPalette()), [theme]);
+}
+
+export function useChartTheme(chartRefs, applyTheme) {
+  const { theme } = useTheme();
+  const applyRef = useRef(applyTheme);
+
+  useLayoutEffect(() => {
+    applyRef.current = applyTheme;
+  });
+
+  useLayoutEffect(() => {
+    const list = Array.isArray(chartRefs) ? chartRefs : [chartRefs];
+    const hasLive = list.some((r) => Boolean(r?.current));
+    if (!hasLive) return;
+
+    const palette = getChartPalette();
+    list.forEach((r, idx) => {
+      const chart = r?.current;
+      if (!chart) return;
+      if (typeof applyRef.current === 'function') {
+        applyRef.current(chart, palette, idx);
+      }
+      if (typeof chart.update === 'function') {
+        chart.update('none');
+      }
+    });
+  }, [theme, chartRefs]);
 }

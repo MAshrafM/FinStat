@@ -14,7 +14,8 @@ import { useToast } from '../../context/ToastContext';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { Loading, Badge } from '../../components/ui';
 import {
-  getChartPalette,
+  useChartPalette,
+  useChartTheme,
   withAlpha,
   baseChartOptions,
   ariaLabel,
@@ -320,7 +321,8 @@ const CertificateDetailPage = () => {
     }));
   };
 
-  const palette = getChartPalette();
+  const chartRef = useRef(null);
+  const palette = useChartPalette();
   const trajectory = useMemo(
     () => cert?.trajectory || { labels: [], actualSeries: [], projectedSeries: [] },
     [cert]
@@ -403,6 +405,40 @@ const CertificateDetailPage = () => {
       },
     };
   }, [palette]);
+
+  useChartTheme(chartRef, (chart, pal) => {
+    if (chart.data?.datasets?.[0]) {
+      chart.data.datasets[0].borderColor = pal.grey4;
+      chart.data.datasets[0].backgroundColor = withAlpha(pal.grey4, 0.12);
+      chart.data.datasets[0].pointBackgroundColor = pal.grey4;
+    }
+    if (chart.data?.datasets?.[1]) {
+      chart.data.datasets[1].borderColor = pal.grey1;
+      chart.data.datasets[1].backgroundColor = withAlpha(pal.grey1, 0.06);
+      chart.data.datasets[1].pointBackgroundColor = pal.grey1;
+    }
+    const base = baseChartOptions();
+    if (chart.options?.plugins?.legend?.labels) {
+      chart.options.plugins.legend.labels.color = pal.text2;
+    }
+    if (chart.options?.plugins?.tooltip && base.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = base.plugins.tooltip.backgroundColor;
+      chart.options.plugins.tooltip.borderColor = base.plugins.tooltip.borderColor;
+      chart.options.plugins.tooltip.titleColor = base.plugins.tooltip.titleColor;
+      chart.options.plugins.tooltip.bodyColor = base.plugins.tooltip.bodyColor;
+    }
+    if (chart.options?.scales?.y) {
+      if (chart.options.scales.y.grid && base.scales?.y?.grid) {
+        chart.options.scales.y.grid.color = base.scales.y.grid.color;
+      }
+      if (chart.options.scales.y.ticks && base.scales?.y?.ticks) {
+        chart.options.scales.y.ticks.color = base.scales.y.ticks.color;
+      }
+    }
+    if (chart.options?.scales?.x?.ticks && base.scales?.x?.ticks) {
+      chart.options.scales.x.ticks.color = base.scales.x.ticks.color;
+    }
+  });
 
   // Local last-point direct label plugin for both series (§4.12; zero shared chartTheme changes)
   const certLastPointLabelPlugin = useMemo(() => ({
@@ -840,6 +876,7 @@ const CertificateDetailPage = () => {
         >
           {trajectory.labels.length > 0 ? (
             <Line
+              ref={chartRef}
               data={chartData}
               options={chartOptions}
               plugins={[certLastPointLabelPlugin]}

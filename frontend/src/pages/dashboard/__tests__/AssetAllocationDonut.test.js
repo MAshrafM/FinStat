@@ -3,14 +3,27 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import AssetAllocationDonut from '../AssetAllocationDonut';
+import { ThemeProvider, useTheme } from '../../../context/ThemeContext';
+
+const mockChartUpdate = jest.fn();
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
 }), { virtual: true });
 
-jest.mock('react-chartjs-2', () => ({
-  Doughnut: () => <div data-testid="doughnut-chart">Doughnut Chart</div>,
-}));
+jest.mock('react-chartjs-2', () => {
+  const ReactActual = require('react');
+  return {
+    Doughnut: ReactActual.forwardRef((props, ref) => {
+      ReactActual.useImperativeHandle(ref, () => ({
+        data: props.data,
+        options: props.options,
+        update: mockChartUpdate,
+      }));
+      return <div data-testid="doughnut-chart">Doughnut Chart</div>;
+    }),
+  };
+});
 
 describe('Step 8B.1b: AssetAllocationDonut Component Tests [AUD-ARCH-001]', () => {
   const baseHoldings = [
@@ -129,5 +142,32 @@ describe('Step 8B.1b: AssetAllocationDonut Component Tests [AUD-ARCH-001]', () =
     expect(screen.getByText('Gold')).toBeInTheDocument();
     expect(screen.getByText('Crypto')).toBeInTheDocument();
     expect(screen.getByText('Cash')).toBeInTheDocument();
+  });
+
+  test('9. calls chart.update("none") via forwardRef on live theme switch (VB-9)', () => {
+    function ThemeSwitchHarness() {
+      const { setTheme } = useTheme();
+      return (
+        <>
+          <button type="button" onClick={() => setTheme('light')}>
+            Switch Theme
+          </button>
+          <AssetAllocationDonut holdings={baseHoldings} />
+        </>
+      );
+    }
+
+    render(
+      <ThemeProvider>
+        <ThemeSwitchHarness />
+      </ThemeProvider>
+    );
+
+    mockChartUpdate.mockClear();
+    fireEvent.click(screen.getByText('Switch Theme'));
+
+    expect(mockChartUpdate).toHaveBeenCalledWith('none');
+    delete document.documentElement.dataset.fsTheme;
+    window.localStorage.clear();
   });
 });

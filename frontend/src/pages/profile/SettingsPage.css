@@ -204,7 +204,63 @@ html[data-fs-theme] .fs-page .settings-page .settings-recycle-actions {
   margin-top: 14px;
 }
 
+html[data-fs-theme] .fs-page .settings-page .theme-picker-group {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-option {
+  min-width: 0;
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-desc {
+  display: block;
+  color: var(--fs-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-swatch {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--fs-radius-sm);
+  border: var(--fs-border-width) solid var(--fs-border);
+  background: var(--fs-surface);
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-swatch.theme-swatch--dark {
+  background: var(--fs-swatch-dark-bg);
+  border-color: var(--fs-swatch-dark-surface);
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-swatch.theme-swatch--light {
+  background: var(--fs-swatch-light-bg);
+  border-color: var(--fs-swatch-light-surface);
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-swatch.theme-swatch--blue-glass {
+  background: var(--fs-swatch-blue-glass-bg);
+  border-color: var(--fs-swatch-blue-glass-surface);
+}
+
+html[data-fs-theme] .fs-page .settings-page .theme-swatch.theme-swatch--green-glass {
+  background: var(--fs-swatch-green-glass-bg);
+  border-color: var(--fs-swatch-green-glass-surface);
+}
+
 @media (max-width: 768px) {
+  html[data-fs-theme] .fs-page .settings-page .theme-picker-grid {
+    grid-template-columns: 1fr;
+  }
   html[data-fs-theme] .fs-page .settings-page {
     padding: 12px;
   }

@@ -1,5 +1,5 @@
 // frontend/src/pages/reports/ComprehensiveReportPage.js
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -15,7 +15,7 @@ import { Line, Doughnut } from 'react-chartjs-2';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
 import { formatCurrency } from '../../utils/formatters';
-import { getChartPalette, withAlpha } from '../../styles/chartTheme';
+import { useChartPalette, useChartTheme, withAlpha } from '../../styles/chartTheme';
 import { Button, Loading } from '../../components/ui';
 import './ComprehensiveReport.css';
 
@@ -102,12 +102,17 @@ const ComprehensiveReportPage = () => {
     }
   };
 
+  const cashFlowRef = useRef(null);
+  const catRef = useRef(null);
+  const assetRef = useRef(null);
+  const chartRefs = useMemo(() => [cashFlowRef, catRef, assetRef], []);
+  const palette = useChartPalette();
+
   // 1. Net Worth / Monthly Cash Flow Chart
   const cashFlowChartData = useMemo(() => {
     if (!report?.payroll?.monthlyTrend && !report?.expenditures?.monthlyTrend) {
       return { labels: [], datasets: [] };
     }
-    const palette = getChartPalette();
     const monthsSet = new Set([
       ...(report.payroll.monthlyTrend || []).map((m) => m.yearMonth),
       ...(report.expenditures.monthlyTrend || []).map((m) => m.yearMonth),
@@ -137,12 +142,11 @@ const ComprehensiveReportPage = () => {
         },
       ],
     };
-  }, [report]);
+  }, [report, palette]);
 
   // 2. Spend by Category Chart
   const categoryChartData = useMemo(() => {
     const list = report?.expenditures?.spendByCategory || [];
-    const palette = getChartPalette();
     const colors = list.map((_, idx) => palette.greys[idx % palette.greys.length]);
 
     return {
@@ -156,11 +160,10 @@ const ComprehensiveReportPage = () => {
         },
       ],
     };
-  }, [report]);
+  }, [report, palette]);
 
   // 3. Asset Allocation Doughnut Chart
   const assetAllocationData = useMemo(() => {
-    const palette = getChartPalette();
     const inv = report?.investments || {};
     const curr = report?.currency || {};
     const liquidCash = report?.kpi?.liquidAssets || 0;
@@ -189,7 +192,29 @@ const ComprehensiveReportPage = () => {
         },
       ],
     };
-  }, [report]);
+  }, [report, palette]);
+
+  useChartTheme(chartRefs, (chart, pal, idx) => {
+    if (idx === 0) {
+      if (chart.data?.datasets?.[0]) {
+        chart.data.datasets[0].borderColor = pal.positive;
+        chart.data.datasets[0].backgroundColor = withAlpha(pal.positive, 0.15);
+      }
+      if (chart.data?.datasets?.[1]) {
+        chart.data.datasets[1].borderColor = pal.negative;
+        chart.data.datasets[1].backgroundColor = withAlpha(pal.negative, 0.15);
+      }
+    } else if (idx === 1 || idx === 2) {
+      if (chart.data?.datasets?.[0]) {
+        const len = chart.data.datasets[0].data?.length || 0;
+        chart.data.datasets[0].backgroundColor = Array.from(
+          { length: len },
+          (_, i) => pal.greys[i % pal.greys.length]
+        );
+        chart.data.datasets[0].borderColor = pal.surface;
+      }
+    }
+  });
 
   if (loading) {
     return (
@@ -337,13 +362,13 @@ const ComprehensiveReportPage = () => {
           <div className="chart-card">
             <h3 className="chart-card-title">Monthly Cash Flow Trend</h3>
             <div className="chart-wrapper">
-              <Line data={cashFlowChartData} options={chartCommonOptions} aria-label="Monthly Cash Flow Trend line chart" />
+              <Line ref={cashFlowRef} data={cashFlowChartData} options={chartCommonOptions} aria-label="Monthly Cash Flow Trend line chart" />
             </div>
           </div>
           <div className="chart-card">
             <h3 className="chart-card-title">Asset Allocation Distribution</h3>
             <div className="chart-wrapper">
-              <Doughnut data={assetAllocationData} options={chartCommonOptions} aria-label="Asset Allocation Distribution doughnut chart" />
+              <Doughnut ref={assetRef} data={assetAllocationData} options={chartCommonOptions} aria-label="Asset Allocation Distribution doughnut chart" />
             </div>
           </div>
         </div>
@@ -356,7 +381,7 @@ const ComprehensiveReportPage = () => {
           <div className="chart-card">
             <h3 className="chart-card-title">Top Expense Categories</h3>
             <div className="chart-wrapper">
-              <Doughnut data={categoryChartData} options={chartCommonOptions} aria-label="Top Expense Categories doughnut chart" />
+              <Doughnut ref={catRef} data={categoryChartData} options={chartCommonOptions} aria-label="Top Expense Categories doughnut chart" />
             </div>
           </div>
           <div className="report-table-card" tabIndex={0} role="region" aria-label="Spending and budget breakdown table">

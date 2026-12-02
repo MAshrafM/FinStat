@@ -1,5 +1,5 @@
 // frontend/src/components/portfolio/AllocationChart.js
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Bar } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -12,7 +12,8 @@ import {
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { formatCurrency } from '../../utils/formatters';
 import {
-  getChartPalette,
+  useChartPalette,
+  useChartTheme,
   barDefaults,
   createPattern,
   ariaLabel,
@@ -23,6 +24,8 @@ import { FaChartBar } from 'react-icons/fa';
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend, ChartDataLabels);
 
 const AllocationChart = ({ allocations = [], totalInvested = 0, totalCurrentValue = 0, isLoading = false }) => {
+  const chartRef = useRef(null);
+  const palette = useChartPalette();
   const [allocationMode, setAllocationMode] = useState('current'); // 'current' | 'invested'
   const isCurrent = allocationMode === 'current';
 
@@ -74,7 +77,6 @@ const AllocationChart = ({ allocations = [], totalInvested = 0, totalCurrentValu
 
   // 2. Chart palette and dataset creation (Neutral greys only per I15 & §4.3)
   const { chartData, chartOptions, accessibleSummary } = useMemo(() => {
-    const palette = getChartPalette();
     const greyRamp = palette.greys; // [grey1, grey2, grey3, grey4]
 
     const labels = topCategories.map((item) => item.assetType);
@@ -163,7 +165,40 @@ const AllocationChart = ({ allocations = [], totalInvested = 0, totalCurrentValu
       chartOptions: options,
       accessibleSummary: ariaLabel('Portfolio Asset Allocation', summaryPoints),
     };
-  }, [topCategories, isCurrent, totalAmount]);
+  }, [topCategories, isCurrent, totalAmount, palette]);
+
+  useChartTheme(chartRef, (chart, pal) => {
+    const patternTypes = ['lines', 'dots', 'solid', 'lines', 'dots', 'solid', 'solid'];
+    if (chart.data?.datasets?.[0]) {
+      chart.data.datasets[0].backgroundColor = topCategories.map((item, idx) => {
+        if (item.assetType === 'Other') {
+          return createPattern('dots', pal.grey4);
+        }
+        const baseColor = pal.greys[idx % pal.greys.length];
+        const patternType = patternTypes[idx % patternTypes.length];
+        return patternType === 'solid' ? baseColor : createPattern(patternType, baseColor);
+      });
+      chart.data.datasets[0].borderColor = topCategories.map((item, idx) => (
+        item.assetType === 'Other' ? pal.grey4 : pal.greys[idx % pal.greys.length]
+      ));
+    }
+    const defaults = barDefaults();
+    if (chart.options?.plugins?.datalabels) {
+      chart.options.plugins.datalabels.color = pal.text2;
+    }
+    if (chart.options?.plugins?.tooltip && defaults.plugins?.tooltip) {
+      chart.options.plugins.tooltip.backgroundColor = defaults.plugins.tooltip.backgroundColor;
+      chart.options.plugins.tooltip.borderColor = defaults.plugins.tooltip.borderColor;
+      chart.options.plugins.tooltip.titleColor = defaults.plugins.tooltip.titleColor;
+      chart.options.plugins.tooltip.bodyColor = defaults.plugins.tooltip.bodyColor;
+    }
+    if (chart.options?.scales?.x?.ticks && defaults.scales?.x?.ticks) {
+      chart.options.scales.x.ticks.color = defaults.scales.x.ticks.color;
+    }
+    if (chart.options?.scales?.y?.ticks && defaults.scales?.y?.ticks) {
+      chart.options.scales.y.ticks.color = defaults.scales.y.ticks.color;
+    }
+  });
 
   return (
     <div className="allocation-unified-card" data-testid="portfolio-allocation-card">
@@ -205,7 +240,7 @@ const AllocationChart = ({ allocations = [], totalInvested = 0, totalCurrentValu
       <div className="allocation-chart-container">
         {topCategories.length > 0 ? (
           <div className="allocation-bar-canvas-wrap">
-            <Bar data={chartData} options={chartOptions} aria-label={accessibleSummary} />
+            <Bar ref={chartRef} data={chartData} options={chartOptions} aria-label={accessibleSummary} />
           </div>
         ) : (
           <div className="empty-chart-notice">No asset holdings recorded yet.</div>

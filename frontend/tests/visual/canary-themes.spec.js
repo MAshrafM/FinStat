@@ -46,7 +46,6 @@ async function preparePage(page, theme, width) {
     } catch (e) {
       // ignore storage restriction
     }
-    document.documentElement.dataset.fsTheme = t;
   }, theme);
 }
 
@@ -97,7 +96,7 @@ for (const theme of ACTIVE_THEMES) {
           await page.goto(route.path, { waitUntil: 'domcontentloaded' });
           await waitForStableRender(page, true);
 
-          await expect(page).toHaveScreenshot(`canary/${theme}/${route.slug}-${width}.png`, {
+          await expect(page).toHaveScreenshot(['canary', theme, `${route.slug}-${width}.png`], {
             mask: await getMasks(page),
             fullPage: true,
             animations: 'disabled',
@@ -118,7 +117,7 @@ for (const theme of ACTIVE_THEMES) {
       const dialog = page.locator('[role="dialog"]').first();
       await expect(dialog).toBeVisible({ timeout: 5000 });
 
-      await expect(page).toHaveScreenshot(`canary/${theme}/overlay-confirm-modal-1440.png`, {
+      await expect(page).toHaveScreenshot(['canary', theme, 'overlay-confirm-modal-1440.png'], {
         mask: await getMasks(page),
         animations: 'disabled',
         timeout: 15000,
@@ -135,7 +134,6 @@ for (const theme of ACTIVE_THEMES) {
         } catch (e) {
           // ignore
         }
-        document.documentElement.dataset.fsTheme = t;
       }, theme);
 
       await page.goto('/expenditures', { waitUntil: 'domcontentloaded' });
@@ -149,7 +147,7 @@ for (const theme of ACTIVE_THEMES) {
       const toast = page.locator('[data-testid="toast-item-success"]');
       await expect(toast).toBeVisible({ timeout: 5000 });
 
-      await expect(page).toHaveScreenshot(`canary/${theme}/overlay-toast-1440.png`, {
+      await expect(page).toHaveScreenshot(['canary', theme, 'overlay-toast-1440.png'], {
         mask: await getMasks(page),
         animations: 'disabled',
         timeout: 15000,
@@ -166,7 +164,7 @@ for (const theme of ACTIVE_THEMES) {
         await page.goto('/landing', { waitUntil: 'domcontentloaded' });
         await waitForStableRender(page, true);
 
-        await expect(page).toHaveScreenshot(`canary/${theme}/landing-${width}.png`, {
+        await expect(page).toHaveScreenshot(['canary', theme, `landing-${width}.png`], {
           mask: await getMasks(page),
           fullPage: true,
           animations: 'disabled',
@@ -176,3 +174,116 @@ for (const theme of ACTIVE_THEMES) {
     }
   });
 }
+
+test.describe('Theme Engine & Anti-FOWT Verification', () => {
+  test('bootstrap script is same-origin, first script in head, and precedes stylesheet links', async ({ page }) => {
+    await page.goto('/landing', { waitUntil: 'domcontentloaded' });
+
+    const headInfo = await page.evaluate(() => {
+      const scripts = Array.from(document.querySelectorAll('head script'));
+      const firstScript = scripts[0] || null;
+      const bootstrapIdx = scripts.findIndex((s) => (s.getAttribute('src') || '').includes('theme-bootstrap.js'));
+      const headChildren = Array.from(document.head.children);
+      const bootstrapNodeIdx = headChildren.indexOf(scripts[bootstrapIdx]);
+      const links = Array.from(document.querySelectorAll('head link[rel="stylesheet"]'));
+      const firstStylesheetIdx = links.length > 0 ? headChildren.indexOf(links[0]) : -1;
+
+      return {
+        firstScriptSrc: firstScript ? firstScript.getAttribute('src') || '' : '',
+        bootstrapSrc: bootstrapIdx >= 0 ? scripts[bootstrapIdx].src : '',
+        bootstrapIdx,
+        bootstrapNodeIdx,
+        firstStylesheetIdx,
+        pageOrigin: window.location.origin,
+      };
+    });
+
+    expect(headInfo.bootstrapIdx).toBe(0);
+    expect(headInfo.firstScriptSrc).toContain('theme-bootstrap.js');
+    expect(new URL(headInfo.bootstrapSrc).origin).toBe(headInfo.pageOrigin);
+    expect(
+      headInfo.firstStylesheetIdx === -1 || headInfo.bootstrapNodeIdx < headInfo.firstStylesheetIdx
+    ).toBe(true);
+  });
+
+  test('two-stage non-racy first-paint FOWT guard applies light theme before first frame', async ({ page }) => {
+    await setFixedClock(page);
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('fs-theme', 'light');
+      } catch (e) {
+        // ignore
+      }
+      const observer = new MutationObserver((records) => {
+        if (window.__fowtFirstMutation) return;
+        for (const rec of records) {
+          if (rec.target === document.documentElement && rec.attributeName === 'data-fs-theme') {
+            const metaEl = document.querySelector('meta[name="theme-color"]');
+            window.__fowtFirstMutation = {
+              value: rec.target.dataset.fsTheme || '',
+              at: performance.now(),
+              meta: metaEl ? metaEl.getAttribute('content') || '' : '',
+              hasBootstrapMap: Boolean(window.__FS_THEME_MAP__),
+            };
+            observer.disconnect();
+            break;
+          }
+        }
+      });
+      observer.observe(document, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['data-fs-theme'],
+      });
+      requestAnimationFrame(() => {
+        window.__fowtFrameAt = performance.now();
+      });
+    });
+
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__fowtFirstMutation != null && window.__fowtFrameAt != null);
+
+    const stage1 = await page.evaluate(() => ({
+      mutation: window.__fowtFirstMutation,
+      frameAt: window.__fowtFrameAt,
+    }));
+
+    const HASH = String.fromCharCode(35);
+    const expectedLightMeta = `${HASH}ffffff`;
+    const expectedLightBg = `${HASH}f4f6f8`;
+
+    expect(stage1.mutation.value).toBe('light');
+    expect(stage1.mutation.at).toBeLessThanOrEqual(stage1.frameAt);
+    expect(stage1.mutation.meta).toBe(expectedLightMeta);
+    expect(stage1.mutation.hasBootstrapMap).toBe(true);
+
+    await page.waitForFunction(
+      (bg) => getComputedStyle(document.documentElement).getPropertyValue('--fs-bg').trim() === bg,
+      expectedLightBg
+    );
+  });
+
+  test('/settings theme picker supports native Arrow-key switching and 0px overflow at 390px', async ({ page }) => {
+    await setupRouteMocks(page, 'settings');
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+
+    const picker = page.locator('[data-testid="theme-picker"]');
+    await expect(picker).toBeVisible();
+
+    const darkRadio = page.locator('[data-testid="theme-option-dark"] input[type="radio"]');
+    const lightRadio = page.locator('[data-testid="theme-option-light"] input[type="radio"]');
+    await expect(darkRadio).toBeChecked();
+
+    await darkRadio.focus();
+    await page.keyboard.press('ArrowRight');
+
+    await expect(lightRadio).toBeChecked();
+    await expect(page.locator('html')).toHaveAttribute('data-fs-theme', 'light');
+
+    const hasNoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    );
+    expect(hasNoOverflow).toBe(true);
+  });
+});
