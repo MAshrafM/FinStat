@@ -166,8 +166,17 @@ html[data-fs-theme] .charts-grid {
 }
 
 @media (max-width: 860px) {
+  html[data-fs-theme] .comprehensive-report-page {
+    overflow-x: hidden;
+  }
+
   html[data-fs-theme] .charts-grid {
     grid-template-columns: 1fr;
+  }
+
+  html[data-fs-theme] .chart-card {
+    min-width: 0;
+    overflow: hidden;
   }
 }
 
