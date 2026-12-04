@@ -297,6 +297,13 @@ function verifyAllThemesContrast(tokensData) {
           errors.push(`[${themeName}] ${tok} on ${surf.key} contrast ${minCr.toFixed(2)} < ${minTextRatio}:1`);
         }
       }
+      if (isTranslucent) {
+        const fallbackHex = resolveHex('--fs-glass-fallback-surface', t);
+        const fallbackCr = parseFloat(calculateContrast(fg, fallbackHex));
+        if (fallbackCr < 4.5) {
+          errors.push(`[${themeName}] ${tok} on --fs-glass-fallback-surface contrast ${fallbackCr.toFixed(2)} < 4.5:1`);
+        }
+      }
     }
 
     // Light --fs-text-4 must meet 4.5:1 on all surfaces because Trades.css active hints use it (MT-3A m-1)

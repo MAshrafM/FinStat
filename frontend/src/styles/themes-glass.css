@@ -1,0 +1,153 @@
+/* frontend/src/styles/themes-glass.css */
+/* Multi-Theme Glassmorphism & Metamorphic Backdrop (MT-4A / MT-4B)
+ * Strictly scoped to html[data-fs-theme="blue-glass"] and html[data-fs-theme="green-glass"].
+ * Zero rules match dark or light themes.
+ */
+
+html[data-fs-theme="blue-glass"] body,
+html[data-fs-theme="blue-glass"] .fs-page,
+html[data-fs-theme="blue-glass"] .dashboard-shell,
+html[data-fs-theme="green-glass"] body,
+html[data-fs-theme="green-glass"] .fs-page,
+html[data-fs-theme="green-glass"] .dashboard-shell {
+  background-color: var(--fs-bg);
+  background-image: var(--fs-canvas-backdrop);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+html[data-fs-theme="blue-glass"] .fs-card,
+html[data-fs-theme="blue-glass"] .fs-kpi-card,
+html[data-fs-theme="blue-glass"] .dash-hero-card,
+html[data-fs-theme="blue-glass"] .dash-panel,
+html[data-fs-theme="blue-glass"] .navbar,
+html[data-fs-theme="blue-glass"] .sidebar,
+html[data-fs-theme="blue-glass"] .modal-content,
+html[data-fs-theme="blue-glass"] .confirm-modal-content,
+html[data-fs-theme="blue-glass"] .toast-item,
+html[data-fs-theme="blue-glass"] .settings-shell,
+html[data-fs-theme="green-glass"] .fs-card,
+html[data-fs-theme="green-glass"] .fs-kpi-card,
+html[data-fs-theme="green-glass"] .dash-hero-card,
+html[data-fs-theme="green-glass"] .dash-panel,
+html[data-fs-theme="green-glass"] .navbar,
+html[data-fs-theme="green-glass"] .sidebar,
+html[data-fs-theme="green-glass"] .modal-content,
+html[data-fs-theme="green-glass"] .confirm-modal-content,
+html[data-fs-theme="green-glass"] .toast-item,
+html[data-fs-theme="green-glass"] .settings-shell {
+  background: var(--fs-surface-glass);
+  -webkit-backdrop-filter: var(--fs-glass-blur);
+  backdrop-filter: var(--fs-glass-blur);
+  border-color: var(--fs-glass-border-highlight);
+  box-shadow: var(--fs-shadow);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-fs-theme="blue-glass"] body,
+  html[data-fs-theme="blue-glass"] .fs-page,
+  html[data-fs-theme="blue-glass"] .dashboard-shell,
+  html[data-fs-theme="green-glass"] body,
+  html[data-fs-theme="green-glass"] .fs-page,
+  html[data-fs-theme="green-glass"] .dashboard-shell {
+    background-image: none;
+  }
+
+  html[data-fs-theme="blue-glass"] .fs-card,
+  html[data-fs-theme="blue-glass"] .fs-kpi-card,
+  html[data-fs-theme="blue-glass"] .dash-hero-card,
+  html[data-fs-theme="blue-glass"] .dash-panel,
+  html[data-fs-theme="blue-glass"] .navbar,
+  html[data-fs-theme="blue-glass"] .sidebar,
+  html[data-fs-theme="blue-glass"] .modal-content,
+  html[data-fs-theme="blue-glass"] .confirm-modal-content,
+  html[data-fs-theme="blue-glass"] .toast-item,
+  html[data-fs-theme="blue-glass"] .settings-shell,
+  html[data-fs-theme="green-glass"] .fs-card,
+  html[data-fs-theme="green-glass"] .fs-kpi-card,
+  html[data-fs-theme="green-glass"] .dash-hero-card,
+  html[data-fs-theme="green-glass"] .dash-panel,
+  html[data-fs-theme="green-glass"] .navbar,
+  html[data-fs-theme="green-glass"] .sidebar,
+  html[data-fs-theme="green-glass"] .modal-content,
+  html[data-fs-theme="green-glass"] .confirm-modal-content,
+  html[data-fs-theme="green-glass"] .toast-item,
+  html[data-fs-theme="green-glass"] .settings-shell {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--fs-glass-fallback-surface);
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-fs-theme="blue-glass"] body,
+  html[data-fs-theme="blue-glass"] .fs-page,
+  html[data-fs-theme="blue-glass"] .dashboard-shell,
+  html[data-fs-theme="green-glass"] body,
+  html[data-fs-theme="green-glass"] .fs-page,
+  html[data-fs-theme="green-glass"] .dashboard-shell {
+    background-image: none;
+  }
+
+  html[data-fs-theme="blue-glass"] .fs-card,
+  html[data-fs-theme="blue-glass"] .fs-kpi-card,
+  html[data-fs-theme="blue-glass"] .dash-hero-card,
+  html[data-fs-theme="blue-glass"] .dash-panel,
+  html[data-fs-theme="blue-glass"] .navbar,
+  html[data-fs-theme="blue-glass"] .sidebar,
+  html[data-fs-theme="blue-glass"] .modal-content,
+  html[data-fs-theme="blue-glass"] .confirm-modal-content,
+  html[data-fs-theme="blue-glass"] .toast-item,
+  html[data-fs-theme="blue-glass"] .settings-shell,
+  html[data-fs-theme="green-glass"] .fs-card,
+  html[data-fs-theme="green-glass"] .fs-kpi-card,
+  html[data-fs-theme="green-glass"] .dash-hero-card,
+  html[data-fs-theme="green-glass"] .dash-panel,
+  html[data-fs-theme="green-glass"] .navbar,
+  html[data-fs-theme="green-glass"] .sidebar,
+  html[data-fs-theme="green-glass"] .modal-content,
+  html[data-fs-theme="green-glass"] .confirm-modal-content,
+  html[data-fs-theme="green-glass"] .toast-item,
+  html[data-fs-theme="green-glass"] .settings-shell {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-fs-theme="blue-glass"] body,
+  html[data-fs-theme="blue-glass"] .fs-page,
+  html[data-fs-theme="blue-glass"] .dashboard-shell,
+  html[data-fs-theme="green-glass"] body,
+  html[data-fs-theme="green-glass"] .fs-page,
+  html[data-fs-theme="green-glass"] .dashboard-shell {
+    background-attachment: scroll;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-fs-theme="blue-glass"] .fs-card,
+  html[data-fs-theme="blue-glass"] .fs-kpi-card,
+  html[data-fs-theme="blue-glass"] .dash-hero-card,
+  html[data-fs-theme="blue-glass"] .dash-panel,
+  html[data-fs-theme="blue-glass"] .navbar,
+  html[data-fs-theme="blue-glass"] .sidebar,
+  html[data-fs-theme="blue-glass"] .modal-content,
+  html[data-fs-theme="blue-glass"] .confirm-modal-content,
+  html[data-fs-theme="blue-glass"] .toast-item,
+  html[data-fs-theme="blue-glass"] .settings-shell,
+  html[data-fs-theme="green-glass"] .fs-card,
+  html[data-fs-theme="green-glass"] .fs-kpi-card,
+  html[data-fs-theme="green-glass"] .dash-hero-card,
+  html[data-fs-theme="green-glass"] .dash-panel,
+  html[data-fs-theme="green-glass"] .navbar,
+  html[data-fs-theme="green-glass"] .sidebar,
+  html[data-fs-theme="green-glass"] .modal-content,
+  html[data-fs-theme="green-glass"] .confirm-modal-content,
+  html[data-fs-theme="green-glass"] .toast-item,
+  html[data-fs-theme="green-glass"] .settings-shell {
+    background: var(--fs-glass-fallback-surface);
+  }
+}

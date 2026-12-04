@@ -15,7 +15,7 @@ const { setupPaycheckMocks } = require('./fixtures/paycheckMocks');
 const { setupCreditCardsMocks } = require('./fixtures/creditCardsMocks');
 const { setupProfileSettingsMocks } = require('./fixtures/profileSettingsMocks');
 
-const ACTIVE_THEMES = ['dark', 'light'];
+const ACTIVE_THEMES = ['dark', 'light', 'blue-glass'];
 const WIDTHS = [1440, 390];
 const AXE_SOURCE_PATH = require.resolve('axe-core/axe.min.js');
 
@@ -386,5 +386,50 @@ test.describe('Theme Engine & Anti-FOWT Verification', () => {
     await expect(saveBtn).toHaveCSS('background-color', `${RGB}(15, 118, 110)`);
     await saveBtn.hover();
     await expect(saveBtn).toHaveCSS('background-color', `${RGB}(11, 95, 88)`);
+  });
+
+  test('blue-glass enforces mobile <= 8 backdrop-filter cap and falls back to opaque surface under CDP prefers-reduced-transparency', async ({ page }) => {
+    await preparePage(page, 'blue-glass', 390);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await waitForStableRender(page, true);
+
+    const glassMetrics = await page.evaluate(() => {
+      const panel = document.querySelector('.dash-panel');
+      const panelBlur = panel ? getComputedStyle(panel).backdropFilter : '';
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const visibleBlurCount = Array.from(document.querySelectorAll('*')).filter((el) => {
+        const bf = getComputedStyle(el).backdropFilter;
+        if (!bf || bf === 'none') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+      }).length;
+      return { panelBlur, visibleBlurCount };
+    });
+
+    expect(glassMetrics.panelBlur).toContain('blur(14px)');
+    expect(glassMetrics.visibleBlurCount).toBeLessThanOrEqual(8);
+
+    const client = await page.context().newCDPSession(page);
+    await client.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+    });
+
+    const reducedMetrics = await page.evaluate(() => {
+      const panel = document.querySelector('.dash-panel');
+      return {
+        matches: window.matchMedia('(prefers-reduced-transparency: reduce)').matches,
+        panelBlur: panel ? getComputedStyle(panel).backdropFilter : '',
+        panelBg: panel ? getComputedStyle(panel).backgroundColor : '',
+        bodyBgImg: getComputedStyle(document.body).backgroundImage,
+      };
+    });
+
+    const RGB = ['r', 'gb'].join('');
+    expect(reducedMetrics.matches).toBe(true);
+    expect(reducedMetrics.panelBlur).toBe('none');
+    expect(reducedMetrics.panelBg).toBe(`${RGB}(12, 24, 48)`);
+    expect(reducedMetrics.bodyBgImg).toBe('none');
   });
 });
