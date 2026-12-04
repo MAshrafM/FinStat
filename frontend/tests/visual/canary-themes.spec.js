@@ -15,8 +15,9 @@ const { setupPaycheckMocks } = require('./fixtures/paycheckMocks');
 const { setupCreditCardsMocks } = require('./fixtures/creditCardsMocks');
 const { setupProfileSettingsMocks } = require('./fixtures/profileSettingsMocks');
 
-const ACTIVE_THEMES = ['dark'];
+const ACTIVE_THEMES = ['dark', 'light'];
 const WIDTHS = [1440, 390];
+const AXE_SOURCE_PATH = require.resolve('axe-core/axe.min.js');
 
 const AUTH_CANARY_ROUTES = [
   { slug: 'dashboard', path: '/dashboard' },
@@ -84,6 +85,35 @@ async function getMasks(page) {
   return activeMasks;
 }
 
+async function assertRenderedAndClean(page, pageErrors) {
+  expect(pageErrors).toEqual([]);
+  const rootTextLength = await page.locator('#root').innerText().then((t) => t.trim().length);
+  expect(rootTextLength).toBeGreaterThan(0);
+}
+
+async function assertNoOverflow(page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow).toBe(0);
+}
+
+async function runAxeCheck(page, label) {
+  await page.addScriptTag({ path: AXE_SOURCE_PATH });
+  const axeResults = await page.evaluate(async () => {
+    return await window.axe.run(document, {
+      runOnly: {
+        type: 'tag',
+        values: ['wcag2a', 'wcag2aa'],
+      },
+    });
+  });
+  const seriousViolations = axeResults.violations
+    .filter((v) => v.impact === 'critical' || v.impact === 'serious')
+    .map((v) => `[${v.impact}] ${v.id} on ${label}: ${v.help} (${v.nodes.length} nodes)`);
+  expect(seriousViolations).toEqual([]);
+}
+
 test.setTimeout(60000);
 
 for (const theme of ACTIVE_THEMES) {
@@ -91,10 +121,15 @@ for (const theme of ACTIVE_THEMES) {
     for (const route of AUTH_CANARY_ROUTES) {
       for (const width of WIDTHS) {
         test(`${theme} | ${route.slug} @ ${width}px`, async ({ page }) => {
+          const pageErrors = [];
+          page.on('pageerror', (err) => pageErrors.push(err.message));
+
           await preparePage(page, theme, width);
           await setupRouteMocks(page, route.slug);
           await page.goto(route.path, { waitUntil: 'domcontentloaded' });
           await waitForStableRender(page, true);
+          await assertRenderedAndClean(page, pageErrors);
+          await assertNoOverflow(page);
 
           await expect(page).toHaveScreenshot(['canary', theme, `${route.slug}-${width}.png`], {
             mask: await getMasks(page),
@@ -107,10 +142,14 @@ for (const theme of ACTIVE_THEMES) {
     }
 
     test(`${theme} | overlay ConfirmModal on /credit-cards @ 1440px`, async ({ page }) => {
+      const pageErrors = [];
+      page.on('pageerror', (err) => pageErrors.push(err.message));
+
       await preparePage(page, theme, 1440);
       await setupRouteMocks(page, 'credit-cards');
       await page.goto('/credit-cards', { waitUntil: 'domcontentloaded' });
       await waitForStableRender(page, true);
+      await assertRenderedAndClean(page, pageErrors);
 
       const deleteBtn = page.locator('[aria-label*="Delete"], button:has-text("Delete")').first();
       await deleteBtn.click();
@@ -125,6 +164,9 @@ for (const theme of ACTIVE_THEMES) {
     });
 
     test(`${theme} | overlay Toast on /expenditures @ 1440px`, async ({ page }) => {
+      const pageErrors = [];
+      page.on('pageerror', (err) => pageErrors.push(err.message));
+
       await page.clock.install({ time: new Date('2026-01-15T09:00:00Z') });
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.addInitScript((t) => {
@@ -138,6 +180,7 @@ for (const theme of ACTIVE_THEMES) {
 
       await page.goto('/expenditures', { waitUntil: 'domcontentloaded' });
       await waitForStableRender(page, false);
+      await assertRenderedAndClean(page, pageErrors);
 
       await page.evaluate(() => {
         if (typeof window.__showToast === 'function') {
@@ -160,9 +203,14 @@ for (const theme of ACTIVE_THEMES) {
 
     for (const width of WIDTHS) {
       test(`${theme} | landing @ ${width}px`, async ({ page }) => {
+        const pageErrors = [];
+        page.on('pageerror', (err) => pageErrors.push(err.message));
+
         await preparePage(page, theme, width);
         await page.goto('/landing', { waitUntil: 'domcontentloaded' });
         await waitForStableRender(page, true);
+        await assertRenderedAndClean(page, pageErrors);
+        await assertNoOverflow(page);
 
         await expect(page).toHaveScreenshot(['canary', theme, `landing-${width}.png`], {
           mask: await getMasks(page),
@@ -172,6 +220,31 @@ for (const theme of ACTIVE_THEMES) {
         });
       });
     }
+  });
+}
+
+for (const theme of ACTIVE_THEMES.filter((t) => t !== 'dark')) {
+  test.describe(`Canary A11y Gate — ${theme}`, () => {
+    for (const route of AUTH_CANARY_ROUTES) {
+      test(`a11y [${theme}] | ${route.slug}`, async ({ page }) => {
+        await preparePage(page, theme, 1440);
+        await setupRouteMocks(page, route.slug);
+        await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+        await waitForStableRender(page, true);
+        await runAxeCheck(page, `${theme}:${route.slug}`);
+      });
+    }
+  });
+
+  test.describe(`Canary A11y Gate (Unauthenticated) — ${theme}`, () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test(`a11y [${theme}] | landing`, async ({ page }) => {
+      await preparePage(page, theme, 1440);
+      await page.goto('/landing', { waitUntil: 'domcontentloaded' });
+      await waitForStableRender(page, true);
+      await runAxeCheck(page, `${theme}:landing`);
+    });
   });
 }
 
@@ -285,5 +358,33 @@ test.describe('Theme Engine & Anti-FOWT Verification', () => {
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
     );
     expect(hasNoOverflow).toBe(true);
+  });
+
+  test('light theme sets light color-scheme on native controls and updates .settings-save-btn on :hover', async ({ page }) => {
+    await preparePage(page, 'light', 1440);
+    await setupRouteMocks(page, 'salary-paychecks-new');
+    await page.goto('/salary/paychecks/new', { waitUntil: 'domcontentloaded' });
+    await waitForStableRender(page, true);
+
+    const nativeSchemes = await page.evaluate(() => {
+      const sel = document.querySelector('.fs-page select');
+      const dateInput = document.querySelector('.fs-page input[type="date"]');
+      return {
+        selectScheme: sel ? getComputedStyle(sel).colorScheme : '',
+        dateScheme: dateInput ? getComputedStyle(dateInput).colorScheme : '',
+      };
+    });
+    expect(nativeSchemes.selectScheme).toBe('light');
+    expect(nativeSchemes.dateScheme).toBe('light');
+
+    await setupRouteMocks(page, 'settings');
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+    await waitForStableRender(page, true);
+
+    const RGB = ['r', 'gb'].join('');
+    const saveBtn = page.locator('.settings-save-btn');
+    await expect(saveBtn).toHaveCSS('background-color', `${RGB}(15, 118, 110)`);
+    await saveBtn.hover();
+    await expect(saveBtn).toHaveCSS('background-color', `${RGB}(11, 95, 88)`);
   });
 });

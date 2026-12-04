@@ -272,6 +272,18 @@ function verifyAllThemesContrast(tokensData) {
     const minTextRatio = isTranslucent ? 4.8 : 4.5;
     const surfs = resolveOpaqueOnStops(glassVal, stops);
 
+    const extraSurfaceKeys = ['--fs-surface-raised', '--fs-row-hover', '--fs-surface-sunken'];
+    const allTextSurfaces = [{ key: '--fs-surface-glass', list: surfs }];
+    for (const sk of extraSurfaceKeys) {
+      const raw = resolveHex(sk, t);
+      const resolved = resolveOpaqueOnStops(raw, stops);
+      if (resolved.length === 0) {
+        errors.push(`[${themeName}] Could not resolve ${sk} (got: ${raw})`);
+      } else {
+        allTextSurfaces.push({ key: sk, list: resolved });
+      }
+    }
+
     const textTokens = ['--fs-text', '--fs-text-2', '--fs-text-3', '--fs-positive', '--fs-negative', '--fs-warning'];
     for (const tok of textTokens) {
       const fg = resolveHex(tok, t);
@@ -279,18 +291,35 @@ function verifyAllThemesContrast(tokensData) {
         errors.push(`[${themeName}] Missing text token ${tok}`);
         continue;
       }
-      const minCr = Math.min(...surfs.map((s) => parseFloat(calculateContrast(fg, s))));
-      if (minCr < minTextRatio) {
-        errors.push(`[${themeName}] ${tok} contrast ${minCr.toFixed(2)} < ${minTextRatio}:1`);
+      for (const surf of allTextSurfaces) {
+        const minCr = Math.min(...surf.list.map((s) => parseFloat(calculateContrast(fg, s))));
+        if (minCr < minTextRatio) {
+          errors.push(`[${themeName}] ${tok} on ${surf.key} contrast ${minCr.toFixed(2)} < ${minTextRatio}:1`);
+        }
       }
     }
 
-    // Accent text on accent
-    const accent = resolveHex('--fs-accent', t);
+    // Light --fs-text-4 must meet 4.5:1 on all surfaces because Trades.css active hints use it (MT-3A m-1)
+    if (themeName === 'light') {
+      const text4 = resolveHex('--fs-text-4', t);
+      const lightBg = resolveOpaqueOnStops(resolveHex('--fs-bg', t), stops);
+      const lightText4Surfaces = [...allTextSurfaces, { key: '--fs-bg', list: lightBg }];
+      for (const surf of lightText4Surfaces) {
+        const minCr = Math.min(...surf.list.map((s) => parseFloat(calculateContrast(text4, s))));
+        if (minCr < 4.5) {
+          errors.push(`[${themeName}] --fs-text-4 on ${surf.key} contrast ${minCr.toFixed(2)} < 4.5:1`);
+        }
+      }
+    }
+
+    // Accent text on base, hover, and active accent surfaces (L-1)
     const accentText = resolveHex('--fs-accent-text', t);
-    const accentCr = parseFloat(calculateContrast(accentText, accent));
-    if (accentCr < 4.5) {
-      errors.push(`[${themeName}] --fs-accent-text on --fs-accent contrast ${accentCr.toFixed(2)} < 4.5:1`);
+    for (const accKey of ['--fs-accent', '--fs-accent-hover', '--fs-accent-active']) {
+      const accBg = resolveHex(accKey, t);
+      const accentCr = parseFloat(calculateContrast(accentText, accBg));
+      if (accentCr < 4.5) {
+        errors.push(`[${themeName}] --fs-accent-text on ${accKey} contrast ${accentCr.toFixed(2)} < 4.5:1`);
+      }
     }
 
     // Focus ring vs surface & bg
@@ -326,6 +355,21 @@ function verifyAllThemesContrast(tokensData) {
           errors.push(`[${themeName}] --fs-chart-grey-${i + 1} vs ${i + 2} contrast ${adjCr.toFixed(2)} < 1.35:1`);
         }
       }
+    }
+
+    // Category-chart extension ([grey1..4, warning, positive] in ExpenditureAnalysisPage):
+    // grey-4 <-> warning is the actual adjacent pair; grey-4 <-> positive is extra robustness.
+    // Note: adjacent warning <-> positive (1.01-1.24) is a documented non-gated exception
+    // mitigated by distinct amber vs green hues, legend, 1px surface arc borders, and bar gaps.
+    const warnHex = resolveHex('--fs-warning', t);
+    const posHex = resolveHex('--fs-positive', t);
+    const g4WarnCr = parseFloat(calculateContrast(greys[3], warnHex));
+    if (g4WarnCr < 1.35) {
+      errors.push(`[${themeName}] --fs-chart-grey-4 vs --fs-warning contrast ${g4WarnCr.toFixed(2)} < 1.35:1`);
+    }
+    const g4PosCr = parseFloat(calculateContrast(greys[3], posHex));
+    if (g4PosCr < 1.35) {
+      errors.push(`[${themeName}] --fs-chart-grey-4 vs --fs-positive contrast ${g4PosCr.toFixed(2)} < 1.35:1`);
     }
   }
 

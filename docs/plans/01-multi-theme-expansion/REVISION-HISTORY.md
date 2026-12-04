@@ -4,6 +4,20 @@ This file preserves the full multi-round review audit trail for [`MULTI-THEME-AC
 
 ---
 
+## Phase MT-3A (2026-12-04) — Taste #1 Mock Token Deviations (`v1.3` Pre-Implementation Gate)
+
+| Theme | Token | Taste #1 Mock | MT-3A Calibrated | Verified Contrast / Rationale |
+| :--- | :--- | :---: | :---: | :--- |
+| `light`, `green-glass` | `--fs-accent-hover` | `#0d9488` | `#0b5f58` | `7.52:1` with `#ffffff` (mock `3.74:1` failed AA); `1.37:1` vs `#0f766e` base |
+| `light`, `green-glass` | `--fs-accent-active` | `#115e59` | `#084742` | `10.55:1` with `#ffffff`; `1.40:1` vs `#0b5f58` hover |
+| `light` | `--fs-positive` | `#15803d` | `#166534` | `6.34:1` on `#eef2f6` raised/hover, `6.81:1` on `#f8fafc` sunken (mock `4.46:1` failed on raised) |
+| `light` | `--fs-warning` | `#a16207` | `#92400e` | `6.30:1` on `#eef2f6` raised/hover, `6.78:1` on `#f8fafc` sunken (mock `4.38:1` failed on raised) |
+| `light` | `--fs-chart-grey-4` | `#b45309` | `#db2777` | `4.60:1` on white, `1.72:1` vs `grey-3`, `1.54:1` vs `warning`, `1.55:1` vs `positive` (mock `1.02:1` amber collision) |
+| `light` | `--fs-surface-sunken` | `#ffffff` | `#f8fafc` | Restores subtle separation for `.row-deduction td`, `.fs-table th`, even zebra rows, and disabled inputs |
+| `light` | `--fs-text-4` | `#8c959f` | `#636c76` | `5.33:1` on white, `5.10:1` on `#f8fafc`, `4.92:1` on `#f4f6f8`, `4.74:1` on `#eef2f6` (preserves 15 dark root baselines) |
+
+---
+
 ## Revision `v1.8` (2026-12-02 — Round 8) Disposition
 
 ### Blocker (`B25`)

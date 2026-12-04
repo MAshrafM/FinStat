@@ -572,7 +572,7 @@
 }
 
 .fs-table tbody tr:hover {
-  background: var(--fs-surface-raised);
+  background: var(--fs-row-hover);
 }
 
 .fs-table--sticky th {
@@ -841,7 +841,7 @@ section.fs-error {
 .fs-page input[type="date"],
 .fs-page input[type="time"],
 .fs-page input[type="datetime-local"] {
-  color-scheme: dark;
+  color-scheme: var(--fs-color-scheme, dark);
   background-color: var(--fs-surface);
   color: var(--fs-text);
   border: var(--fs-border-width) solid var(--fs-border-control);
@@ -1493,7 +1493,7 @@ html[data-fs-theme] .error-boundary-btn-secondary:hover {
 }
 
 .fs-page .styled-table tbody tr:hover {
-  background: var(--fs-surface-raised);
+  background: var(--fs-row-hover);
 }
 
 .fs-page .styled-table tbody tr:last-of-type {
@@ -2328,7 +2328,7 @@ html[data-fs-theme] .portfolio-error-title {
 }
 
 .fs-page .custom-component-table tr:hover td {
-  background: var(--fs-surface-raised);
+  background: var(--fs-row-hover);
 }
 
 .fs-page .custom-component-table tr.row-deduction td {
