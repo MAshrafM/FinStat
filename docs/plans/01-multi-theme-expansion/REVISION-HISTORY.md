@@ -4,6 +4,16 @@ This file preserves the full multi-round review audit trail for [`MULTI-THEME-AC
 
 ---
 
+## Phase MT-4B (2026-12-04) — Green Glass Translucent Token Activations
+
+| Token | MT-1 / MT-2A Opaque | MT-4B Translucent | Verified Contrast / Rationale |
+| :--- | :---: | :---: | :--- |
+| `--fs-surface-glass` | `#f0fdf4` | `rgba(240, 253, 244, 0.78)` | Min composited contrast `6.06:1` ≥ `4.8:1` over `#d1fae5` |
+| `--fs-surface-glass-raised` | `#ecfdf5` | `rgba(236, 253, 245, 0.84)` | Min composited contrast `6.09:1` ≥ `4.8:1` over `#ccfbf1` |
+| `--fs-glass-blur` | `none` | `blur(14px)` | Within `<= 16px` cap (`MT-R2`); paired with `-webkit-backdrop-filter` |
+
+---
+
 ## Phase MT-4A (2026-12-04) — Blue Glass Translucent Token Activations
 
 | Token | MT-1 / MT-2A Opaque | MT-4A Translucent | Verified Contrast / Rationale |

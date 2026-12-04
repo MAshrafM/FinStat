@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Multi-Theme Phase MT-4B: Green Glass Metamorph Rollout
+- **Frosted Green Glass Tokens (`frontend/src/styles/tokens.json`)**: Activated translucent frosted mint-emerald glassmorphism (`--fs-surface-glass: rgba(240, 253, 244, 0.78)`, `--fs-surface-glass-raised: rgba(236, 253, 245, 0.84)`, `--fs-glass-blur: blur(14px)` — min `6.06:1 >= 4.8:1` across all 3 radial stops; fallback `#f0fdf4` `6.18:1 >= 4.5:1`), reusing `themes-glass.css` verbatim with zero CSS edits.
+- **Full 4-Theme Canary & CDP Gate (`canary-themes.spec.js`)**: Expanded `ACTIVE_THEMES` to all 4 themes (`['dark', 'light', 'blue-glass', 'green-glass']`) with 6 `green-glass` `axe-core` tests and a `green-glass` CDP `Emulation.setEmulatedMedia` `prefers-reduced-transparency: reduce` + mobile `<= 8` `backdrop-filter` cap test (`81/81` canary tests passing, `42/42` `dark`/`light`/`blue-glass` `0` diff, `14` `canary/green-glass/*.png` committed at `3e7d82b`).
+
 ### Added - Multi-Theme Phase MT-4A: Blue Glass Metamorph Rollout
 - **Translucent Blue Glass Tokens & Fallback Gate (`tokens.json`, `tokens.js`)**: Activated translucent `blue-glass` glassmorphism tokens (`--fs-surface-glass: rgba(12, 24, 48, 0.78)`, `--fs-surface-glass-raised: rgba(19, 35, 66, 0.82)`, `--fs-glass-blur: blur(14px)`, `--fs-row-hover: rgba(22, 42, 78, 0.65)`) meeting `>= 4.8:1` across all radial backdrop stops, and extended `tokens.js --check` to verify `--fs-glass-fallback-surface >= 4.5:1` for translucent themes.
 - **Glassmorphism Stylesheet (`frontend/src/styles/themes-glass.css`, `index.js`)**: Created `themes-glass.css` strictly scoped to `html[data-fs-theme="blue-glass"]` and `html[data-fs-theme="green-glass"]` with `-webkit-backdrop-filter` + `backdrop-filter`, ambient radial backdrop on `body`/`.fs-page`/`.dashboard-shell`, top-level surface targeting (`<= 8` visible mobile layers), and `@media (prefers-reduced-transparency: reduce)`, `@media (forced-colors: active)`, `@media (prefers-reduced-motion: reduce)`, and `@supports not` fallbacks.
