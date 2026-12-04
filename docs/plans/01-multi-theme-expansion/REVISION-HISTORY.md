@@ -4,6 +4,17 @@ This file preserves the full multi-round review audit trail for [`MULTI-THEME-AC
 
 ---
 
+## Phase MT-4A (2026-12-04) — Blue Glass Translucent Token Activations
+
+| Token | MT-1 / MT-2A Opaque | MT-4A Translucent | Verified Contrast / Rationale |
+| :--- | :---: | :---: | :--- |
+| `--fs-surface-glass` | `#0c1830` | `rgba(12, 24, 48, 0.78)` | Min composited contrast `6.17:1` ≥ `4.8:1` over `#0a3a4a` |
+| `--fs-surface-glass-raised` | `#132342` | `rgba(19, 35, 66, 0.82)` | Min composited contrast `5.59:1` ≥ `4.8:1` over `#0a3a4a` |
+| `--fs-glass-blur` | `none` | `blur(14px)` | Within `<= 16px` cap (`MT-R2`); paired with `-webkit-backdrop-filter` |
+| `--fs-row-hover` | `rgba(25, 48, 88, 0.55)` | `rgba(22, 42, 78, 0.65)` | Raises composited `--fs-negative` over `#0a3a4a` from `4.71:1` to `5.02:1` ≥ `4.8:1` |
+
+---
+
 ## Phase MT-3A (2026-12-04) — Taste #1 Mock Token Deviations (`v1.3` Pre-Implementation Gate)
 
 | Theme | Token | Taste #1 Mock | MT-3A Calibrated | Verified Contrast / Rationale |
