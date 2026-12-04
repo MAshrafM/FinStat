@@ -69,6 +69,11 @@ module.exports = defineConfig({
       dependencies: ['setup'],
       testMatch: /canary-themes\.spec\.js/,
     },
+    {
+      name: 'qa-matrix',
+      dependencies: ['setup'],
+      testMatch: /qa-matrix\.spec\.js/,
+    },
   ],
   webServer: [
     {
