@@ -1,8 +1,8 @@
 # FinStat Documentation Hub
 
-> **Last Reorganized**: 2026-12-02  
-> **Current Baseline**: Post-Audit Remediation (Phases 0–8C) & Post-UI Dark Graphite Overhaul (Phases 1A–14A)  
-> **Verified Health**: `104 / 104` Frontend Jest suites (`778` tests), `334` Backend tests, `65 / 65` Playwright `axe-core` routes passing, `334 / 334` visual baselines verified, `0` Stylelint / `lint-tones.js` violations.
+> **Last Reorganized**: 2026-12-04  
+> **Current Baseline**: Post-Audit Remediation (Phases 0–8C), Post-UI Dark Graphite Overhaul (Phases 1A–14A), & Post-Multi-Theme Expansion (Phases MT-1–MT-6A)  
+> **Verified Health**: `104+` Frontend Jest suites, `334` Backend tests, `264 / 264` Playwright route×theme `axe-core` & `390px` overflow checks (`65` routes + `/landing` × `4` themes), `81 / 81` 4-theme Canary tests, `334 / 334` root visual baselines verified, `0` Stylelint / `lint-tones.js` violations.
 
 This directory is organized into three tiers: **Living Reference Docs**, **Upcoming & Active Plans**, and **Archived Overhauls**.
 
@@ -48,7 +48,7 @@ Consult these before modifying any production code:
 
 | Initiative | Status | Scope Summary | Entry Point |
 | :--- | :---: | :--- | :--- |
-| **01. Multi-Theme Expansion** | `locked` (`v1.8`) | Build **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes on top of the D22 `data-fs-theme` architecture, plus theme switcher UX and scoped glassmorphism governance. | [`plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md`](./plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md) |
+| **01. Multi-Theme Expansion** | `Complete` (`v1.8`) | Shipped **Dark**, **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes on top of the D22 `data-fs-theme` architecture, CSP-safe anti-FOWT bootstrap, `/settings` picker, reactive charts, and scoped glassmorphism (`MT-1`–`MT-6A`). | [`plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md`](./plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md) |
 | **02. Application Audit v2** | Planned | Conduct a second full-stack audit post-overhauls to identify remaining gaps, performance/bundle bottlenecks, UX friction, security drift, and high-value product opportunities. | [`plans/02-app-audit-v2/README.md`](./plans/02-app-audit-v2/README.md) |
 
 See [`plans/README.md`](./plans/README.md) for how new initiatives are structured, tracked, and verified.

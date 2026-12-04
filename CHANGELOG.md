@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added - Multi-Theme Phase MT-6A: Sign-Off & Documentation Sync
+- **Living Architecture Spec (`docs/architecture/05-frontend-documentation.md` §8)**: Documented the 4-theme token pipeline (`tokens.json` v2 → `tokens.css` / `themeManifest.generated.js` / `public/theme-bootstrap.js`), `ThemeContext.js` + `SettingsPage.js` native radio picker, `useChartPalette()` / `useChartTheme()` reactive charts, and `themes-glass.css` scoped glassmorphism + accessibility fallbacks.
+- **Initiative Closure & Retrospective (`MULTI-THEME-ACTION-PLAN.md`, `docs/README.md`, `docs/plans/README.md`)**: Reconciled the §4.1/§4.2 `#f6f8fa` draft prose note with shipped `#f4f6f8` (`--fs-bg`) and `#ffffff` (`--fs-theme-color`) tokens, completed the **§12 Retrospective**, and marked Multi-Theme Expansion (`MT-1`–`MT-6A`) `Complete`.
+
 ### Added - Multi-Theme Phase MT-5A: Final QA Matrix, Accessibility & Performance Sweep
 - **65-Route + `/landing` × 4-Theme QA Matrix (`frontend/playwright.config.js`, `frontend/tests/visual/qa-matrix.spec.js`)**: Added a dedicated `qa-matrix` Playwright project with `QA_THEMES` sharding, running `axe-core` (`wcag2a`, `wcag2aa`, `0` critical/serious violations) at `1440×900` and `0px` horizontal overflow checks at `390×844` across all `65` routes in `fixtures/routes.js` plus unauthenticated `/landing` for `dark`, `light`, `blue-glass`, and `green-glass` (**264/264** route×theme checks passing).
 - **Emulated Media Fallbacks & Mobile Glass Perf Smoke (`qa-matrix.spec.js`)**: Added automated checks for `blue-glass` and `green-glass` on `/dashboard` verifying `prefers-reduced-transparency: reduce` (CDP), `forced-colors: active`, `prefers-reduced-motion: reduce`, and a `390×844` `4x`-CPU-throttled 5 s scroll smoke proxy (`<= 8` visible `backdrop-filter` layers, `0` `longtask` entries `> 100 ms`; **8/8** passing).

@@ -105,7 +105,7 @@ Every phase must uphold these non-negotiable invariants:
 `frontend/src/styles/tokens.json` evolves from a flat single-theme object to a structured multi-theme schema:
 - **`shared`**: Theme-invariant tokens (typography scale, font families, radii `4/6/8/999px`, motion durations/easings, z-index scale, breakpoints, border width).
 - **`themes.dark`**: Emitted as `:root, :root[data-fs-theme="dark"] { ... }` (closes **B1**: guarantees pre-JS / no-JS state is never tokenless, while preserving D22 scoped blocks). Verbatim copy of existing Dark Graphite tokens (`--fs-color-scheme: dark`, `--fs-glass-blur: none`, `--fs-canvas-backdrop: none`).
-- **`themes.light`**: Emitted as `:root[data-fs-theme="light"] { ... }`. Flat daylight tokens (`--fs-color-scheme: light`, crisp neutral canvas `#f6f8fa` / `#ffffff` cards, high-contrast ink `#111827`, calibrated FinStat Teal accent `#0f766e` with verified ≥ 4.5:1 button contrast, light-calibrated semantic tones, focus ring, and Chart.js greys).
+- **`themes.light`**: Emitted as `:root[data-fs-theme="light"] { ... }`. Flat daylight tokens (`--fs-color-scheme: light`, crisp neutral canvas `#f4f6f8` / `#ffffff` cards, high-contrast ink `#111827`, calibrated FinStat Teal accent `#0f766e` with verified ≥ 4.5:1 button contrast, light-calibrated semantic tones, focus ring, and Chart.js greys).
 - **`themes.blue-glass`**: Emitted as `:root[data-fs-theme="blue-glass"] { ... }`. Blue Glass Metamorph tokens (exact palette & intensity — Deep Dark-Tinted vs Lighter Frosted — locked in **Phase MT-1 Taste Review**), incorporating FinStat Teal accent, translucent glass surface tokens, specular highlight borders, ambient sapphire/teal metamorphic canvas gradient, and glass elevation shadow.
 - **`themes.green-glass`**: Emitted as `:root[data-fs-theme="green-glass"] { ... }`. Green Glass Metamorph tokens (exact palette & intensity locked in **Phase MT-1 Taste Review**), incorporating FinStat Teal accent, translucent emerald/jade glass surfaces, specular borders, ambient emerald/teal metamorphic canvas gradient, and glass elevation shadow.
 
@@ -118,7 +118,7 @@ Every theme defines these tokens inside `tokens.json` → `tokens.css`:
 | Token | `dark` | `light` | `blue-glass` / `green-glass` | Automated Check Target (`tokens.js --check`) |
 | :--- | :--- | :--- | :--- | :--- |
 | `--fs-color-scheme` | `dark` | `light` | `dark` *(or `light` if frosted variant chosen in MT-1)* | Must be `dark` or `light` |
-| `--fs-theme-color` | `#0c0d0f` | `#f6f8fa` | **Opaque 6-digit hex** matching theme chrome (`<meta name="theme-color">`) | Valid opaque 6-digit hex (no `rgba`) |
+| `--fs-theme-color` | `#0c0d0f` | `#ffffff` | **Opaque 6-digit hex** matching theme chrome (`<meta name="theme-color">`) | Valid opaque 6-digit hex (no `rgba`) |
 | `--fs-focus-ring-color` *(authoritative)* / `--fs-focus-ring` *(compound shorthand `3px solid var(--fs-focus-ring-color)`)* | `#f2f3f5` | `#0f766e` *(or `#111827`)* | Theme-calibrated high-contrast ring | **≥ 3.0:1** on `--fs-focus-ring-color` against **both** `--fs-surface` (composited) **and** `--fs-bg` |
 | `--fs-canvas-backdrop` | `none` | `none` | Metamorphic ambient radial/linear mesh backdrop (**opaque 6-digit hex stops only**; fails `--check` on unparseable stops; convex blends stay within min/max luminance stops) | `tokens.js` auto-extracts **every hex stop** (min & max luminance) for compositing |
 | `--fs-surface-glass` | `var(--fs-surface)` | `var(--fs-surface)` | Translucent `rgba(...)` glass fill | All active text pairs (`--fs-text`, `-2`, `-3`, `--fs-placeholder`, semantic tones; `-4` disabled-only) **≥ 4.8:1** composited over **both min and max gradient stops** |
@@ -196,7 +196,7 @@ Because all 65 rendering routes already consume CSS variables via `html[data-fs-
 | **MT-4A** | **Blue Glass Metamorph Rollout** | **M** | `phase-mt-4a-blue-glass` | Author `:root[data-fs-theme="blue-glass"]` tokens + `themes-glass.css` (ambient sapphire/teal backdrop, translucent cards, specular borders, `prefers-reduced-transparency` / `forced-colors` fallbacks), Canary Playwright + `axe-core` + CDP reduced-transparency check | **#3 (Signed Off)** | `done` |
 | **MT-4B** | **Green Glass Metamorph Rollout** | **S** | `phase-mt-4b-green-glass` | Author `:root[data-fs-theme="green-glass"]` tokens + emerald/jade metamorphic backdrop in `themes-glass.css`, verify shared glass rules + fallbacks, Canary Playwright + `axe-core` + CDP reduced-transparency check | **#4 (Signed Off)** | `done` |
 | **MT-5A** | **Final QA Matrix, Accessibility & Perf Sweep** | **M** | `phase-mt-5a-qa` | Headless `axe-core` + `390px` overflow sweep across 65 routes × 4 themes (seeded Playwright fixtures + unauthenticated `/landing` context), CDP/emulated media-fallback checks, `/dashboard` `390px` headless smoke proxy (≤ 8 `backdrop-filter` layers, 0 `longtask` > 100 ms at `4x` CPU throttle) + `ComprehensiveReport.css` `390px` overflow fix, `81/81` canary confirmation (manual real-phone/WebKit spot-check noted in walkthrough) | — | `done` |
-| **MT-6A** | **Sign-Off & Documentation Sync** | **S** | `phase-mt-6a-signoff` | Update `docs/architecture/05-frontend-documentation.md` (§8 Multi-Theme), `docs/README.md`, `CHANGELOG.md`, §12 Retrospective, and archive readiness | **Final Sign-Off** | `planned` |
+| **MT-6A** | **Sign-Off & Documentation Sync** | **S** | `phase-mt-6a-signoff` | Update `docs/architecture/05-frontend-documentation.md` (§8 Multi-Theme), `docs/README.md`, `docs/plans/README.md`, `CHANGELOG.md`, §12 Retrospective, and archive readiness | **Final Sign-Off** | `done` |
 
 *(Effort Sizing: **S** = 1 focused session, **M** = 2–3 sessions, **L** = 4+ sessions.)*
 
@@ -413,7 +413,7 @@ Instead of re-running all 334 screenshots on every phase:
 | **MT-4A** | `done` | M | `phase-mt-4a-blue-glass` | `ab2b9f6` | Translucent `blue-glass` tokens (`blur(14px)`), `themes-glass.css` + fallbacks, `canary/blue-glass/` 14 PNGs (`e429ac5`), `60/60` canary (`dark`+`light` 0 diff, `12/12` `axe-core`, CDP reduced-transparency + `<= 8` layer cap), `4/4` Jest suites, Taste #3 signed off |
 | **MT-4B** | `done` | S | `phase-mt-4b-green-glass` | *Merging* | Frosted `green-glass` tokens (`blur(14px)`), shared `themes-glass.css`, `canary/green-glass/` 14 PNGs (`3e7d82b`), `81/81` canary (`42/42` `0` diff, `18/18` `axe-core`, CDP + `<= 8` cap), `4/4` Jest suites, Taste #4 signed off |
 | **MT-5A** | `done` | M | 2026-12-04 | `phase-mt-5a-qa` | 264/264 route×theme `axe-core` + `390px` overflow pass (`ComprehensiveReport.css` fixed), 8/8 media & `4x` CPU perf smoke pass, 81/81 canary pass, 11/11 `calculations.spec.js` pass, 334/334 manifest pass |
-| **MT-6A** | `planned` | S | — | — | Sign-off, architecture docs & `CHANGELOG.md` sync |
+| **MT-6A** | `done` | S | 2026-12-04 | `phase-mt-6a-signoff` | Sign-off, architecture docs (`05-frontend-documentation.md` §8), `docs/README.md`, `docs/plans/README.md`, §12 Retrospective & `CHANGELOG.md` sync |
 
 ### Sub-Phase Note Template
 ```text
@@ -447,12 +447,20 @@ Merge SHA:   <sha>
 
 ---
 
-## 12. Retrospective *(Fill at Phase MT-6A)*
+## 12. Retrospective *(Filled at Phase MT-6A)*
 
-- **What went well:** *(TBD)*
-- **What took more effort than expected:** *(TBD)*
-- **Glassmorphism performance & readability lessons:** *(TBD)*
-- **Did the 6-route Canary visual strategy catch regressions quickly?** *(TBD)*
+- **What went well:**
+  - **D22 door-preservation paid off cleanly**: Extending `tokens.json` v2 and `tokens.js` to emit scoped `:root[data-fs-theme="<id>"]` blocks, `themeManifest.generated.js`, and `public/theme-bootstrap.js` sentinels required zero page-CSS selector rewrites and kept all `334/334` root `dark` baselines at `0` diff (outside the intentional `/settings` Theme Switcher addition).
+  - **Authoritative `tokens.js --check` composited math**: Resolving `var(...)` aliases and compositing translucent glass stops against both min and max radial gradient backgrounds caught real WCAG AA edge cases early (`blue-glass` `--fs-row-hover` `4.71 < 4.8` over `#0a3a4a`, plus `light` `--fs-accent-hover` / `--fs-text-4` / `--fs-chart-grey-4` calibrations) before any browser QA run.
+  - **Zero backend footprint**: Keeping persistence in `localStorage` + pre-paint `theme-bootstrap.js` enabled path-filtered `backend-tests` no-ops in CI and zero regression risk on financial APIs or ACID transactions.
+- **What took more effort than expected:**
+  - **ESLint & CRA Jest tooling strictness in tests**: `no-restricted-syntax` hex/functional-color bans, `testing-library/no-node-access`, and `jest/no-conditional-expect` required careful patterns in `canary-themes.spec.js`, `qa-matrix.spec.js`, and `ThemeContext.test.js`, plus running JSX tests via `react-scripts test --runInBand` instead of bare `npx jest`.
+  - **Full-matrix overflow discovery (`reports-financial`)**: Even with clean canary runs, the 65-route × 4-theme `qa-matrix` sweep uncovered a pre-existing `390px` horizontal overflow (`~289px`) on `/reports/financial` caused by CSS Grid's implicit `min-width: auto` on `.chart-card` inside `ComprehensiveReport.css` (and showed that mobile padding tweaks must be avoided when preserving root `390px` visual baselines).
+- **Glassmorphism performance & readability lessons:**
+  - Scoping `backdrop-filter: blur(14px)` strictly to top-level surfaces/chrome/modals in `themes-glass.css` kept viewport-intersecting blur layers `<= 8` on mobile (`390×844`) with `0` `longtask` entries `> 100 ms` under `4x` CDP CPU throttling, while CDP/Playwright media queries (`prefers-reduced-transparency`, `forced-colors`, `prefers-reduced-motion`) degraded cleanly to opaque fallback surfaces and `scroll` backgrounds.
+  - Note on `backgroundAttachment`: multi-layer radial + linear gradients report comma-separated computed values (`"scroll, scroll"`), so assertions should validate every layer rather than strict single-token equality.
+- **Did the 6-route Canary visual strategy catch regressions quickly?**
+  - **Yes**: The `14`-PNG/theme (`6` routes × `2` widths + `2` deterministic overlays) Canary suite ran in ~1.7 min/theme (~6.8 min for all `81` tests across `4` themes) on a single worker without exhausting workstation RAM, immediately catching snapshot path-flattening issues and verifying `/settings`, `/dashboard`, `/expenditures`, `/salary/paychecks/new`, `/credit-cards`, and `/landing` across every rollout phase, while `qa-matrix.spec.js` (sharded by `QA_THEMES`) closed out full `65`-route + `/landing` coverage in MT-5A.
 
 ---
 
