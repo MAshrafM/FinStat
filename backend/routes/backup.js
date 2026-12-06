@@ -11,18 +11,13 @@ const { BadRequestError, ForbiddenError } = require('../utils/errors');
 const { buildEjsonBackup, buildXlsxBackup } = require('../utils/backupExporter');
 const { importBackupBuffer } = require('../utils/backupImporter');
 const { logAudit } = require('../utils/auditLogger');
+const { getClientIp } = require('../utils/requestHelpers');
 
 // 15 MB in-memory buffer limit for EJSON payloads
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
 });
-
-const getClientIp = (req) => {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return req.ip || req.socket?.remoteAddress || 'unknown';
-};
 
 // @route   GET /api/admin/backup/status
 // @desc    Returns availability of database restore in current environment

@@ -88,12 +88,9 @@ router.delete(
     }
     const { id } = getValidated(req, 'params');
 
-    const action = await CorporateAction.findOne({ _id: id, deletedAt: null });
+    const action = await CorporateAction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
     if (!action) {
       throw new NotFoundError('Corporate action not found');
-    }
-    if (action.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized to delete this corporate action');
     }
 
     await action.softDelete();

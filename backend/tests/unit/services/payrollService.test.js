@@ -99,7 +99,7 @@ describe('Sub-step 8A.1a: Payroll Service Unit Tests [AUD-ARCH-002]', () => {
 
   // Test 5: calculatePriorYtdGross sums gross across existing paychecks excluding target ID
   test('5. calculatePriorYtdGross sums gross across existing paychecks in target year', async () => {
-    const p1 = await Paycheck.create({
+    await Paycheck.create({
       user: userId,
       period: '2024-01',
       payDate: new Date('2024-01-25T12:00:00Z'),
@@ -340,7 +340,7 @@ describe('Sub-step 8A.1a: Payroll Service Unit Tests [AUD-ARCH-002]', () => {
 
     await expect(
       payrollService.updatePaycheck({ userId: new mongoose.Types.ObjectId(), id: created._id, data: { grossSalary: 1000 }, canModify: true })
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
 
     await expect(
       payrollService.updatePaycheck({ userId, id: created._id, data: { grossSalary: 1000 }, canModify: false })
@@ -364,7 +364,7 @@ describe('Sub-step 8A.1a: Payroll Service Unit Tests [AUD-ARCH-002]', () => {
 
     await expect(
       payrollService.deletePaycheck({ userId: new mongoose.Types.ObjectId(), id: created._id, canModify: true })
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
 
     await expect(
       payrollService.deletePaycheck({ userId, id: created._id, canModify: false })

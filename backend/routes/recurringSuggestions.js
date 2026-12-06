@@ -77,15 +77,12 @@ router.post(
 
     const suggestion = await RecurringSuggestion.findOne({
       _id: id,
+      user: req.effectiveUserId,
       deletedAt: null,
     });
 
     if (!suggestion) {
       throw new NotFoundError('Recurring suggestion not found');
-    }
-
-    if (suggestion.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized');
     }
 
     suggestion.isAccepted = true;
@@ -132,15 +129,12 @@ router.post(
 
     const suggestion = await RecurringSuggestion.findOne({
       _id: id,
+      user: req.effectiveUserId,
       deletedAt: null,
     });
 
     if (!suggestion) {
       throw new NotFoundError('Recurring suggestion not found');
-    }
-
-    if (suggestion.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized');
     }
 
     suggestion.isRejected = true;

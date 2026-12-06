@@ -21,5 +21,14 @@ const escapeRegex = (str) => {
   return str.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
 
-module.exports = { getValidated, escapeRegex };
+/**
+ * Resolves client IP using Express's `req.ip` (which honors `trust proxy`)
+ * instead of trusting client-spoofable `x-forwarded-for` headers directly.
+ *
+ * @param {import('express').Request} req - Express request object
+ * @returns {string} Resolved client IP address or 'unknown'
+ */
+const getClientIp = (req) => req?.ip || req?.socket?.remoteAddress || 'unknown';
+
+module.exports = { getValidated, escapeRegex, getClientIp };
 

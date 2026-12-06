@@ -15,7 +15,7 @@ const { authRateLimiter } = require('../middleware/rateLimiter');
 const { verifyRefreshOrigin } = require('../utils/originValidator');
 const asyncHandler = require('../utils/asyncHandler');
 const { UnauthorizedError, BadRequestError, NotFoundError } = require('../utils/errors');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, getClientIp } = require('../utils/requestHelpers');
 
 const {
   generateSecret,
@@ -47,14 +47,6 @@ require('dotenv').config();
 
 const REFRESH_GRACE_WINDOW_MS = 10 * 1000; // 10-second read-only multi-tab grace window
 const PENDING_2FA_TTL_MS = 10 * 60 * 1000; // 10-minute 2FA enrollment TTL
-
-const getClientIp = (req) => {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
-};
 
 const getCookieOptions = () => ({
   httpOnly: true,

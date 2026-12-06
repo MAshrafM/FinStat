@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 const { connect, clearDatabase, closeDatabase } = require('../../helpers/testDb');
 const Expenditure = require('../../../models/Expenditure');
 const RecurringBill = require('../../../models/RecurringBill');
-const CategorizationRule = require('../../../models/CategorizationRule');
 const ledgerService = require('../../../services/ledgerService');
 const { BadRequestError, NotFoundError, ForbiddenError } = require('../../../utils/errors');
 
@@ -497,7 +496,7 @@ describe('Sub-step 8A.1c: Ledger Service Unit Tests [AUD-ARCH-002]', () => {
 
     await expect(
       ledgerService.updateExpenditure({ userId: new mongoose.Types.ObjectId(), id: created._id, data: { transactionValue: 300 }, canModify: true })
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
   });
 
   // Test 19: deleteExpenditure and restoreExpenditure manage lifecycle and reject bridge records
@@ -525,7 +524,7 @@ describe('Sub-step 8A.1c: Ledger Service Unit Tests [AUD-ARCH-002]', () => {
 
     await expect(
       ledgerService.deleteExpenditure({ userId: new mongoose.Types.ObjectId(), id: created._id, canModify: true })
-    ).rejects.toThrow(ForbiddenError);
+    ).rejects.toThrow(NotFoundError);
 
     await ledgerService.deleteExpenditure({ userId, id: created._id, canModify: true });
     const softDeleted = await Expenditure.findById(created._id);

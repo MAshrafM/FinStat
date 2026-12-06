@@ -77,6 +77,9 @@ router.get('/allocation', auth, asyncHandler(async (req, res) => {
 // @route   POST api/portfolio/clear-cache
 // @desc    Clear portfolio cache for the user
 router.post('/clear-cache', auth, asyncHandler(async (req, res) => {
+  if (!req.canModify) {
+    throw new ForbiddenError('Viewers have read-only access');
+  }
   portfolioService.invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Portfolio cache cleared successfully' });
 }));

@@ -136,15 +136,12 @@ router.put(
 
     const budget = await Budget.findOne({
       _id: id,
+      user: req.effectiveUserId,
       deletedAt: null,
     });
 
     if (!budget) {
       throw new NotFoundError('Budget not found');
-    }
-
-    if (budget.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized');
     }
 
     // Cross-field update enforcement against existing budget period
@@ -192,15 +189,12 @@ router.delete(
 
     const budget = await Budget.findOne({
       _id: id,
+      user: req.effectiveUserId,
       deletedAt: null,
     });
 
     if (!budget) {
       throw new NotFoundError('Budget not found');
-    }
-
-    if (budget.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized');
     }
 
     await budget.softDelete();

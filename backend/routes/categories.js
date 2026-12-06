@@ -8,7 +8,7 @@ const auth = require('../middleware/auth');
 const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, escapeRegex } = require('../utils/requestHelpers');
 const {
   BadRequestError,
   NotFoundError,
@@ -79,7 +79,7 @@ router.post(
     // Check if active category with same name already exists for this user or as a system category
     const existing = await Category.findOne({
       deletedAt: null,
-      name: { $regex: new RegExp(`^${trimmedName}$`, 'i') },
+      name: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') },
       $or: [
         { isSystem: true },
         { user: req.effectiveUserId },

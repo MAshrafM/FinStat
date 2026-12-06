@@ -117,15 +117,12 @@ router.put(
 
     const rule = await CategorizationRule.findOne({
       _id: id,
+      user: req.effectiveUserId,
       deletedAt: null,
     });
 
     if (!rule) {
       throw new NotFoundError('Categorization rule not found');
-    }
-
-    if (rule.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized');
     }
 
     Object.assign(rule, body);
@@ -149,15 +146,12 @@ router.delete(
 
     const rule = await CategorizationRule.findOne({
       _id: id,
+      user: req.effectiveUserId,
       deletedAt: null,
     });
 
     if (!rule) {
       throw new NotFoundError('Categorization rule not found');
-    }
-
-    if (rule.user.toString() !== req.effectiveUserId.toString()) {
-      throw new ForbiddenError('User not authorized');
     }
 
     await rule.softDelete();
