@@ -4,6 +4,25 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-1d` — Backend Dependency CVEs, Multer 400/413 & `xlsx -> exceljs` Migration
+
+- **Date**: 2026-12-06
+- **Branch**: `phase-a2-1d-deps-multer-exceljs`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-1d-dependencies-multer-exceljs-plan.md`](./plans/A2-1d-dependencies-multer-exceljs-plan.md)
+- **Status**: Implemented & Verified Locally (pending merge / push)
+
+### Scope Delivered
+1. **Production CVE Clearance & Blocking CI Gate (`AUD2-SEC-002`)**: Uninstalled `xlsx@0.18.5`, installed `exceljs@^4.4.0`, upgraded `mongoose@^8.24.12`, `zod@^4.6.7`, `axios@^1.22.0`, `multer@^2.5.0`, and transitive packages via `npm audit fix`; removed `continue-on-error: true` from `npm audit --omit=dev --audit-level=high` in `.github/workflows/ci.yml`.
+2. **`xlsx -> exceljs` Migration (`backend/utils/backupExporter.js`)**: Rewrote `buildXlsxBackup()` with `ExcelJS.Workbook`, preserving all 22 sheets, unioned column headers, UTC ISO date strings, and sanitized `users` documents (`totpEnabled: false`). Added tracked fixture `backend/tests/fixtures/legacy-backup-sample.xlsx`.
+3. **Multer `400`/`413` Handling (`AUD2-BE-003`, `backend/middleware/errorHandler.js`)**: Mapped `MulterError` (`LIMIT_FILE_SIZE` → `413`, other codes → `400`) and malformed-multipart boundary/stream errors (`400`).
+
+### Verification Results (Local)
+- **`npm audit --omit=dev --audit-level=high`**: Exited **0** (**0 high, 0 critical** production CVEs).
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** on `utils/backupExporter.js`, `middleware/errorHandler.js`, `tests/integration/backupExportImport.test.js`, and `tests/unit/middleware/errorHandler.test.js`.
+- **Backend Jest**: Full-suite run (`--runInBand --detectOpenHandles`) completed with **0 assertion failures** (only 6 suites using local `MongoMemoryServer` without `MONGO_URI` hit Windows binary startup errors); targeted `backupExportImport`, `errorHandler`, `marketPriceService`, and `validation/` suites verified directly.
+
+---
+
 ## Phase `A2-1c` — Soft-Delete Systemic Hardening (Feature-Flagged)
 
 - **Date**: 2026-12-06

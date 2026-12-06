@@ -1,13 +1,14 @@
 // backend/tests/integration/backupExportImport.test.js
 const request = require('supertest');
 const express = require('express');
+const path = require('path');
 const mongoose = require('mongoose');
+const ExcelJS = require('exceljs');
 const { EJSON } = require('bson');
 
 const errorHandler = require('../../middleware/errorHandler');
 
 const adminUserId = '507f1f77bcf86cd799439001';
-const managerUserId = '507f1f77bcf86cd799439002';
 let mockCurrentRole = 'admin';
 let mockCurrentUserId = adminUserId;
 
@@ -169,12 +170,39 @@ describe('Backup Export & Import Integration Tests [MF-SEC-006]', () => {
       expect(parsed.data.loginaudits).toBeUndefined();
     });
 
-    it('exports XLSX multi-sheet buffer when format=xlsx is requested', async () => {
-      const res = await request(app).get('/api/admin/backup/export?format=xlsx');
+    it('exports XLSX multi-sheet buffer when format=xlsx is requested and matches ExcelJS workbook structure', async () => {
+      const res = await request(app)
+        .get('/api/admin/backup/export?format=xlsx')
+        .buffer(true)
+        .parse((r, callback) => {
+          const chunks = [];
+          r.on('data', (chunk) => chunks.push(chunk));
+          r.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+
       expect(res.status).toBe(200);
       expect(res.header['content-type']).toContain('spreadsheetml.sheet');
       expect(res.header['content-disposition']).toContain('.xlsx');
-      expect(res.body).toBeDefined();
+      expect(Buffer.isBuffer(res.body)).toBe(true);
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(res.body);
+      expect(wb.worksheets.length).toBe(22);
+
+      const expSheet = wb.getWorksheet('expenditures');
+      expect(expSheet).toBeDefined();
+      expect(expSheet.getRow(1).values).toEqual(expect.arrayContaining(['_id', 'description', 'date', 'transactionValue']));
+      expect(expSheet.getRow(2).values).toEqual(
+        expect.arrayContaining(['507f1f77bcf86cd799439011', 'Groceries', '2026-10-18T10:00:00.000Z', 500])
+      );
+
+      // Verify tracked fixture parses cleanly with ExcelJS
+      const fixtureWb = new ExcelJS.Workbook();
+      await fixtureWb.xlsx.readFile(path.join(__dirname, '../fixtures/legacy-backup-sample.xlsx'));
+      const fixtureSheet = fixtureWb.getWorksheet('expenditures');
+      expect(fixtureSheet.getRow(2).values).toEqual(
+        expect.arrayContaining(['507f1f77bcf86cd799439011', 'LegacyFixture', '2026-10-18T10:00:00.000Z', 500])
+      );
     });
 
     it('blocks non-admin users with 403 Forbidden', async () => {
@@ -382,6 +410,25 @@ describe('Backup Export & Import Integration Tests [MF-SEC-006]', () => {
       expect(normalizedRestored).toBe(normalizedOriginal);
       expect(restoredDocs[0]._id instanceof mongoose.Types.ObjectId).toBe(true);
       expect(restoredDocs[0].date instanceof Date).toBe(true);
+    });
+
+    it('returns 413 Payload Too Large when uploaded backup exceeds 15 MB limit', async () => {
+      const oversized = Buffer.alloc(15 * 1024 * 1024 + 1024, 0x61);
+      const res = await request(app)
+        .post('/api/admin/backup/import')
+        .attach('backup', oversized, 'oversized.json');
+
+      expect(res.status).toBe(413);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('returns 400 Bad Request when uploaded under an unexpected multipart field name', async () => {
+      const res = await request(app)
+        .post('/api/admin/backup/import')
+        .attach('wrong_field', Buffer.from('{}'), 'backup.json');
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
     });
   });
 });

@@ -106,10 +106,9 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      - name: Backend Dependency Security Audit (Report-Only — flips to blocking in A2-1d)
+      - name: Backend Dependency Security Audit (Blocking)
         if: steps.filter.outputs.backend == 'true'
         working-directory: backend
-        continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
 
       - name: Run Backend Integration Tests (In-Band)

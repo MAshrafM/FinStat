@@ -1,5 +1,5 @@
 const errorHandler = require('../../../middleware/errorHandler');
-const { NotFoundError, BadRequestError } = require('../../../utils/errors');
+const { NotFoundError } = require('../../../utils/errors');
 
 describe('Centralized Error Handler Middleware (Unit Tests)', () => {
   let req, res, next;
@@ -120,5 +120,36 @@ describe('Centralized Error Handler Middleware (Unit Tests)', () => {
     );
 
     consoleSpy.mockRestore();
+  });
+
+  it('should format MulterError LIMIT_FILE_SIZE into 413 Payload Too Large', () => {
+    const multerErr = Object.assign(new Error('File too large'), {
+      name: 'MulterError',
+      code: 'LIMIT_FILE_SIZE',
+    });
+
+    errorHandler(multerErr, req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(413);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 413,
+      })
+    );
+  });
+
+  it('should format other MulterError codes and malformed multipart errors into 400 Bad Request', () => {
+    const fieldErr = Object.assign(new Error('Unexpected field'), {
+      name: 'MulterError',
+      code: 'LIMIT_UNEXPECTED_FILE',
+    });
+    errorHandler(fieldErr, req, res, next);
+    expect(res.status).toHaveBeenCalledWith(400);
+
+    res.status.mockClear();
+    const boundaryErr = new Error('Multipart: Boundary not found');
+    errorHandler(boundaryErr, req, res, next);
+    expect(res.status).toHaveBeenCalledWith(400);
   });
 });
