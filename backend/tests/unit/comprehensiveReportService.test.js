@@ -1,8 +1,7 @@
 // backend/tests/unit/comprehensiveReportService.test.js
 const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const {
-  parseYearRange,
   generateComprehensiveReport,
 } = require('../../services/comprehensiveReportService');
 

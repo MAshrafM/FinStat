@@ -27,6 +27,6 @@ const ForexRateHistorySchema = new mongoose.Schema({
 });
 
 ForexRateHistorySchema.index({ date: -1 });
-ForexRateHistorySchema.index({ baseCurrency: 1, date: -1 });
+ForexRateHistorySchema.index({ baseCurrency: 1, date: -1 }, { unique: true });
 
 module.exports = mongoose.model('ForexRateHistory', ForexRateHistorySchema);

@@ -28,9 +28,9 @@ const AddExpenditurePage = () => {
       });
   }, []);
 
-  const handleSubmit = async (dataToSubmit) => {
+  const handleSubmit = async (dataToSubmit, requestOptions = {}) => {
     try {
-      await createExpenditure(dataToSubmit);
+      await createExpenditure(dataToSubmit, requestOptions);
       showToast('Expenditure added successfully', 'success');
       navigate('/expenditures');
     } catch (error) {

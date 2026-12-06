@@ -1,5 +1,4 @@
-const mongoose = require('mongoose');
-const testDb = require('../helpers/testDb');
+const testDb = require('../helpers/testDbReplSet');
 const Budget = require('../../models/Budget');
 const User = require('../../models/User');
 const { runDedupeAndNormalize } = require('../../scripts/dedupeAndNormalizeBudgets');

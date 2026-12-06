@@ -1,9 +1,8 @@
 // backend/tests/integration/tradesApi.test.js
 const request = require('supertest');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const app = require('../../server');
-const Trade = require('../../models/Trade');
 const CorporateAction = require('../../models/CorporateAction');
 const Expenditure = require('../../models/Expenditure');
 
@@ -12,8 +11,10 @@ jest.setTimeout(60000);
 describe('Step 5B.1b: [AUD-TEST-001] Trades API Integration Tests', () => {
   let managerUser;
   let managerAuth;
+  // eslint-disable-next-line no-unused-vars
   let viewerUser;
   let viewerAuth;
+  // eslint-disable-next-line no-unused-vars
   let otherUser;
   let otherAuth;
 

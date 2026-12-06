@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const payrollService = require('../services/payrollService');
 const {
@@ -45,11 +46,14 @@ router.post('/preview', auth, validate({ body: previewSchema }), asyncHandler(as
 // @route   POST /api/paychecks
 // @desc    Create a new paycheck
 // @access  Private
-router.post('/', auth, validate({ body: createPaycheckSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createPaycheckSchema }), idempotency, asyncHandler(async (req, res) => {
   const paycheck = await payrollService.createPaycheck({
     userId: req.effectiveUserId,
     data: getValidated(req, 'body'),
     canModify: req.canModify,
+    onBeforeCommit: res.locals.completeIdempotency
+      ? (session, doc) => res.locals.completeIdempotency(session, 201, doc)
+      : null,
   });
   res.status(201).json(paycheck);
 }));

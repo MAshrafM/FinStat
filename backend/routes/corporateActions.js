@@ -4,7 +4,9 @@ const router = express.Router();
 const CorporateAction = require('../models/CorporateAction');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
 const { getValidated } = require('../utils/requestHelpers');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
@@ -52,24 +54,32 @@ router.post(
   '/',
   auth,
   validate({ body: createCorporateActionSchema }),
+  idempotency,
   asyncHandler(async (req, res) => {
     if (!req.canModify) {
       throw new ForbiddenError('Viewers have read-only access');
     }
     const validatedBody = getValidated(req, 'body');
 
-    const corporateAction = new CorporateAction({
-      user: req.effectiveUserId,
-      stockCode: validatedBody.stockCode.toUpperCase().trim(),
-      broker: validatedBody.broker,
-      type: validatedBody.type,
-      ratio: validatedBody.ratio,
-      effectiveDate: new Date(validatedBody.effectiveDate),
-      notes: validatedBody.notes || '',
-      appliedDynamically: true,
-    });
+    const corporateAction = await executeInTransaction(async (session) => {
+      const doc = new CorporateAction({
+        user: req.effectiveUserId,
+        stockCode: validatedBody.stockCode.toUpperCase().trim(),
+        broker: validatedBody.broker,
+        type: validatedBody.type,
+        ratio: validatedBody.ratio,
+        effectiveDate: new Date(validatedBody.effectiveDate),
+        notes: validatedBody.notes || '',
+        appliedDynamically: true,
+      });
 
-    await corporateAction.save();
+      await doc.save({ session });
+      if (res.locals.completeIdempotency) {
+        await res.locals.completeIdempotency(session, 201, doc);
+      }
+      return doc;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
+
     invalidatePortfolioCache(req.effectiveUserId);
 
     res.status(201).json(corporateAction);

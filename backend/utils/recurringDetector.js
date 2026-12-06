@@ -140,40 +140,57 @@ async function detectRecurring(userId) {
     const detectedTo = items[items.length - 1].date;
     const representativeAmount = Math.round(avgAmount * 100) / 100;
 
-    // Check if an existing suggestion already exists for this user and pattern
-    let suggestion = await RecurringSuggestion.findOne({
+    // Atomically upsert suggestion while preserving accepted/rejected status
+    const filter = {
       user: userId,
       description: rawDescription,
       deletedAt: null,
-    });
-
-    if (suggestion) {
-      if (!suggestion.isRejected && !suggestion.isAccepted) {
-        // Update pending suggestion with updated range and stats
-        suggestion.category = category;
-        suggestion.amount = representativeAmount;
-        suggestion.frequency = frequency;
-        suggestion.confidenceScore = confidenceScore;
-        suggestion.detectedFrom = detectedFrom;
-        suggestion.detectedTo = detectedTo;
-        await suggestion.save();
-        detectedSuggestions.push(suggestion);
-      }
-    } else {
-      // Create new suggestion
-      suggestion = await RecurringSuggestion.create({
-        user: userId,
-        description: rawDescription,
+    };
+    const updatePayload = {
+      $set: {
         category,
         amount: representativeAmount,
         frequency,
         confidenceScore,
         detectedFrom,
         detectedTo,
+      },
+      $setOnInsert: {
+        user: userId,
+        description: rawDescription,
         isAccepted: false,
         isRejected: false,
-      });
-      detectedSuggestions.push(suggestion);
+      },
+    };
+
+    let suggestion = await RecurringSuggestion.findOne(filter);
+    if (suggestion && (suggestion.isRejected || suggestion.isAccepted)) {
+      continue;
+    }
+
+    try {
+      suggestion = await RecurringSuggestion.findOneAndUpdate(
+        { ...filter, isAccepted: false, isRejected: false },
+        updatePayload,
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      if (suggestion) {
+        detectedSuggestions.push(suggestion);
+      }
+    } catch (err) {
+      if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
+        // Concurrent worker inserted first; update only if still pending
+        suggestion = await RecurringSuggestion.findOneAndUpdate(
+          { ...filter, isAccepted: false, isRejected: false },
+          { $set: updatePayload.$set },
+          { new: true }
+        );
+        if (suggestion) {
+          detectedSuggestions.push(suggestion);
+        }
+      } else {
+        throw err;
+      }
     }
   }
 

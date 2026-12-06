@@ -1,6 +1,6 @@
 // backend/tests/integration/reportsApi.test.js
 const request = require('supertest');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const app = require('../../server');
 const Paycheck = require('../../models/Paycheck');

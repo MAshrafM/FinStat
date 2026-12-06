@@ -5,7 +5,9 @@ const RealEstate = require('../models/RealEstate');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
 const {
   createSchema,
@@ -97,19 +99,25 @@ router.get('/summary', auth, asyncHandler(async (req, res) => {
 
 // @route   POST api/real-estates
 // @desc    Create a new real estate property
-router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
   const validatedBody = getValidated(req, 'body');
-  const newProperty = new RealEstate({
-    ...validatedBody,
-    user: req.effectiveUserId,
-    purchasePriceInPiastres: toPiastres(validatedBody.purchasePrice),
-    currentValuationInPiastres: toPiastres(validatedBody.currentValuation),
-    sellingPriceInPiastres: toPiastres(validatedBody.sellingPrice || 0),
-  });
-  await newProperty.save();
+  const newProperty = await executeInTransaction(async (session) => {
+    const doc = new RealEstate({
+      ...validatedBody,
+      user: req.effectiveUserId,
+      purchasePriceInPiastres: toPiastres(validatedBody.purchasePrice),
+      currentValuationInPiastres: toPiastres(validatedBody.currentValuation),
+      sellingPriceInPiastres: toPiastres(validatedBody.sellingPrice || 0),
+    });
+    await doc.save({ session });
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, doc);
+    }
+    return doc;
+  }, { userId: req.effectiveUserId, acquireLedgerLock: false });
   invalidatePortfolioCache(req.effectiveUserId);
   res.status(201).json(newProperty);
 }));

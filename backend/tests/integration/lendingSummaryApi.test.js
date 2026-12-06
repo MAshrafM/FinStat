@@ -1,7 +1,6 @@
 // backend/tests/integration/lendingSummaryApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const app = require('../../server');
 const Person = require('../../models/Person');
@@ -68,7 +67,7 @@ describe('Step 7A.5.3: Lending Summary API Integration Tests [FEAT-005]', () => 
   });
 
   test('2. Excludes soft-deleted loans and soft-deleted transactions', async () => {
-    const loan = await Loan.create({
+    await Loan.create({
       user: user._id,
       person: person1._id,
       status: 'Active',

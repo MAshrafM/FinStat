@@ -4,6 +4,28 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-2` — Transaction Safety, Per-User Ledger Locking & HTTP Idempotency
+
+- **Date**: 2026-12-06
+- **Branch**: `phase-a2-2-transaction-safety-idempotency`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-2-transaction-safety-idempotency-plan.md`](./plans/A2-2-transaction-safety-idempotency-plan.md)
+- **Status**: Implemented & Verified Locally (pending merge / push)
+
+### Scope Delivered
+1. **Replica-Set Test Harness Unification (`backend/tests/helpers/testDbReplSet.js`)**: Added `process.env.MONGO_URI` reuse with `JEST_WORKER_ID` DB-name namespacing for CI `rs0`, migrated 20 standalone `testDb.js` test files to `testDbReplSet.js`, and delegated `testDb.js` to `testDbReplSet.js`.
+2. **Hardened `executeInTransaction()` & Per-User Ledger Lock (`AUD2-TX-004`, `AUD2-TX-005`)**: Added `User.ledgerVersion`, `acquireUserLedgerLock(userId, session)`, and rewrote `executeInTransaction()` on `session.withTransaction()` (`snapshot`/`majority`) with fail-closed topology enforcement and structured retry logging.
+3. **Multi-Doc Asset, Card, Bill, Profile & Cron Transactions (`AUD2-TX-001`, `002`, `006`, `007`, `009`, `010`, `011`)**: Wrapped `certificates.js`, `currency.js`, `golds.js`, `mutualFundTrades.js`, `tradeExecutionService.js`, `creditCards.js`, `salaryProfiles.js`, `certificatePayoutJob.js`, and `recurringSuggestions.js` (`/:id/accept`) in `executeInTransaction()`; added `Expenditure.payoutKey` partial unique index, `payRecurringBill` cycle-snapshot + conditional `findOneAndUpdate`, `SalaryProfile` default partial unique index, `RecurringSuggestion` partial unique index + atomic upsert, and `ForexRateHistory` unique index.
+4. **HTTP `Idempotency-Key` Middleware & CORS (`AUD2-TX-003`)**: Created `IdempotencyRecord` + `idempotencyMiddleware` across all 23 financial `POST` route groups with transactional `res.locals.completeIdempotency`, `await`ed `res.json` fallback, and updated `originValidator.js` CORS headers.
+5. **Frontend `useSubmitGuard()` (`AUD2-FE-004`)**: Created `frontend/src/hooks/useSubmitGuard.js` and wired it into all 9 unguarded financial forms/modals.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 55 changed and new backend `.js` files.
+- **Backend Jest (`--runInBand`)**: **3/3 suites passed, 31/31 tests passed** (`ledgerHelpers.test.js`, `ledgerConcurrencyAndAtomicity.test.js`, `idempotencyMiddleware.test.js`).
+- **Frontend ESLint**: Passed with **0 errors** across all 15 changed and new frontend `.js` files.
+- **Frontend Jest**: **2/2 suites passed, 11/11 tests passed** (`useSubmitGuard.test.js`, `doubleSubmitGuard.test.js`).
+
+---
+
 ## Phase `A2-1d` — Backend Dependency CVEs, Multer 400/413 & `xlsx -> exceljs` Migration
 
 - **Date**: 2026-12-06

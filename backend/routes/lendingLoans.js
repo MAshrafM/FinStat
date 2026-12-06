@@ -13,7 +13,9 @@ const {
 } = require('../services/lendingService');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
 const { getValidated } = require('../utils/requestHelpers');
 const { paramsIdSchema } = require('../validationSchemas/commonSchemas');
@@ -52,23 +54,12 @@ router.post(
   '/loans',
   auth,
   validate({ body: createLoanSchema }),
+  idempotency,
   asyncHandler(async (req, res) => {
     checkCanModify(req);
     const body = getValidated(req, 'body');
 
-    // Verify Person exists and belongs to user
-    const person = await Person.findOne({
-      _id: body.person,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
-
-    if (!person) {
-      throw new NotFoundError('Person not found');
-    }
-
     const normalizedDate = normalizeMiddayUTC(body.date);
-
     const initialTx = {
       type: 'borrow',
       amountInPiastres: body.initialAmountInPiastres,
@@ -76,13 +67,35 @@ router.post(
       note: body.note || 'Initial loan disbursement',
     };
 
-    const loan = await Loan.create({
-      user: req.effectiveUserId,
-      person: body.person,
-      notes: body.note || '',
-      status: 'Active',
-      transactions: [initialTx],
-    });
+    const loan = await executeInTransaction(async (session) => {
+      const person = await Person.findOne({
+        _id: body.person,
+        user: req.effectiveUserId,
+        deletedAt: null,
+      }).session(session);
+
+      if (!person) {
+        throw new NotFoundError('Person not found');
+      }
+
+      const [created] = await Loan.create(
+        [
+          {
+            user: req.effectiveUserId,
+            person: body.person,
+            notes: body.note || '',
+            status: 'Active',
+            transactions: [initialTx],
+          },
+        ],
+        { session }
+      );
+
+      if (res.locals.completeIdempotency) {
+        await res.locals.completeIdempotency(session, 201, { success: true, data: created });
+      }
+      return created;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
 
     res.status(201).json({
       success: true,
@@ -272,33 +285,41 @@ router.post(
   '/loans/:id/transactions',
   auth,
   validate({ params: paramsIdSchema, body: addTransactionSchema }),
+  idempotency,
   asyncHandler(async (req, res) => {
     checkCanModify(req);
     const { id } = getValidated(req, 'params');
     const body = getValidated(req, 'body');
 
-    const loan = await Loan.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
+    const loan = await executeInTransaction(async (session) => {
+      const doc = await Loan.findOne({
+        _id: id,
+        user: req.effectiveUserId,
+        deletedAt: null,
+      }).session(session);
 
-    if (!loan) {
-      throw new NotFoundError('Loan not found');
-    }
+      if (!doc) {
+        throw new NotFoundError('Loan not found');
+      }
 
-    validateNewTransaction(loan, body);
+      validateNewTransaction(doc, body);
 
-    const normalizedDate = normalizeMiddayUTC(body.date);
-    loan.transactions.push({
-      type: body.type,
-      amountInPiastres: body.amountInPiastres,
-      date: normalizedDate,
-      note: body.note || '',
-    });
+      const normalizedDate = normalizeMiddayUTC(body.date);
+      doc.transactions.push({
+        type: body.type,
+        amountInPiastres: body.amountInPiastres,
+        date: normalizedDate,
+        note: body.note || '',
+      });
 
-    recalculateLoanStatus(loan);
-    await loan.save();
+      recalculateLoanStatus(doc);
+      await doc.save({ session });
+
+      if (res.locals.completeIdempotency) {
+        await res.locals.completeIdempotency(session, 201, { success: true, data: doc });
+      }
+      return doc;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
 
     res.status(201).json({
       success: true,

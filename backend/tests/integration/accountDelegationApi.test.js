@@ -2,7 +2,7 @@
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../../server');
-const testDb = require('../helpers/testDb');
+const testDb = require('../helpers/testDbReplSet');
 const { createTestUser, generateTestToken } = require('../helpers/authFixtures');
 
 describe('Step 8C.1a: Multi-Tenant Account Delegation & Switching Integration Tests [FEAT-009]', () => {

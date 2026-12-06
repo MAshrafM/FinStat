@@ -15,6 +15,7 @@ const {
   syncBrokerTradeExpenditure,
 } = require('../utils/incomeBridge');
 const { toPiastres } = require('../utils/currencyUtils');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { escapeRegex } = require('../utils/requestHelpers');
 const {
   BadRequestError,
@@ -232,45 +233,57 @@ const getMarketPrices = async ({ forceRefresh = false } = {}) => {
  * @param {boolean} params.canModify
  * @returns {Promise<Trade>}
  */
-const createTrade = async ({ userId, data, canModify }) => {
+const createTrade = async ({ userId, data, canModify, onBeforeCommit = null }) => {
   if (!canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  if (data.type === 'Sell') {
-    const validation = await validateAvailableShares(
-      userId,
-      data.broker,
-      data.stockCode,
-      data.shares
-    );
-    if (!validation.valid) {
-      throw new BadRequestError(validation.message);
+  const newTrade = await executeInTransaction(async (session) => {
+    if (data.type === 'Sell') {
+      const validation = await validateAvailableShares(
+        userId,
+        data.broker,
+        data.stockCode,
+        data.shares,
+        null,
+        session
+      );
+      if (!validation.valid) {
+        throw new BadRequestError(validation.message);
+      }
     }
-  }
 
-  const newTrade = new Trade({
-    ...data,
-    user: userId,
-    priceInPiastres: toPiastres(data.price),
-    feesInPiastres: toPiastres(data.fees),
-    totalValueInPiastres: toPiastres(data.totalValue),
-  });
-  await newTrade.save();
+    const tradeDoc = new Trade({
+      ...data,
+      user: userId,
+      priceInPiastres: toPiastres(data.price),
+      feesInPiastres: toPiastres(data.fees),
+      totalValueInPiastres: toPiastres(data.totalValue),
+    });
+    await tradeDoc.save({ session });
 
-  if (newTrade.type === 'TopUp') {
-    await createExpenditureFromBrokerTopUp({
-      trade: newTrade,
-      sourceAccount: data.sourceAccount,
-      user: userId,
-    });
-  } else if (newTrade.type === 'Withdraw') {
-    await createExpenditureFromBrokerWithdraw({
-      trade: newTrade,
-      destinationAccount: data.destinationAccount,
-      user: userId,
-    });
-  }
+    if (tradeDoc.type === 'TopUp') {
+      await createExpenditureFromBrokerTopUp({
+        trade: tradeDoc,
+        sourceAccount: data.sourceAccount,
+        user: userId,
+        session,
+      });
+    } else if (tradeDoc.type === 'Withdraw') {
+      await createExpenditureFromBrokerWithdraw({
+        trade: tradeDoc,
+        destinationAccount: data.destinationAccount,
+        user: userId,
+        session,
+      });
+    }
+
+    if (onBeforeCommit) {
+      await onBeforeCommit(session, tradeDoc);
+    }
+
+    return tradeDoc;
+  }, { userId });
 
   invalidatePortfolioCache(userId);
   return newTrade;
@@ -333,56 +346,62 @@ const updateTrade = async ({ userId, id, data, canModify }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  let trade = await Trade.findOne({ _id: id, user: userId, deletedAt: null });
-  if (!trade) {
-    throw new NotFoundError('Trade not found');
-  }
-
-  const targetType = data.type !== undefined ? data.type : trade.type;
-  if (targetType === 'Sell') {
-    const targetBroker = data.broker || trade.broker;
-    const targetStock = data.stockCode || trade.stockCode;
-    const targetShares = data.shares !== undefined ? data.shares : trade.shares;
-
-    const validation = await validateAvailableShares(
-      userId,
-      targetBroker,
-      targetStock,
-      targetShares,
-      trade._id
-    );
-    if (!validation.valid) {
-      throw new BadRequestError(validation.message);
+  const updatedTrade = await executeInTransaction(async (session) => {
+    let trade = await Trade.findOne({ _id: id, user: userId, deletedAt: null }).session(session);
+    if (!trade) {
+      throw new NotFoundError('Trade not found');
     }
-  }
 
-  const updateData = { ...data };
-  if (data.price !== undefined) {
-    updateData.priceInPiastres = toPiastres(data.price);
-  }
-  if (data.fees !== undefined) {
-    updateData.feesInPiastres = toPiastres(data.fees);
-  }
-  if (data.totalValue !== undefined) {
-    updateData.totalValueInPiastres = toPiastres(data.totalValue);
-  }
+    const targetType = data.type !== undefined ? data.type : trade.type;
+    if (targetType === 'Sell') {
+      const targetBroker = data.broker || trade.broker;
+      const targetStock = data.stockCode || trade.stockCode;
+      const targetShares = data.shares !== undefined ? data.shares : trade.shares;
 
-  trade = await Trade.findOneAndUpdate(
-    { _id: id, user: userId, deletedAt: null },
-    updateData,
-    { new: true, runValidators: true }
-  );
+      const validation = await validateAvailableShares(
+        userId,
+        targetBroker,
+        targetStock,
+        targetShares,
+        trade._id,
+        session
+      );
+      if (!validation.valid) {
+        throw new BadRequestError(validation.message);
+      }
+    }
 
-  if (trade.linkedExpenditureId) {
-    await syncBrokerTradeExpenditure({
-      trade,
-      updateData: data,
-      user: userId,
-    });
-  }
+    const updateData = { ...data };
+    if (data.price !== undefined) {
+      updateData.priceInPiastres = toPiastres(data.price);
+    }
+    if (data.fees !== undefined) {
+      updateData.feesInPiastres = toPiastres(data.fees);
+    }
+    if (data.totalValue !== undefined) {
+      updateData.totalValueInPiastres = toPiastres(data.totalValue);
+    }
+
+    trade = await Trade.findOneAndUpdate(
+      { _id: id, user: userId, deletedAt: null },
+      updateData,
+      { new: true, runValidators: true, session }
+    );
+
+    if (trade.linkedExpenditureId) {
+      await syncBrokerTradeExpenditure({
+        trade,
+        updateData: data,
+        user: userId,
+        session,
+      });
+    }
+
+    return trade;
+  }, { userId });
 
   invalidatePortfolioCache(userId);
-  return trade;
+  return updatedTrade;
 };
 
 /**
@@ -398,16 +417,19 @@ const deleteTrade = async ({ userId, id, canModify }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const trade = await Trade.findOne({ _id: id, user: userId, deletedAt: null });
-  if (!trade) {
-    throw new NotFoundError('Trade not found');
-  }
+  await executeInTransaction(async (session) => {
+    const trade = await Trade.findOne({ _id: id, user: userId, deletedAt: null }).session(session);
+    if (!trade) {
+      throw new NotFoundError('Trade not found');
+    }
 
-  if (trade.linkedExpenditureId) {
-    await reverseIncomeExpenditure(trade.linkedExpenditureId, userId);
-  }
+    if (trade.linkedExpenditureId) {
+      await reverseIncomeExpenditure(trade.linkedExpenditureId, userId, session);
+    }
 
-  await trade.softDelete();
+    await trade.softDelete(session);
+  }, { userId });
+
   invalidatePortfolioCache(userId);
   return { msg: 'Trade deleted successfully' };
 };
@@ -425,26 +447,32 @@ const restoreTrade = async ({ userId, id, canModify }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const trade = await Trade.findOne({ _id: id, user: userId, deletedAt: { $ne: null } });
-  if (!trade) {
-    throw new NotFoundError('Soft-deleted trade not found');
-  }
+  const trade = await executeInTransaction(async (session) => {
+    const doc = await Trade.findOne({ _id: id, user: userId, deletedAt: { $ne: null } }).session(session);
+    if (!doc) {
+      throw new NotFoundError('Soft-deleted trade not found');
+    }
 
-  await trade.restore();
+    await doc.restore(session);
 
-  if (trade.type === 'TopUp') {
-    await createExpenditureFromBrokerTopUp({
-      trade,
-      sourceAccount: trade.sourceAccount,
-      user: userId,
-    });
-  } else if (trade.type === 'Withdraw') {
-    await createExpenditureFromBrokerWithdraw({
-      trade,
-      destinationAccount: trade.destinationAccount,
-      user: userId,
-    });
-  }
+    if (doc.type === 'TopUp') {
+      await createExpenditureFromBrokerTopUp({
+        trade: doc,
+        sourceAccount: doc.sourceAccount,
+        user: userId,
+        session,
+      });
+    } else if (doc.type === 'Withdraw') {
+      await createExpenditureFromBrokerWithdraw({
+        trade: doc,
+        destinationAccount: doc.destinationAccount,
+        user: userId,
+        session,
+      });
+    }
+
+    return doc;
+  }, { userId });
 
   invalidatePortfolioCache(userId);
   return { msg: 'Trade restored successfully', trade };

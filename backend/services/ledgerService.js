@@ -17,6 +17,7 @@ const {
   BadRequestError,
   NotFoundError,
   ForbiddenError,
+  ConflictError,
 } = require('../utils/errors');
 
 /**
@@ -154,7 +155,7 @@ const listExpenditures = async ({ userId, query = {} }) => {
  * @param {boolean} params.canModify
  * @returns {Promise<Expenditure>}
  */
-const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify }) => {
+const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify, onBeforeCommit = null }) => {
   if (!canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -275,8 +276,12 @@ const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify 
       session
     );
 
+    if (onBeforeCommit) {
+      await onBeforeCommit(session, newExpenditure);
+    }
+
     return newExpenditure;
-  });
+  }, { userId });
 };
 
 /**
@@ -319,7 +324,7 @@ const bulkUpdateCategory = async ({ userId, ids, category, canModify }) => {
  * @param {boolean} params.canModify
  * @returns {Promise<{ success: boolean, deletedCount: number }>}
  */
-const bulkDeleteExpenditures = async ({ userId, ids, canModify }) => {
+const bulkDeleteExpenditures = async ({ userId, ids, canModify, onBeforeCommit = null }) => {
   if (!canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -363,8 +368,12 @@ const bulkDeleteExpenditures = async ({ userId, ids, canModify }) => {
       await exp.softDelete(session);
     }
 
+    if (onBeforeCommit) {
+      await onBeforeCommit(session, { success: true, deletedCount: expenditures.length });
+    }
+
     return expenditures.length;
-  });
+  }, { userId });
 
   return {
     success: true,
@@ -519,21 +528,40 @@ const deleteRecurringBill = async ({ userId, id, canModify }) => {
  * @param {boolean} params.canModify
  * @returns {Promise<{ msg: string, expenditure: Expenditure, bill: RecurringBill }>}
  */
-const payRecurringBill = async ({ userId, id, data = {}, canModify }) => {
+const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeCommit = null }) => {
   if (!canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const bill = await RecurringBill.findOne({ _id: id, user: userId, deletedAt: null });
-  if (!bill) {
+  // Snapshot expected cycle before entering retryable transaction so concurrent
+  // double-clicks cannot roll forward into paying the next month on tx retry.
+  const initialBill = await RecurringBill.findOne({ _id: id, user: userId, deletedAt: null })
+    .select('nextDueDate')
+    .lean();
+  if (!initialBill) {
     throw new NotFoundError('Recurring bill not found');
   }
+  const expectedNextDue = data.expectedNextDueDate ? new Date(data.expectedNextDueDate) : initialBill.nextDueDate;
 
   const paymentDate = data.paymentDate ? parseToMiddayUtc(data.paymentDate) : parseToMiddayUtc(new Date());
-  const paymentMethod = data.paymentMethod || bill.paymentMethod || 'Bank';
-  const opKey = `log${paymentMethod}Op`;
 
   const result = await executeInTransaction(async (session) => {
+    const bill = await RecurringBill.findOne({ _id: id, user: userId, deletedAt: null }).session(session);
+    if (!bill) {
+      throw new NotFoundError('Recurring bill not found');
+    }
+
+    if (
+      expectedNextDue &&
+      bill.nextDueDate &&
+      new Date(bill.nextDueDate).getTime() !== new Date(expectedNextDue).getTime()
+    ) {
+      throw new ConflictError('Recurring bill was already paid for this cycle');
+    }
+
+    const paymentMethod = data.paymentMethod || bill.paymentMethod || 'Bank';
+    const opKey = `log${paymentMethod}Op`;
+
     const expenditure = new Expenditure({
       user: userId,
       date: paymentDate,
@@ -581,13 +609,29 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify }) => {
     await expenditure.save({ session });
     await propagateBalanceChanges(userId, deltas, expenditure.date, expenditure._id, session);
 
-    bill.lastPaidDate = expenditure.date;
-    bill.lastExpenditureId = expenditure._id;
-    bill.nextDueDate = advanceNextDueDate(bill.nextDueDate, bill.frequency, bill.dueDay);
-    await bill.save({ session });
+    const updatedBill = await RecurringBill.findOneAndUpdate(
+      { _id: bill._id, user: userId, deletedAt: null, nextDueDate: expectedNextDue },
+      {
+        $set: {
+          lastPaidDate: expenditure.date,
+          lastExpenditureId: expenditure._id,
+          nextDueDate: advanceNextDueDate(bill.nextDueDate, bill.frequency, bill.dueDay),
+        },
+      },
+      { session, new: true }
+    );
 
-    return { expenditure, bill };
-  });
+    if (!updatedBill) {
+      throw new ConflictError('Recurring bill was already paid for this cycle');
+    }
+
+    const payload = { expenditure, bill: updatedBill };
+    if (onBeforeCommit) {
+      await onBeforeCommit(session, { msg: 'Bill paid successfully', ...payload });
+    }
+
+    return payload;
+  }, { userId });
 
   return { msg: 'Bill paid successfully', expenditure: result.expenditure, bill: result.bill };
 };
@@ -804,7 +848,7 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     );
 
     return existingExpenditure;
-  });
+  }, { userId });
 };
 
 /**
@@ -848,7 +892,7 @@ const deleteExpenditure = async ({ userId, id, canModify }) => {
     );
 
     await expenditure.softDelete(session);
-  });
+  }, { userId });
 
   return { msg: 'Expenditure deleted' };
 };
@@ -889,7 +933,7 @@ const restoreExpenditure = async ({ userId, id, canModify }) => {
     );
 
     await expenditure.restore(session);
-  });
+  }, { userId });
 
   return { msg: 'Expenditure restored successfully', expenditure };
 };

@@ -1,11 +1,9 @@
 // backend/tests/integration/stockOversellDefense.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { generateAccessToken } = require('../../utils/tokenUtils');
 const app = require('../../server');
 const User = require('../../models/User');
-const Trade = require('../../models/Trade');
 const CorporateAction = require('../../models/CorporateAction');
 
 jest.setTimeout(60000);

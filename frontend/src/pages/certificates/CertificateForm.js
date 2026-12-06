@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AccountSelector from '../../components/common/AccountSelector';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 import './Certificates.css';
 
 const validateLastPayoutDate = (startDateValue, lastPayoutDateValue) => {
@@ -20,6 +21,7 @@ const validateLastPayoutDate = (startDateValue, lastPayoutDateValue) => {
 };
 
 const CertificateForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
+  const { isSubmitting, runWithGuard } = useSubmitGuard();
   const [formData, setFormData] = useState({
     name: '',
     period: '',
@@ -80,7 +82,7 @@ const CertificateForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => 
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const dateErr = validateLastPayoutDate(formData.startDate, formData.lastPayoutDate);
@@ -93,16 +95,21 @@ const CertificateForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => 
     setFieldErrors({ lastPayoutDate: '' });
     setSubmitErrors([]);
 
-    onFormSubmit({
-      ...formData,
-      sourceAccount: formData.sourceAccount || 'Bank',
-      autoReinvest: Boolean(formData.autoReinvest),
-      period: parseInt(formData.period, 10),
-      amount: parseFloat(formData.amount),
-      interest: parseFloat(formData.interest),
-      lastPayoutDate: formData.lastPayoutDate
-        ? new Date(formData.lastPayoutDate).toISOString()
-        : undefined,
+    await runWithGuard(async ({ idempotencyKey }) => {
+      await onFormSubmit(
+        {
+          ...formData,
+          sourceAccount: formData.sourceAccount || 'Bank',
+          autoReinvest: Boolean(formData.autoReinvest),
+          period: parseInt(formData.period, 10),
+          amount: parseFloat(formData.amount),
+          interest: parseFloat(formData.interest),
+          lastPayoutDate: formData.lastPayoutDate
+            ? new Date(formData.lastPayoutDate).toISOString()
+            : undefined,
+        },
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      );
     });
   };
 
@@ -260,8 +267,8 @@ const CertificateForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => 
         <Link to="/certificates" className="fs-btn fs-btn-secondary">
           Cancel
         </Link>
-        <button type="submit" className="fs-btn fs-btn-primary">
-          {isEdit ? 'Update' : 'Create'} Certificate
+        <button type="submit" className="fs-btn fs-btn-primary" disabled={isSubmitting}>
+          {isSubmitting ? 'Saving...' : `${isEdit ? 'Update' : 'Create'} Certificate`}
         </button>
       </div>
     </form>

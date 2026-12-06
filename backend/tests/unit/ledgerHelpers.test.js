@@ -1,9 +1,14 @@
 // backend/tests/unit/ledgerHelpers.test.js
+const mongoose = require('mongoose');
+const User = require('../../models/User');
+const { logger } = require('../../utils/logger');
 const {
   normalizeAccount,
   mapAccountFields,
   calculateSignedDelta,
   calculateSignedDeltas,
+  acquireUserLedgerLock,
+  executeInTransaction,
 } = require('../../utils/ledgerHelpers');
 const { BadRequestError } = require('../../utils/errors');
 
@@ -88,6 +93,83 @@ describe('Ledger Helpers (Unit Tests)', () => {
       const singleDelta = calculateSignedDelta('Credit Card', 'W', 750);
       expect(singleDelta.delta).toBe(0);
       expect(singleDelta.value).toBe(750);
+    });
+  });
+
+  describe('acquireUserLedgerLock & executeInTransaction', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('acquires per-user ledger lock via $inc ledgerVersion inside session', async () => {
+      const spy = jest.spyOn(User, 'findOneAndUpdate').mockResolvedValue({ _id: 'u1', ledgerVersion: 2 });
+      const fakeSession = { id: 'sess-1' };
+
+      await acquireUserLedgerLock('u1', fakeSession);
+
+      expect(spy).toHaveBeenCalledWith(
+        { _id: 'u1' },
+        { $inc: { ledgerVersion: 1 } },
+        { session: fakeSession, new: true, projection: { _id: 1, ledgerVersion: 1 } }
+      );
+    });
+
+    it('uses session.withTransaction with snapshot/majority, captures return value, and acquires user lock', async () => {
+      const userLockSpy = jest.spyOn(User, 'findOneAndUpdate').mockResolvedValue({ _id: 'u1', ledgerVersion: 1 });
+      const endSession = jest.fn().mockResolvedValue(undefined);
+      const withTransaction = jest.fn(async (cb) => {
+        await cb();
+        return undefined; // Simulate driver returning undefined from withTransaction
+      });
+      jest.spyOn(mongoose, 'startSession').mockResolvedValue({ withTransaction, endSession });
+
+      const result = await executeInTransaction(async (session) => {
+        expect(session).toBeTruthy();
+        return { ok: 42 };
+      }, { userId: 'u1' });
+
+      expect(result).toEqual({ ok: 42 });
+      expect(userLockSpy).toHaveBeenCalledTimes(1);
+      expect(withTransaction).toHaveBeenCalledWith(expect.any(Function), {
+        readConcern: { level: 'snapshot' },
+        writeConcern: { w: 'majority' },
+        readPreference: 'primary',
+      });
+      expect(endSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs warning on retry and fails closed on standalone topology error (code 20)', async () => {
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const userLockSpy = jest.spyOn(User, 'findOneAndUpdate').mockResolvedValue({ _id: 'u1', ledgerVersion: 1 });
+      const endSession = jest.fn().mockResolvedValue(undefined);
+      const withTransaction = jest.fn(async (cb) => {
+        // Attempt 1 throws transient, Attempt 2 throws standalone topology error
+        try {
+          await cb();
+        } catch (_e) {
+          // retry
+        }
+        await cb();
+      });
+      jest.spyOn(mongoose, 'startSession').mockResolvedValue({ withTransaction, endSession });
+
+      const topoErr = new Error('Transaction numbers are only allowed on a replica set member');
+      topoErr.code = 20;
+      const workFn = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('TransientConflict'))
+        .mockRejectedValueOnce(topoErr);
+
+      await expect(executeInTransaction(workFn, { userId: 'u1' })).rejects.toThrow(
+        'Transaction numbers are only allowed on a replica set member'
+      );
+
+      expect(workFn).toHaveBeenCalledTimes(2);
+      expect(userLockSpy).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(errSpy).toHaveBeenCalledTimes(1);
+      expect(endSession).toHaveBeenCalledTimes(1);
     });
   });
 });

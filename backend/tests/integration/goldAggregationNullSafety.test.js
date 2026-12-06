@@ -1,7 +1,6 @@
 // backend/tests/integration/goldAggregationNullSafety.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { generateAccessToken } = require('../../utils/tokenUtils');
 const app = require('../../server');
 const User = require('../../models/User');

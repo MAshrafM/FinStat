@@ -16,7 +16,7 @@ const { escapeRegex } = require('./requestHelpers');
  * @param {string|ObjectId|null} excludeTradeId - ID of trade being edited to exclude from deduction
  * @returns {Promise<{valid: boolean, availableShares?: number, requestedShares?: number, message?: string}>}
  */
-async function validateAvailableShares(userId, broker, stockCode, requestedSellShares, excludeTradeId = null) {
+async function validateAvailableShares(userId, broker, stockCode, requestedSellShares, excludeTradeId = null, session = null) {
   if (process.env.ENABLE_STRICT_OVERSELL === 'false') {
     return { valid: true };
   }
@@ -24,19 +24,23 @@ async function validateAvailableShares(userId, broker, stockCode, requestedSellS
   const safeStock = escapeRegex((stockCode || '').trim());
   const stockRegex = new RegExp(`^${safeStock}$`, 'i');
 
-  const rawTrades = await Trade.find({
+  const tradeQuery = Trade.find({
     user: userId,
     broker,
     stockCode: stockRegex,
     deletedAt: null,
   }).sort({ date: 1, createdAt: 1 });
+  if (session) tradeQuery.session(session);
+  const rawTrades = await tradeQuery;
 
-  const corporateActions = await CorporateAction.find({
+  const caQuery = CorporateAction.find({
     user: userId,
     broker,
     stockCode: stockRegex,
     deletedAt: null,
   });
+  if (session) caQuery.session(session);
+  const corporateActions = await caQuery;
 
   // Apply Phase 3 dynamic corporate actions (splits and bonuses)
   const adjustedTrades = applyCorporateActions(rawTrades, corporateActions);

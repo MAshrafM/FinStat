@@ -62,5 +62,9 @@ RecurringSuggestionSchema.plugin(softDeletePlugin);
 
 RecurringSuggestionSchema.index({ user: 1, isAccepted: 1, isRejected: 1 });
 RecurringSuggestionSchema.index({ user: 1, deletedAt: 1 });
+RecurringSuggestionSchema.index(
+  { user: 1, description: 1 },
+  { unique: true, partialFilterExpression: { deletedAt: null } }
+);
 
 module.exports = mongoose.model('RecurringSuggestion', RecurringSuggestionSchema);

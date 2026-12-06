@@ -4,8 +4,10 @@ const router = express.Router();
 const SalaryProfile = require('../models/SalaryProfile');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
-const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
+const { NotFoundError, ForbiddenError, ConflictError } = require('../utils/errors');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const {
   createSalaryProfileSchema,
   updateSalaryProfileSchema,
@@ -90,6 +92,7 @@ router.post(
   '/',
   auth,
   validate({ body: createSalaryProfileSchema }),
+  idempotency,
   asyncHandler(async (req, res) => {
     if (!req.canModify) {
       throw new ForbiddenError('Viewers have read-only access');
@@ -116,30 +119,51 @@ router.post(
       }
     }
 
-    // Standard profile creation
-    if (data.isDefault) {
-      await SalaryProfile.updateMany(
-        { user: req.effectiveUserId },
-        { $set: { isDefault: false } }
-      );
-    } else {
-      const count = await SalaryProfile.countDocuments({
-        user: req.effectiveUserId,
-        deletedAt: null,
-      });
-      if (count === 0) {
-        data.isDefault = true;
+    // Standard profile creation inside transaction
+    let savedProfile;
+    try {
+      savedProfile = await executeInTransaction(async (session) => {
+        if (data.isDefault) {
+          await SalaryProfile.updateMany(
+            { user: req.effectiveUserId, deletedAt: null },
+            { $set: { isDefault: false } },
+            { session }
+          );
+        } else {
+          const count = await SalaryProfile.countDocuments({
+            user: req.effectiveUserId,
+            deletedAt: null,
+          }).session(session);
+          if (count === 0) {
+            data.isDefault = true;
+          }
+        }
+
+        const processedDetails = data.salaryDetails ? mapSalaryDetailsWithPiastres(data.salaryDetails) : null;
+        const newProfile = new SalaryProfile({
+          ...data,
+          salaryHistory: processedDetails ? [processedDetails] : [],
+          user: req.effectiveUserId,
+        });
+
+        const savedDoc = await newProfile.save({ session });
+        if (res.locals.completeIdempotency) {
+          const enrichedPayload = enrichProfile(savedDoc);
+          const respStatus = req.baseUrl === '/api/salary-profile' ? 200 : 201;
+          const respBody = req.baseUrl === '/api/salary-profile'
+            ? enrichedPayload
+            : { success: true, message: 'Salary profile created successfully', profile: enrichedPayload };
+          await res.locals.completeIdempotency(session, respStatus, respBody);
+        }
+        return savedDoc;
+      }, { userId: req.effectiveUserId });
+    } catch (err) {
+      if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
+        throw new ConflictError('Another default salary profile is already active. Please retry.');
       }
+      throw err;
     }
 
-    const processedDetails = data.salaryDetails ? mapSalaryDetailsWithPiastres(data.salaryDetails) : null;
-    const newProfile = new SalaryProfile({
-      ...data,
-      salaryHistory: processedDetails ? [processedDetails] : [],
-      user: req.effectiveUserId,
-    });
-
-    const savedProfile = await newProfile.save();
     const enriched = enrichProfile(savedProfile);
 
     if (req.baseUrl === '/api/salary-profile') {
@@ -299,25 +323,36 @@ router.put(
     const { id } = getValidated(req, 'params');
     const updateData = getValidated(req, 'body');
 
-    const profile = await SalaryProfile.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
+    let updatedProfile;
+    try {
+      updatedProfile = await executeInTransaction(async (session) => {
+        const profile = await SalaryProfile.findOne({
+          _id: id,
+          user: req.effectiveUserId,
+          deletedAt: null,
+        }).session(session);
 
-    if (!profile) {
-      throw new NotFoundError('Salary profile not found');
+        if (!profile) {
+          throw new NotFoundError('Salary profile not found');
+        }
+
+        if (updateData.isDefault) {
+          await SalaryProfile.updateMany(
+            { user: req.effectiveUserId, _id: { $ne: id }, deletedAt: null },
+            { $set: { isDefault: false } },
+            { session }
+          );
+        }
+
+        Object.assign(profile, updateData);
+        return await profile.save({ session });
+      }, { userId: req.effectiveUserId });
+    } catch (err) {
+      if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
+        throw new ConflictError('Another default salary profile is already active. Please retry.');
+      }
+      throw err;
     }
-
-    if (updateData.isDefault) {
-      await SalaryProfile.updateMany(
-        { user: req.effectiveUserId, _id: { $ne: id } },
-        { $set: { isDefault: false } }
-      );
-    }
-
-    Object.assign(profile, updateData);
-    const updatedProfile = await profile.save();
 
     res.json({
       success: true,
@@ -381,28 +416,39 @@ router.post(
     }
     const { id } = getValidated(req, 'params');
 
-    const profile = await SalaryProfile.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
+    let updatedProfile;
+    try {
+      updatedProfile = await executeInTransaction(async (session) => {
+        const profile = await SalaryProfile.findOne({
+          _id: id,
+          user: req.effectiveUserId,
+          deletedAt: null,
+        }).session(session);
 
-    if (!profile) {
-      throw new NotFoundError('Salary profile not found');
+        if (!profile) {
+          throw new NotFoundError('Salary profile not found');
+        }
+
+        await SalaryProfile.updateMany(
+          { user: req.effectiveUserId, _id: { $ne: id }, deletedAt: null },
+          { $set: { isDefault: false } },
+          { session }
+        );
+
+        profile.isDefault = true;
+        return await profile.save({ session });
+      }, { userId: req.effectiveUserId });
+    } catch (err) {
+      if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
+        throw new ConflictError('Another default salary profile is already active. Please retry.');
+      }
+      throw err;
     }
-
-    await SalaryProfile.updateMany(
-      { user: req.effectiveUserId },
-      { $set: { isDefault: false } }
-    );
-
-    profile.isDefault = true;
-    await profile.save();
 
     res.json({
       success: true,
       message: 'Default salary profile updated',
-      profile: enrichProfile(profile),
+      profile: enrichProfile(updatedProfile),
     });
   })
 );

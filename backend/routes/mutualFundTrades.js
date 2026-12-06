@@ -5,6 +5,7 @@ const MutualFundTrade = require('../models/MutualFundTrade');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
 const {
@@ -21,6 +22,7 @@ const {
 } = require('../validationSchemas/mutualFundSchemas');
 const { getValidated } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
 
@@ -98,34 +100,78 @@ router.post('/batch-prices', auth, asyncHandler(async (req, res) => {
   res.json({ prices });
 }));
 
+async function validateAvailableMfUnits(userId, code, requestedUnits, excludeTradeId = null, session = null) {
+  const query = MutualFundTrade.find({
+    user: userId,
+    code,
+    deletedAt: null,
+  });
+  if (session) query.session(session);
+  const userTrades = await query;
+
+  let netUnits = 0;
+  for (const t of userTrades) {
+    if (excludeTradeId && t._id.toString() === excludeTradeId.toString()) continue;
+    if (t.type === 'Buy') netUnits += (t.units || 0);
+    else if (t.type === 'Sell') netUnits -= (t.units || 0);
+  }
+  return netUnits >= Number(requestedUnits || 0);
+}
+
 // @route   POST api/mutual-funds
 // @desc    Create a new trade
-router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
   const validatedBody = getValidated(req, 'body');
-  const newTrade = new MutualFundTrade({
-    ...validatedBody,
-    user: req.effectiveUserId,
-    priceInPiastres: toPiastres(validatedBody.price),
-    feesInPiastres: toPiastres(validatedBody.fees),
-    totalValueInPiastres: toPiastres(validatedBody.totalValue),
-  });
-  await newTrade.save();
-  if (newTrade.type === 'Buy') {
-    await createExpenditureFromMfBuy({
-      mfTrade: newTrade,
-      sourceAccount: validatedBody.sourceAccount,
+
+  const newTrade = await executeInTransaction(async (session) => {
+    if (validatedBody.type === 'Sell') {
+      const hasUnits = await validateAvailableMfUnits(
+        req.effectiveUserId,
+        validatedBody.code,
+        validatedBody.units,
+        null,
+        session
+      );
+      if (!hasUnits) {
+        throw new BadRequestError('Insufficient mutual fund units available to sell');
+      }
+    }
+
+    const doc = new MutualFundTrade({
+      ...validatedBody,
       user: req.effectiveUserId,
+      priceInPiastres: toPiastres(validatedBody.price),
+      feesInPiastres: toPiastres(validatedBody.fees),
+      totalValueInPiastres: toPiastres(validatedBody.totalValue),
     });
-  } else if (newTrade.type === 'Coupon') {
-    await createExpenditureFromMfCoupon({
-      mfTrade: newTrade,
-      destinationAccount: validatedBody.destinationAccount,
-      user: req.effectiveUserId,
-    });
-  }
+    await doc.save({ session });
+
+    if (doc.type === 'Buy') {
+      await createExpenditureFromMfBuy({
+        mfTrade: doc,
+        sourceAccount: validatedBody.sourceAccount,
+        user: req.effectiveUserId,
+        session,
+      });
+    } else if (doc.type === 'Coupon') {
+      await createExpenditureFromMfCoupon({
+        mfTrade: doc,
+        destinationAccount: validatedBody.destinationAccount,
+        user: req.effectiveUserId,
+        session,
+      });
+    }
+
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, doc);
+    }
+
+    return doc;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.status(201).json(newTrade);
 }));
@@ -210,37 +256,54 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  let trade = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!trade) {
-    throw new NotFoundError('Trade not found');
-  }
+  const trade = await executeInTransaction(async (session) => {
+    const existing = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!existing) {
+      throw new NotFoundError('Trade not found');
+    }
 
-  const updateData = { ...validatedBody };
-  if (validatedBody.price !== undefined) {
-    updateData.priceInPiastres = toPiastres(validatedBody.price);
-  }
-  if (validatedBody.fees !== undefined) {
-    updateData.feesInPiastres = toPiastres(validatedBody.fees);
-  }
-  if (validatedBody.totalValue !== undefined) {
-    updateData.totalValueInPiastres = toPiastres(validatedBody.totalValue);
-  }
+    const targetType = validatedBody.type ?? existing.type;
+    if (targetType === 'Sell') {
+      const targetCode = validatedBody.code ?? existing.code;
+      const targetUnits = validatedBody.units ?? existing.units;
+      const hasUnits = await validateAvailableMfUnits(req.effectiveUserId, targetCode, targetUnits, existing._id, session);
+      if (!hasUnits) {
+        throw new BadRequestError('Insufficient mutual fund units available to sell');
+      }
+    }
 
-  trade = await MutualFundTrade.findOneAndUpdate(
-    { _id: id, user: req.effectiveUserId, deletedAt: null },
-    { $set: updateData },
-    { new: true, runValidators: true }
-  );
-  if (!trade) {
-    throw new NotFoundError('Trade not found');
-  }
-  await syncMfTradeExpenditure({
-    mfTrade: trade,
-    updateData,
-    sourceAccount: validatedBody.sourceAccount,
-    destinationAccount: validatedBody.destinationAccount,
-    user: req.effectiveUserId,
-  });
+    const updateData = { ...validatedBody };
+    if (validatedBody.price !== undefined) {
+      updateData.priceInPiastres = toPiastres(validatedBody.price);
+    }
+    if (validatedBody.fees !== undefined) {
+      updateData.feesInPiastres = toPiastres(validatedBody.fees);
+    }
+    if (validatedBody.totalValue !== undefined) {
+      updateData.totalValueInPiastres = toPiastres(validatedBody.totalValue);
+    }
+
+    const updated = await MutualFundTrade.findOneAndUpdate(
+      { _id: id, user: req.effectiveUserId, deletedAt: null },
+      { $set: updateData },
+      { new: true, runValidators: true, session }
+    );
+    if (!updated) {
+      throw new NotFoundError('Trade not found');
+    }
+
+    await syncMfTradeExpenditure({
+      mfTrade: updated,
+      updateData,
+      sourceAccount: validatedBody.sourceAccount,
+      destinationAccount: validatedBody.destinationAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+
+    return updated;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json(trade);
 }));
@@ -252,29 +315,24 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  let trade = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!trade) {
-    throw new NotFoundError('Trade not found');
-  }
 
-  if (trade.type === 'Buy') {
-    const userTrades = await MutualFundTrade.find({
-      user: req.effectiveUserId,
-      code: trade.code,
-      deletedAt: null,
-    });
-    let netUnits = 0;
-    for (const t of userTrades) {
-      if (t.type === 'Buy') netUnits += (t.units || 0);
-      else if (t.type === 'Sell') netUnits -= (t.units || 0);
+  await executeInTransaction(async (session) => {
+    const trade = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!trade) {
+      throw new NotFoundError('Trade not found');
     }
-    if (netUnits < (trade.units || 0)) {
-      throw new BadRequestError('Cannot delete Buy trade: subsequent sell transactions depend on these units');
-    }
-  }
 
-  await reverseMfTradeExpenditure(trade._id, req.effectiveUserId);
-  await trade.softDelete();
+    if (trade.type === 'Buy') {
+      const hasRemaining = await validateAvailableMfUnits(req.effectiveUserId, trade.code, trade.units, trade._id, session);
+      if (!hasRemaining) {
+        throw new BadRequestError('Cannot delete Buy trade: subsequent sell transactions depend on these units');
+      }
+    }
+
+    await reverseMfTradeExpenditure(trade._id, req.effectiveUserId, session);
+    await trade.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Trade deleted successfully' });
 }));
@@ -286,22 +344,29 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const trade = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } });
-  if (!trade) {
-    throw new NotFoundError('Soft-deleted trade not found');
-  }
-  await trade.restore();
-  if (trade.type === 'Buy') {
-    await createExpenditureFromMfBuy({
-      mfTrade: trade,
-      user: req.effectiveUserId,
-    });
-  } else if (trade.type === 'Coupon' && trade.autoReinvest !== true) {
-    await createExpenditureFromMfCoupon({
-      mfTrade: trade,
-      user: req.effectiveUserId,
-    });
-  }
+
+  const trade = await executeInTransaction(async (session) => {
+    const doc = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }).session(session);
+    if (!doc) {
+      throw new NotFoundError('Soft-deleted trade not found');
+    }
+    await doc.restore(session);
+    if (doc.type === 'Buy') {
+      await createExpenditureFromMfBuy({
+        mfTrade: doc,
+        user: req.effectiveUserId,
+        session,
+      });
+    } else if (doc.type === 'Coupon' && doc.autoReinvest !== true) {
+      await createExpenditureFromMfCoupon({
+        mfTrade: doc,
+        user: req.effectiveUserId,
+        session,
+      });
+    }
+    return doc;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Trade restored successfully', trade });
 }));
