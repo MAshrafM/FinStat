@@ -359,7 +359,7 @@ router.get(
   auth,
   authorize(['admin']),
   asyncHandler(async (req, res) => {
-    const configs = await SocialInsurance.find({ user: null }).sort({ year: -1, createdAt: -1 });
+    const configs = await SocialInsurance.find({ user: null, deletedAt: null }).sort({ year: -1, createdAt: -1 });
     res.json({
       success: true,
       socialInsuranceConfigs: configs,
@@ -404,7 +404,7 @@ router.put(
     const { id } = getValidated(req, 'params');
     const data = getValidated(req, 'body');
 
-    const config = await SocialInsurance.findOne({ _id: id, user: null });
+    const config = await SocialInsurance.findOne({ _id: id, user: null, deletedAt: null });
     if (!config) {
       throw new NotFoundError('Social insurance configuration not found');
     }
@@ -430,7 +430,7 @@ router.delete(
   validate({ params: adminIdParamsSchema }),
   asyncHandler(async (req, res) => {
     const { id } = getValidated(req, 'params');
-    const deleted = await SocialInsurance.findOneAndDelete({ _id: id, user: null });
+    const deleted = await SocialInsurance.findOneAndDelete({ _id: id, user: null, deletedAt: null });
     if (!deleted) {
       throw new NotFoundError('Social insurance configuration not found');
     }
@@ -451,7 +451,7 @@ router.patch(
   validate({ params: adminIdParamsSchema }),
   asyncHandler(async (req, res) => {
     const { id } = getValidated(req, 'params');
-    const config = await SocialInsurance.findOne({ _id: id, user: null });
+    const config = await SocialInsurance.findOne({ _id: id, user: null, deletedAt: null });
     if (!config) {
       throw new NotFoundError('Social insurance configuration not found');
     }

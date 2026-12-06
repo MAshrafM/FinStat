@@ -373,11 +373,11 @@ describe('Sub-step 8A.1a: Payroll Service Unit Tests [AUD-ARCH-002]', () => {
     const delRes = await payrollService.deletePaycheck({ userId, id: created._id, canModify: true });
     expect(delRes.msg).toBe('Paycheck removed');
 
-    const softDeleted = await Paycheck.findById(created._id);
+    const softDeleted = await Paycheck.findById(created._id).withDeleted();
     expect(softDeleted.deletedAt).toBeDefined();
 
     // Bridge expenditure reversed (soft-deleted)
-    const reversedBridge = await Expenditure.findById(bridgeExpId);
+    const reversedBridge = await Expenditure.findById(bridgeExpId).withDeleted();
     expect(reversedBridge.deletedAt).toBeDefined();
 
     // Error cases for restore

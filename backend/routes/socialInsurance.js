@@ -34,7 +34,7 @@ router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req
         deletedAt: null,
       }
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { new: true, upsert: true, setDefaultsOnInsert: true, includeDeleted: true }
   );
   res.json(record);
 }));

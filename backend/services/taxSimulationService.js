@@ -28,7 +28,7 @@ async function simulateSalaryScenario(params = {}) {
     if (!taxConfig) {
       taxConfig = await TaxBracket.findOne({ isActive: true }).sort({ year: -1 }).lean();
     }
-  } catch (err) {
+  } catch (_err) {
     // Database query error handled gracefully
   }
 
@@ -46,11 +46,11 @@ async function simulateSalaryScenario(params = {}) {
   // 2. Resolve Social Insurance configuration
   let siConfig = null;
   try {
-    siConfig = await SocialInsurance.findOne({ year: targetYear, isActive: true }).lean();
+    siConfig = await SocialInsurance.findOne({ year: targetYear, isActive: true, user: null, deletedAt: null }).lean();
     if (!siConfig) {
-      siConfig = await SocialInsurance.findOne({ isActive: true }).sort({ year: -1 }).lean();
+      siConfig = await SocialInsurance.findOne({ isActive: true, user: null, deletedAt: null }).sort({ year: -1 }).lean();
     }
-  } catch (err) {
+  } catch (_err) {
     // Database query error handled gracefully
   }
 

@@ -729,7 +729,7 @@ describe('Step 5B.1a: [AUD-TEST-001] Paychecks API Integration Tests', () => {
           .set('Authorization', managerAuth);
         expect(delRes.status).toBe(200);
 
-        const afterExp = await Expenditure.findById(linkedExpId);
+        const afterExp = await Expenditure.findById(linkedExpId).withDeleted();
         expect(afterExp.deletedAt).not.toBeNull();
 
         const balAfter = await calculatePreviousBalance(managerUser._id, new Date('2026-08-17T00:00:00.000Z'), null);

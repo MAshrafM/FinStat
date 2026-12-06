@@ -116,7 +116,7 @@ router.get(
     sortOptions[sortBy === 'date' ? 'createdAt' : sortBy] = sortOrder === 'asc' ? 1 : -1;
 
     const loans = await Loan.find(filter)
-      .populate('person', 'name note')
+      .populate({ path: 'person', select: 'name note', options: { includeDeleted: true } })
       .sort(sortOptions)
       .skip(skip)
       .limit(limit)
@@ -162,7 +162,7 @@ router.get(
       user: req.effectiveUserId,
       deletedAt: null,
     })
-      .populate('person', 'name note')
+      .populate({ path: 'person', select: 'name note', options: { includeDeleted: true } })
       .lean();
 
     if (!loan) {

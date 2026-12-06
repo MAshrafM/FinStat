@@ -1,6 +1,5 @@
 // backend/tests/integration/lendingLoansApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const app = require('../../server');
@@ -14,8 +13,6 @@ describe('Step 7A.5.3: Lending Loans & Transactions API Integration Tests [FEAT-
   let authHeader;
   let otherUser;
   let otherAuthHeader;
-  let viewerUser;
-  let viewerAuthHeader;
   let person;
 
   beforeAll(async () => {
@@ -35,10 +32,6 @@ describe('Step 7A.5.3: Lending Loans & Transactions API Integration Tests [FEAT-
     const secondary = await createUserWithToken({ role: 'manager', username: 'loan_secondary' });
     otherUser = secondary.user;
     otherAuthHeader = secondary.authHeader;
-
-    const viewer = await createUserWithToken({ role: 'viewer', username: 'loan_viewer' });
-    viewerUser = viewer.user;
-    viewerAuthHeader = viewer.authHeader;
 
     person = await Person.create({ user: user._id, name: 'Hany' });
   });
@@ -349,7 +342,7 @@ describe('Step 7A.5.3: Lending Loans & Transactions API Integration Tests [FEAT-
       .set('Authorization', authHeader);
 
     expect(res.status).toBe(200);
-    const checkLoan = await Loan.findById(loan._id);
+    const checkLoan = await Loan.findById(loan._id).withDeleted();
     expect(checkLoan.deletedAt).not.toBeNull();
 
     const checkPerson = await Person.findById(person._id);
