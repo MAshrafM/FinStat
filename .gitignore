@@ -45,3 +45,5 @@ frontend/tests/visual/baseline/
 #changes
 CHANGELOG.md
 .env*
+
+.antigravity/
