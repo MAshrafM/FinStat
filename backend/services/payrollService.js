@@ -94,8 +94,8 @@ const resolveInsuranceConfig = async (targetYear, customIns = null) => {
     return customIns;
   }
   const dbIns =
-    (await SocialInsurance.findOne({ year: targetYear, isActive: true, user: null })) ||
-    (await SocialInsurance.findOne({ isActive: true, user: null }).sort({ year: -1 }));
+    (await SocialInsurance.findOne({ year: targetYear, isActive: true, user: null, deletedAt: null })) ||
+    (await SocialInsurance.findOne({ isActive: true, user: null, deletedAt: null }).sort({ year: -1 }));
 
   if (dbIns) {
     return {
@@ -396,7 +396,7 @@ const getPaycheckById = async ({ userId, id }) => {
     _id: id,
     user: userId,
     deletedAt: null,
-  }).populate('salaryProfile', 'name components');
+  }).populate({ path: 'salaryProfile', select: 'name components', options: { includeDeleted: true } });
 
   if (!paycheck) {
     throw new NotFoundError('Paycheck not found');

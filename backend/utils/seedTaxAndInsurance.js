@@ -94,7 +94,9 @@ async function seedDefaultTaxAndInsurance() {
           await TaxBracket.collection.dropIndex('identifier_1');
         }
       }
-    } catch (ignoredIndexErr) {}
+    } catch (_ignoredIndexErr) {
+      // Index may already be absent on clean databases
+    }
 
     for (const tb of defaultTaxBrackets) {
       const existing = await TaxBracket.findOne({ year: tb.year, country: tb.country });
@@ -104,7 +106,7 @@ async function seedDefaultTaxAndInsurance() {
     }
 
     for (const si of defaultSocialInsurance) {
-      const existing = await SocialInsurance.findOne({ year: si.year, country: si.country, user: null });
+      const existing = await SocialInsurance.findOne({ year: si.year, country: si.country, user: null, deletedAt: null });
       if (!existing) {
         await SocialInsurance.create(si);
       }

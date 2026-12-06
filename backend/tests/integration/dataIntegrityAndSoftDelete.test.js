@@ -30,7 +30,7 @@ describe('Data Integrity, Piastre Conversions & Soft Delete System (Integration 
     // Drop any legacy global index on year in SocialInsurance if present
     try {
       await SocialInsurance.collection.dropIndex('year_1');
-    } catch (e) {
+    } catch (_e) {
       // index might not exist
     }
 
@@ -165,7 +165,7 @@ describe('Data Integrity, Piastre Conversions & Soft Delete System (Integration 
       expect(listRes.body.some((c) => c._id === certId)).toBe(false);
 
       // Verify DB record still exists with deletedAt set
-      const doc = await Certificate.findById(certId);
+      const doc = await Certificate.findById(certId).withDeleted();
       expect(doc).not.toBeNull();
       expect(doc.deletedAt).not.toBeNull();
     });

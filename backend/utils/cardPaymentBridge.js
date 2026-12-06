@@ -1,5 +1,4 @@
 // backend/utils/cardPaymentBridge.js
-const mongoose = require('mongoose');
 const Expenditure = require('../models/Expenditure');
 const CardTransaction = require('../models/CardTransaction');
 const CardPayment = require('../models/CardPayment');
@@ -27,7 +26,7 @@ const createExpenditureFromCardTransaction = async (transaction, card, userId, s
 
   // Check if an expenditure is already linked
   if (transaction.linkedExpenditureId) {
-    const existingQuery = Expenditure.findOne({ _id: transaction.linkedExpenditureId, user: userId });
+    const existingQuery = Expenditure.findOne({ _id: transaction.linkedExpenditureId, user: userId, deletedAt: null });
     if (session) existingQuery.session(session);
     const existing = await existingQuery;
     if (existing) return existing;
@@ -100,7 +99,7 @@ const createExpenditureFromCardPayment = async (payment, card, userId, session =
   }
 
   if (payment.linkedExpenditureId) {
-    const existingQuery = Expenditure.findOne({ _id: payment.linkedExpenditureId, user: userId });
+    const existingQuery = Expenditure.findOne({ _id: payment.linkedExpenditureId, user: userId, deletedAt: null });
     if (session) existingQuery.session(session);
     const existing = await existingQuery;
     if (existing) return existing;

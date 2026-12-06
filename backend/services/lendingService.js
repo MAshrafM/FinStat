@@ -1,5 +1,4 @@
 // backend/services/lendingService.js
-const mongoose = require('mongoose');
 const Loan = require('../models/Loan');
 const { BadRequestError } = require('../utils/errors');
 
@@ -182,7 +181,7 @@ async function getSummaryAggregate(userId, { periodStart, periodEnd } = {}) {
     user: userId,
     deletedAt: null,
   })
-    .populate('person', 'name')
+    .populate({ path: 'person', select: 'name', options: { includeDeleted: true } })
     .lean();
 
   let totalBorrowed = 0;

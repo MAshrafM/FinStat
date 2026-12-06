@@ -4,6 +4,28 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-1c` — Soft-Delete Systemic Hardening (Feature-Flagged)
+
+- **Date**: 2026-12-06
+- **Branch**: `phase-a2-1c-soft-delete-hardening`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-1c-soft-delete-hardening-plan.md`](./plans/A2-1c-soft-delete-hardening-plan.md)
+- **Status**: Implemented & Verified Locally (pending merge / push)
+
+### Scope Delivered
+1. **Explicit Leak Fixes (`AUD2-DB-005`)**: Patched `payrollService.js` (`resolveInsuranceConfig`), `taxSimulationService.js`, `admin.js` (4 `SocialInsurance` endpoints), `cardPaymentBridge.js` (transaction & payment idempotency lookups), and `seedTaxAndInsurance.js` unconditionally with `deletedAt: null` (plus `user: null` on global `SocialInsurance` lookups).
+2. **Feature-Flagged `softDeletePlugin.js` & `envValidator.js`**: Added `withDeleted()`, `hasDeletedAtCondition()` (handling nested `$and`/`$or`/`$nor` and `deletedAt !== undefined`), `pre(/^(find|countDocuments|distinct)/)`, and `pre('aggregate')` (coalescing stage-0 `$match` and respecting `$geoNear`/`$indexStats`/`$search`) gated behind `ENABLE_SOFT_DELETE_HOOKS=true`.
+3. **Historical `.populate()` & Upsert-Revive Safeguards**: Added `options: { includeDeleted: true }` to `debtPayoff.js`, `lendingLoans.js`, `lendingService.js`, and `payrollService.js` (`getPaycheckById`), and `includeDeleted: true` to `socialInsurance.js` (`POST /`).
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 13 touched and new backend files (plus `dataIntegrityAndSoftDelete.test.js` and `lendingLoansApi.test.js`).
+- **Backend Jest (`ENABLE_SOFT_DELETE_HOOKS=true`, 14 suites)**:
+  - **9 suites passed** in initial 14-suite run (`softDeletePlugin`, `softDeleteRecoveryApi`, `backupExportImport`, `taxSimulationApi`, `adminApi`, `cardPaymentBridge`, `debtPayoffOptimization`, `portfolioApi`, `reportsApi`).
+  - **4/4 updated existing suites passed** after adding `.withDeleted()` to soft-delete DB assertions (`dataIntegrityAndSoftDelete`, `paychecksApi`, `lendingLoansApi`, `payrollService`).
+  - **`softDeleteHardening.test.js`**: Passed (**1/1 suite, 5/5 tests**) under `ENABLE_SOFT_DELETE_HOOKS=true`.
+- **Backend Jest (`ENABLE_SOFT_DELETE_HOOKS=false`)**: `softDeletePlugin.test.js` + `softDeleteHardening.test.js` passed (**2/2 suites, 10/10 tests**).
+
+---
+
 ## Phase `A2-1b` — IDOR Normalization & Input Hardening
 
 - **Date**: 2026-12-06

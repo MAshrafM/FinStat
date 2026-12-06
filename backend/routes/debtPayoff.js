@@ -5,7 +5,7 @@ const router = express.Router();
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
-const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
+const { NotFoundError, ForbiddenError, ConflictError } = require('../utils/errors');
 const CreditCard = require('../models/CreditCard');
 const CardTransaction = require('../models/CardTransaction');
 const DebtPayoffPlan = require('../models/DebtPayoffPlan');
@@ -148,7 +148,7 @@ router.post('/calculate', auth, validate({ body: calculatePayoffSchema }), async
  */
 router.get('/plans', auth, asyncHandler(async (req, res) => {
   const plans = await DebtPayoffPlan.find({ user: req.effectiveUserId, deletedAt: null })
-    .populate('cards.cardId', 'name bank limit')
+    .populate({ path: 'cards.cardId', select: 'name bank limit', options: { includeDeleted: true } })
     .sort({ createdAt: -1 });
   res.json(plans);
 }));
