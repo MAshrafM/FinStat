@@ -106,12 +106,14 @@ describe('Phase 10B: SecuritySettingsPage Unit Tests', () => {
     fireEvent.click(enableBtn);
 
     await screen.findByText('JBSW Y3DP EHPK 3PXP');
+    const passwordInput = screen.getByTestId('security-verify-password');
+    fireEvent.change(passwordInput, { target: { value: 'SecretPass123!' } });
     const codeInput = screen.getByLabelText(/Enter the 6-digit verification code/i);
     fireEvent.change(codeInput, { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: /Verify & Activate/i }));
 
     await waitFor(() => {
-      expect(verify2FASetup).toHaveBeenCalledWith('JBSWY3DPEHPK3PXP', '123456');
+      expect(verify2FASetup).toHaveBeenCalledWith('123456', 'SecretPass123!');
     });
     expect(await screen.findByText('Save Now')).toHaveClass('fs-badge--warning');
     expect(screen.getByText('AAAA-1111')).toHaveClass('fs-mono');
@@ -123,6 +125,8 @@ describe('Phase 10B: SecuritySettingsPage Unit Tests', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Enable 2FA/i }));
     await screen.findByText('JBSW Y3DP EHPK 3PXP');
 
+    const passwordInput = screen.getByTestId('security-verify-password');
+    fireEvent.change(passwordInput, { target: { value: 'SecretPass123!' } });
     const codeInput = screen.getByLabelText(/Enter the 6-digit verification code/i);
     fireEvent.change(codeInput, { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: /Verify & Activate/i }));

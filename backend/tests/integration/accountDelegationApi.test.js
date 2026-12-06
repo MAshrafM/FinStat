@@ -3,12 +3,11 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../../server');
 const testDb = require('../helpers/testDb');
-const User = require('../../models/User');
 const { createTestUser, generateTestToken } = require('../helpers/authFixtures');
 
 describe('Step 8C.1a: Multi-Tenant Account Delegation & Switching Integration Tests [FEAT-009]', () => {
   let parentManager, childViewer, spouseManager, strangerUser;
-  let parentToken, childToken, spouseToken, strangerToken;
+  let parentToken, spouseToken;
 
   beforeAll(async () => {
     await testDb.connect();
@@ -38,7 +37,6 @@ describe('Step 8C.1a: Multi-Tenant Account Delegation & Switching Integration Te
       fullName: 'Child Dependent',
       managedBy: parentManager._id,
     });
-    childToken = generateTestToken(childViewer);
 
     // 3. Create Spouse Manager (Independent user who can delegate to Parent)
     spouseManager = await createTestUser({
@@ -56,7 +54,6 @@ describe('Step 8C.1a: Multi-Tenant Account Delegation & Switching Integration Te
       role: 'manager',
       fullName: 'Stranger User',
     });
-    strangerToken = generateTestToken(strangerUser);
   });
 
   // Test 1: POST /api/users/delegations creates valid delegation between delegator and delegate with relationship and permissions
@@ -260,8 +257,8 @@ describe('Step 8C.1a: Multi-Tenant Account Delegation & Switching Integration Te
     expect(switchBackRes.body.user.role).toBe('manager');
 
     const decoded = jwt.decode(switchBackRes.body.token);
-    expect(decoded.user.isDelegatedSession).toBeUndefined();
-    expect(decoded.user.delegatedFrom).toBeUndefined();
+    expect(decoded.user.isDelegatedSession).toBe(false);
+    expect(decoded.user.delegatedFrom).toBeNull();
   });
 
   // Test 13: POST /api/users/switch-account rejects switch attempt to unauthorized account with HTTP 403 Forbidden (asserts INV-8C-01)

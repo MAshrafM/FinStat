@@ -96,6 +96,11 @@ describe('Step 5A.2: [AUD-OPS-005] Emergency 2FA Reset Utility', () => {
           totpSecret: null,
           backupCodes: [],
         },
+        $unset: {
+          pendingTotpSecret: 1,
+          pendingTotpExpiresAt: 1,
+          lastTotpTimestep: 1,
+        },
       }
     );
 

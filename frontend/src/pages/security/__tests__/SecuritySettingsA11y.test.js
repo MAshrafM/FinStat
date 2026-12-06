@@ -86,6 +86,7 @@ describe('Phase 10B: SecuritySettingsPage Accessibility (jest-axe + APG Modal)',
     fireEvent.click(await screen.findByRole('button', { name: /Enable 2FA/i }));
     await screen.findByText('JBSW Y3DP EHPK 3PXP');
 
+    fireEvent.change(screen.getByTestId('security-verify-password'), { target: { value: 'SecretPass123!' } });
     fireEvent.change(screen.getByLabelText(/Enter the 6-digit verification code/i), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: /Verify & Activate/i }));
 
