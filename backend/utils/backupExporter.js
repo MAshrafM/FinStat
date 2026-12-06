@@ -1,6 +1,6 @@
 // backend/utils/backupExporter.js
 const mongoose = require('mongoose');
-const XLSX = require('xlsx');
+const ExcelJS = require('exceljs');
 const { EJSON } = require('bson');
 const { BadRequestError } = require('./errors');
 
@@ -142,7 +142,9 @@ async function buildXlsxBackup(userId = null) {
   const db = mongoose.connection.db;
   await verifyBackupRowLimit(db, userId);
 
-  const workbook = XLSX.utils.book_new();
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'FinStat';
+  workbook.created = new Date();
 
   for (const collName of COLLECTIONS_TO_EXPORT) {
     const coll = db.collection(collName);
@@ -153,11 +155,23 @@ async function buildXlsxBackup(userId = null) {
     const docs = await coll.find(filter).toArray();
     const sanitizedDocs = collName === 'users' ? docs.map(sanitizeBackupUserDoc) : docs;
     const cleanDocs = sanitizedDocs.map(normalizeForXlsx);
-    const sheet = XLSX.utils.json_to_sheet(cleanDocs);
-    XLSX.utils.book_append_sheet(workbook, sheet, collName);
+
+    // Excel limits worksheet names to 31 characters
+    const sheet = workbook.addWorksheet(collName.slice(0, 31));
+    if (cleanDocs.length > 0) {
+      const headerSet = new Set();
+      for (const row of cleanDocs) {
+        for (const key of Object.keys(row)) {
+          headerSet.add(key);
+        }
+      }
+      sheet.columns = Array.from(headerSet).map((key) => ({ header: key, key }));
+      sheet.addRows(cleanDocs);
+    }
   }
 
-  return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+  const arrayBuffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(arrayBuffer);
 }
 
 module.exports = {

@@ -45,6 +45,22 @@ const errorHandler = (err, req, res, next) => {
     error = new AppError('Authentication token has expired', 401);
   }
 
+  // 4b. Convert Multer / Busboy Upload Errors (413 for oversized files, 400 for malformed multipart/field errors)
+  else if (err.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      error = new AppError('Uploaded file exceeds the maximum allowed size limit', 413);
+    } else {
+      error = new AppError(err.message || 'Invalid file upload request', 400);
+    }
+  } else if (
+    typeof err.message === 'string' &&
+    /^(Multipart: Boundary not found|Unexpected end of form|Unexpected end of multipart data)/i.test(
+      err.message
+    )
+  ) {
+    error = new AppError('Malformed multipart upload request', 400);
+  }
+
   // 5. Fallback for unhandled programming/runtime errors
   else if (!(error instanceof AppError)) {
     logger.error(
