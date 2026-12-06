@@ -235,11 +235,33 @@ jobs:
   # Note: Visual regression testing is walkthrough-evidenced per A5-Local (D21) & §7.1.
   # Baselines live in a dedicated local git repository on the workstation; no visual job runs in CI.
 
-  deploy-production:
-    name: Deploy to Production (Vercel)
+    detect-changes:
+    name: Detect Changed Areas
     runs-on: ubuntu-latest
-    needs: [backend-tests, frontend-build, frontend-tests, frontend-lint]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Check Which Folders Changed
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            frontend:
+              - 'frontend/**'
+            backend:
+              - 'backend/**'
+
+  deploy-frontend:
+    name: Deploy Frontend to Production (Vercel)
+    runs-on: ubuntu-latest
+    needs: [detect-changes, frontend-build, frontend-tests, frontend-lint]
+    if: needs.detect-changes.outputs.frontend == 'true'
 
     steps:
       - name: Checkout Code
@@ -250,8 +272,32 @@ jobs:
         with:
           node-version: 20.x
 
-      - name: Deploy to Vercel
-        run: npx vercel --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Deploy Frontend to Vercel
+        run: npx vercel --prod --yes
         env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+  deploy-backend:
+    name: Deploy Backend to Production (Vercel)
+    runs-on: ubuntu-latest
+    needs: [detect-changes, backend-tests]
+    if: needs.detect-changes.outputs.backend == 'true'
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+
+      - name: Deploy Backend to Vercel
+        working-directory: backend
+        run: npx vercel --prod --yes
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_BACKEND_PROJECT_ID }}
