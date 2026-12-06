@@ -12,8 +12,8 @@ const authorize = require('../middleware/authorize');
 const { blockDelegatedSession } = authorize;
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
-const { ConflictError, BadRequestError, NotFoundError, ForbiddenError } = require('../utils/errors');
-const { getValidated } = require('../utils/requestHelpers');
+const { ConflictError, BadRequestError, NotFoundError } = require('../utils/errors');
+const { getValidated, getClientIp } = require('../utils/requestHelpers');
 const { logAudit } = require('../utils/auditLogger');
 const { toPiastres } = require('../utils/currencyUtils');
 
@@ -27,12 +27,6 @@ const {
   createSocialInsuranceConfigSchema,
   updateSocialInsuranceConfigSchema,
 } = require('../validationSchemas/adminSchemas');
-
-const getClientIp = (req) => {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return req.ip || req.socket?.remoteAddress || 'unknown';
-};
 
 // Block delegated sessions from all administrative endpoints
 router.use(auth, blockDelegatedSession);
@@ -184,22 +178,17 @@ router.delete(
       if (req.user.id === id) {
         throw new BadRequestError('Admins cannot delete their own account');
       }
-      userToDelete = await User.findById(id);
+      userToDelete = await User.findOneAndDelete({ _id: id });
       if (!userToDelete) {
         throw new NotFoundError('User not found');
       }
     } else if (req.user.role === 'manager') {
-      userToDelete = await User.findOne({ _id: id, role: 'viewer', managedBy: req.user.id });
+      userToDelete = await User.findOneAndDelete({ _id: id, role: 'viewer', managedBy: req.user.id });
       if (!userToDelete) {
-        const existing = await User.findById(id);
-        if (!existing) {
-          throw new NotFoundError('Viewer not found');
-        }
-        throw new ForbiddenError('You can only delete your own viewers');
+        throw new NotFoundError('Viewer not found');
       }
     }
 
-    await User.findByIdAndDelete(id);
     await RefreshToken.deleteMany({ userId: id });
 
     logAudit({

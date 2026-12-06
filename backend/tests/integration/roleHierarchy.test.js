@@ -386,13 +386,13 @@ describe('Role Hierarchy & Data Ownership (Integration Tests)', () => {
       createdViewerId = res.body.user._id;
     });
 
-    it('Manager cannot delete an Admin or another Manager’s Viewer (403 Forbidden)', async () => {
+    it('Manager cannot delete an Admin or another Manager’s Viewer (404 Not Found — prevents existence oracle)', async () => {
       const res = await request(app)
         .delete(`/api/admin/users/${adminViewer._id.toString()}`)
         .set('Authorization', `Bearer ${managerToken}`);
 
-      expect(res.statusCode).toBe(403);
-      expect(res.body.message).toContain('You can only delete your own viewers');
+      expect(res.statusCode).toBe(404);
+      expect(res.body.message).toContain('Viewer not found');
     });
 
     it('Manager can delete their own Viewer successfully', async () => {

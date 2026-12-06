@@ -11,7 +11,6 @@ const { NotFoundError, ForbiddenError } = require('../utils/errors');
 const {
   createSchema,
   updateSchema,
-  revalueSchema,
   paramsSchema,
 } = require('../validationSchemas/currencySchemas');
 const { getValidated } = require('../utils/requestHelpers');
@@ -97,7 +96,7 @@ router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req
       isStale,
       manualRate: validatedBody.currentRate || null,
     });
-  } catch (err) {
+  } catch (_err) {
     // If live rates cannot be reached, fallback gracefully
     newCurrency.currentRate = purchaseRate;
     newCurrency.currentValueInPiastres = newCurrency.priceInPiastres;
@@ -204,12 +203,9 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  let currency = await Currency.findOne({ _id: id, deletedAt: null });
+  let currency = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
   if (!currency) {
     throw new NotFoundError('Currency not found');
-  }
-  if (currency.user.toString() !== req.effectiveUserId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   const updateData = { ...validatedBody };
@@ -224,7 +220,14 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
     updateData.purchaseRate = Number((newPrice / newAmount).toFixed(4));
   }
 
-  currency = await Currency.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+  currency = await Currency.findOneAndUpdate(
+    { _id: id, user: req.effectiveUserId, deletedAt: null },
+    { $set: updateData },
+    { new: true, runValidators: true }
+  );
+  if (!currency) {
+    throw new NotFoundError('Currency not found');
+  }
 
   // Revalue holding with new params
   try {
@@ -235,7 +238,7 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
       manualRate: validatedBody.currentRate || null,
     });
     await currency.save();
-  } catch (err) {
+  } catch (_err) {
     // Keep existing valuation
   }
 
@@ -258,12 +261,9 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  let currency = await Currency.findOne({ _id: id, deletedAt: null });
+  let currency = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
   if (!currency) {
     throw new NotFoundError('Currency not found');
-  }
-  if (currency.user.toString() !== req.effectiveUserId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
   if (currency.linkedExpenditureId) {
     await reverseIncomeExpenditure(currency.linkedExpenditureId, req.effectiveUserId);

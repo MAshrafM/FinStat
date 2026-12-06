@@ -662,12 +662,9 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const existingExpenditure = await Expenditure.findOne({ _id: id, deletedAt: null });
+  const existingExpenditure = await Expenditure.findOne({ _id: id, user: userId, deletedAt: null });
   if (!existingExpenditure) {
     throw new NotFoundError('Expenditure not found');
-  }
-  if (existingExpenditure.user.toString() !== userId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   return executeInTransaction(async (session) => {
@@ -823,12 +820,9 @@ const deleteExpenditure = async ({ userId, id, canModify }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const expenditure = await Expenditure.findOne({ _id: id, deletedAt: null });
+  const expenditure = await Expenditure.findOne({ _id: id, user: userId, deletedAt: null });
   if (!expenditure) {
     throw new NotFoundError('Expenditure not found');
-  }
-  if (expenditure.user.toString() !== userId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   if (isBridgeRecord(expenditure)) {

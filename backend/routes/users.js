@@ -9,7 +9,7 @@ const { blockDelegatedSession } = authorize;
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ConflictError, ForbiddenError, BadRequestError } = require('../utils/errors');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, getClientIp } = require('../utils/requestHelpers');
 const { logAudit } = require('../utils/auditLogger');
 const { generateAccessToken } = require('../utils/tokenUtils');
 const {
@@ -21,12 +21,6 @@ const {
 } = require('../validationSchemas/userSchemas');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
 const portfolioService = require('../utils/portfolioService');
-
-const getClientIp = (req) => {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return req.ip || req.socket?.remoteAddress || 'unknown';
-};
 
 const sanitizeUserProfile = (user) => {
   const obj = user.toObject ? user.toObject() : { ...user };

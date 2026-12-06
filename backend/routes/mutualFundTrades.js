@@ -2,7 +2,6 @@
 const express = require('express');
 const router = express.Router();
 const MutualFundTrade = require('../models/MutualFundTrade');
-const axios = require('axios');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
@@ -90,7 +89,7 @@ router.post('/batch-prices', auth, asyncHandler(async (req, res) => {
           isStale: result.isStale ?? true,
           source: result.source || 'cache',
         };
-      } catch (err) {
+      } catch (_err) {
         return { name, lastPrice: 0, isLive: false, isStale: true, source: 'error' };
       }
     })
@@ -211,12 +210,9 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  let trade = await MutualFundTrade.findOne({ _id: id, deletedAt: null });
+  let trade = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
   if (!trade) {
     throw new NotFoundError('Trade not found');
-  }
-  if (trade.user.toString() !== req.effectiveUserId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   const updateData = { ...validatedBody };
@@ -230,7 +226,14 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
     updateData.totalValueInPiastres = toPiastres(validatedBody.totalValue);
   }
 
-  trade = await MutualFundTrade.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
+  trade = await MutualFundTrade.findOneAndUpdate(
+    { _id: id, user: req.effectiveUserId, deletedAt: null },
+    { $set: updateData },
+    { new: true, runValidators: true }
+  );
+  if (!trade) {
+    throw new NotFoundError('Trade not found');
+  }
   await syncMfTradeExpenditure({
     mfTrade: trade,
     updateData,
@@ -249,12 +252,9 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  let trade = await MutualFundTrade.findOne({ _id: id, deletedAt: null });
+  let trade = await MutualFundTrade.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
   if (!trade) {
     throw new NotFoundError('Trade not found');
-  }
-  if (trade.user.toString() !== req.effectiveUserId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   if (trade.type === 'Buy') {

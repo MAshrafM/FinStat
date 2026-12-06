@@ -13,9 +13,7 @@ jest.setTimeout(60000);
 describe('Step 5B.1a: [AUD-TEST-001] Paychecks API Integration Tests', () => {
   let managerUser;
   let managerAuth;
-  let viewerUser;
   let viewerAuth;
-  let otherUser;
   let otherAuth;
 
   beforeAll(async () => {
@@ -40,11 +38,9 @@ describe('Step 5B.1a: [AUD-TEST-001] Paychecks API Integration Tests', () => {
     managerAuth = manager.authHeader;
 
     const viewer = await createUserWithToken({ role: 'viewer', username: 'paycheck_view', managedBy: managerUser._id });
-    viewerUser = viewer.user;
     viewerAuth = viewer.authHeader;
 
     const other = await createUserWithToken({ role: 'manager', username: 'paycheck_other' });
-    otherUser = other.user;
     otherAuth = other.authHeader;
   });
 
@@ -478,8 +474,8 @@ describe('Step 5B.1a: [AUD-TEST-001] Paychecks API Integration Tests', () => {
         .set('Authorization', otherAuth)
         .send({ grossSalary: 20000 });
 
-      expect(res.status).toBe(403);
-      expect(res.body.message).toMatch(/User not authorized/i);
+      expect(res.status).toBe(404);
+      expect(res.body.message).toMatch(/Paycheck not found/i);
     });
 
     it('returns HTTP 403 when User B attempts to delete User A paycheck (DELETE /:id) [AUD-SEC-010]', async () => {
@@ -488,8 +484,8 @@ describe('Step 5B.1a: [AUD-TEST-001] Paychecks API Integration Tests', () => {
         .delete(`/api/paychecks/${userAPaycheckId}`)
         .set('Authorization', otherAuth);
 
-      expect(res.status).toBe(403);
-      expect(res.body.message).toMatch(/User not authorized/i);
+      expect(res.status).toBe(404);
+      expect(res.body.message).toMatch(/Paycheck not found/i);
     });
 
     it('returns HTTP 404 when User B attempts to restore User A paycheck (POST /:id/restore)', async () => {

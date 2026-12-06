@@ -1,7 +1,6 @@
 // backend/services/payrollService.js
-const mongoose = require('mongoose');
 const Paycheck = require('../models/Paycheck');
-const SalaryProfile = require('../models/SalaryProfile');
+require('../models/SalaryProfile'); // Register SalaryProfile schema for Paycheck.populate('salaryProfileId')
 const TaxBracket = require('../models/TaxBracket');
 const SocialInsurance = require('../models/SocialInsurance');
 const { calculatePreview } = require('../utils/salaryCalculator');
@@ -156,7 +155,7 @@ const calculatePriorYtdGross = async (userId, targetYear, excludePaycheckId = nu
       const gross = Number(p.grossSalary || p.grossAmount || (amt + ded)) || 0;
       return sum + gross;
     }, 0);
-  } catch (err) {
+  } catch (_err) {
     return 0;
   }
 };
@@ -415,12 +414,9 @@ const updatePaycheck = async ({ userId, id, data, canModify = true }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const paycheck = await Paycheck.findOne({ _id: id, deletedAt: null });
+  const paycheck = await Paycheck.findOne({ _id: id, user: userId, deletedAt: null });
   if (!paycheck) {
     throw new NotFoundError('Paycheck not found');
-  }
-  if (paycheck.user.toString() !== userId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   const sourceYear = extractYear(
@@ -470,13 +466,18 @@ const updatePaycheck = async ({ userId, id, data, canModify = true }) => {
     updateData.notes = data.notes || data.note;
   }
 
+  let updatedPaycheck;
   try {
     await executeInTransaction(async (session) => {
-      await Paycheck.findByIdAndUpdate(
-        id,
+      updatedPaycheck = await Paycheck.findOneAndUpdate(
+        { _id: id, user: userId, deletedAt: null },
         { $set: updateData },
         { new: true, runValidators: true, session: session || undefined }
       );
+
+      if (!updatedPaycheck) {
+        throw new NotFoundError('Paycheck not found');
+      }
 
       if (paycheck.linkedExpenditureId) {
         await syncPaycheckExpenditure(paycheck, updateData, userId, session);
@@ -486,6 +487,10 @@ const updatePaycheck = async ({ userId, id, data, canModify = true }) => {
       for (const y of yearsToRecalc) {
         await recalculateYearlyPaychecksChain(userId, y, session);
       }
+
+      updatedPaycheck = await Paycheck.findOne({ _id: id, user: userId, deletedAt: null }).session(
+        session || undefined
+      );
     });
   } catch (err) {
     if (
@@ -498,7 +503,7 @@ const updatePaycheck = async ({ userId, id, data, canModify = true }) => {
     throw err;
   }
 
-  return await Paycheck.findById(id);
+  return updatedPaycheck;
 };
 
 /**
@@ -511,12 +516,9 @@ const deletePaycheck = async ({ userId, id, canModify = true }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const paycheck = await Paycheck.findOne({ _id: id, deletedAt: null });
+  const paycheck = await Paycheck.findOne({ _id: id, user: userId, deletedAt: null });
   if (!paycheck) {
     throw new NotFoundError('Paycheck not found');
-  }
-  if (paycheck.user.toString() !== userId.toString()) {
-    throw new ForbiddenError('User not authorized');
   }
 
   const targetYear = extractYear(

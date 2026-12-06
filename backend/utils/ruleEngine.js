@@ -1,4 +1,38 @@
 // backend/utils/ruleEngine.js
+const vm = require('vm');
+
+const MAX_REGEX_PATTERN_LENGTH = 500;
+const REGEX_EVAL_SCRIPT = new vm.Script('result = new RegExp(pattern, flags).test(str);');
+
+/**
+ * Executes a regular expression test inside an isolated vm context
+ * with a timeout guard to protect the Node.js event loop from ReDoS.
+ *
+ * @param {string} pattern - Regular expression pattern
+ * @param {string} sampleText - Input sample string
+ * @param {number} [timeoutMs=100] - Timeout in milliseconds (default: 100ms)
+ * @param {string} [flags='i'] - RegExp flags (default: 'i')
+ * @returns {boolean} Whether pattern matched within the timeout window
+ */
+function testRegexWithTimeout(pattern, sampleText, timeoutMs = 100, flags = 'i') {
+  if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > MAX_REGEX_PATTERN_LENGTH) {
+    return false;
+  }
+  try {
+    const context = {
+      str: (sampleText || '').toString(),
+      pattern,
+      flags,
+      result: false,
+    };
+    vm.createContext(context);
+    REGEX_EVAL_SCRIPT.runInContext(context, { timeout: timeoutMs });
+    return Boolean(context.result);
+  } catch {
+    // Timed out or regex syntax error; fail safe without blocking event loop
+    return false;
+  }
+}
 
 /**
  * Tests whether a target string satisfies a given rule condition.
@@ -22,13 +56,7 @@ function matchesRule(targetValue, operator, ruleValue) {
     case 'endsWith':
       return str.toLowerCase().endsWith(val.toLowerCase());
     case 'regex':
-      try {
-        // Safe regex execution with case-insensitivity
-        const regex = new RegExp(val, 'i');
-        return regex.test(str);
-      } catch (e) {
-        return false;
-      }
+      return testRegexWithTimeout(val, str, 50, 'i');
     default:
       return false;
   }
@@ -74,35 +102,6 @@ function evaluateRules(expenditure, rules = []) {
   return null;
 }
 
-const vm = require('vm');
-
-/**
- * Executes a regular expression test inside an isolated vm context
- * with a 100ms execution timeout guard to protect the event loop.
- *
- * @param {string} pattern - Regular expression pattern
- * @param {string} sampleText - Input sample string
- * @param {number} timeoutMs - Timeout in milliseconds (default: 100ms)
- * @returns {boolean} Whether pattern matched within the timeout window
- */
-function testRegexWithTimeout(pattern, sampleText, timeoutMs = 100) {
-  try {
-    const context = {
-      str: (sampleText || '').toString(),
-      pattern: pattern,
-      result: false,
-    };
-    vm.createContext(context);
-    vm.runInContext('result = new RegExp(pattern, "i").test(str);', context, {
-      timeout: timeoutMs,
-    });
-    return Boolean(context.result);
-  } catch (err) {
-    // Timed out or regex syntax error; fail safe without blocking event loop
-    return false;
-  }
-}
-
 /**
  * Helper to test a rule against a sample text.
  * Uses testRegexWithTimeout (100ms vm guard) for regex rules to protect the event loop.
@@ -118,7 +117,7 @@ function testRule(rule, sampleText) {
 
   let isMatch = false;
   if (rule.operator === 'regex') {
-    isMatch = testRegexWithTimeout(rule.value, sampleText, 100);
+    isMatch = testRegexWithTimeout(rule.value, sampleText, 100, 'i');
   } else {
     isMatch = matchesRule(sampleText, rule.operator, rule.value);
   }
@@ -135,4 +134,3 @@ module.exports = {
   testRule,
   testRegexWithTimeout,
 };
-

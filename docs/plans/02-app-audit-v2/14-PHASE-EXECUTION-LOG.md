@@ -4,6 +4,33 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-1b` — IDOR Normalization & Input Hardening
+
+- **Date**: 2026-12-06
+- **Branch**: `phase-a2-1b-idor-input-hardening`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-1b-idor-input-hardening-plan.md`](./plans/A2-1b-idor-input-hardening-plan.md)
+- **Status**: Implemented & Verified Locally (pending merge / push)
+
+### Scope Delivered
+1. **9-Module Multi-Tenant IDOR Normalization & Atomic Updates (`AUD2-SEC-004`, `AUD2-DB-020`)**:
+   - Normalized single-record mutation queries to atomic `{ _id, user: effectiveUserId, deletedAt: null }` returning `404 Not Found` across `payrollService.js`, `ledgerService.js`, `budgets.js`, `categorizationRules.js`, `corporateActions.js`, `currency.js`, `mutualFundTrades.js`, `recurringSuggestions.js`, and `admin.js` (removing cross-tenant `403` existence oracles and unscoped `findByIdAndUpdate` / `findByIdAndDelete` calls).
+2. **Data Export Hardening (`AUD2-SEC-005`)**:
+   - Created `backend/validationSchemas/exportSchemas.js` (strict ISO-8601 calendar validation and guarded numeric date/year range refinements).
+   - Updated `backend/routes/export.js` to query `req.effectiveUserId || req.user.id`, filter `deletedAt: null`, neutralize CSV Formula Injection (CWE-1236) via `router.escapeCsvValue` (preserving numeric primitives), read validated query params via `getValidated(req, 'query')`, and route pre-header errors through `errorHandler`.
+3. **RegExp / ReDoS, Shared Client IP & Portfolio Cache RBAC (`AUD2-SEC-007`, `AUD2-SEC-009`, `AUD2-BE-007`)**:
+   - Escaped category names with `escapeRegex` in `categories.js`.
+   - Enforced a 50ms `vm.Script` timeout and 500-char pattern cap inside `ruleEngine.js` `matchesRule()` (preserving `'i'` case-insensitivity).
+   - Replaced 4 duplicate `x-forwarded-for`-trusting `getClientIp` helpers (`auth.js`, `users.js`, `admin.js`, `backup.js`) with a shared `req.ip` helper in `requestHelpers.js`.
+   - Enforced `req.canModify` on `POST /api/portfolio/clear-cache`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 24 touched and new backend files.
+- **Backend Jest (`--runInBand`, 22 targeted suites)**:
+  - 19 suites passed in the initial 22-suite run (`ruleEngine`, `ruleEngineSecurity`, `ledgerService`, `roleHierarchy`, `adminApi`, `budgetsApi`, `corporateActionsApi`, `mutualFundApi`, `recurringSuggestionsApi`, `expenditureApi`, `expenditureLedger`, `deferredIDORDefense`, `exportRateLimiting`, `exportStreamingBehavior`, `categoriesApi`, `categorizationRulesApi`, `currencyApi`, `portfolioApi`, plus `paychecksApi`).
+  - Re-ran the 3 remaining/updated suites after final fixture & ESLint fixes: `inputAndExportHardening.test.js` + `payrollService.test.js` + `paychecksApi.test.js` (**3/3 suites, 52/52 tests passed**), and `idorAndExportHardening.test.js` (**1/1 suite, 5/5 tests passed**).
+
+---
+
 ## Phase `A2-1a` — Immediate Security, Token Family & Error-Boundary Containment
 
 - **Date**: 2026-12-06
