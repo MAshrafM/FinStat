@@ -30,11 +30,18 @@ async function disableAll2FA({
     isDryRun,
   };
 
-  const users = await UserModel.find({});
+  const usersQuery = UserModel.find({});
+  const users = typeof usersQuery?.select === 'function'
+    ? await usersQuery.select('+totpSecret +pendingTotpSecret +pendingTotpExpiresAt +lastTotpTimestep +backupCodes')
+    : await usersQuery;
   stats.totalScanned = users.length;
 
   for (const user of users) {
-    const has2FAActive = user.totpEnabled === true || user.totpSecret !== null || (Array.isArray(user.backupCodes) && user.backupCodes.length > 0);
+    const has2FAActive =
+      user.totpEnabled === true ||
+      Boolean(user.totpSecret) ||
+      Boolean(user.pendingTotpSecret) ||
+      (Array.isArray(user.backupCodes) && user.backupCodes.length > 0);
 
     if (!has2FAActive) {
       stats.skippedAlreadyDisabled++;
@@ -55,6 +62,11 @@ async function disableAll2FA({
             totpEnabled: false,
             totpSecret: null,
             backupCodes: [],
+          },
+          $unset: {
+            pendingTotpSecret: 1,
+            pendingTotpExpiresAt: 1,
+            lastTotpTimestep: 1,
           },
         }
       );

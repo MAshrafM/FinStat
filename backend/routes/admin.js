@@ -9,6 +9,7 @@ const TaxBracket = require('../models/TaxBracket');
 const SocialInsurance = require('../models/SocialInsurance');
 const auth = require('../middleware/auth');
 const authorize = require('../middleware/authorize');
+const { blockDelegatedSession } = authorize;
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
 const { ConflictError, BadRequestError, NotFoundError, ForbiddenError } = require('../utils/errors');
@@ -32,6 +33,9 @@ const getClientIp = (req) => {
   if (forwarded) return forwarded.split(',')[0].trim();
   return req.ip || req.socket?.remoteAddress || 'unknown';
 };
+
+// Block delegated sessions from all administrative endpoints
+router.use(auth, blockDelegatedSession);
 
 // ==========================================
 // USER MANAGEMENT ROUTES (Admin & Manager)

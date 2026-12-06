@@ -5,6 +5,7 @@ const multer = require('multer');
 
 const auth = require('../middleware/auth');
 const authorize = require('../middleware/authorize');
+const { blockDelegatedSession } = authorize;
 const asyncHandler = require('../utils/asyncHandler');
 const { BadRequestError, ForbiddenError } = require('../utils/errors');
 const { buildEjsonBackup, buildXlsxBackup } = require('../utils/backupExporter');
@@ -29,6 +30,7 @@ const getClientIp = (req) => {
 router.get(
   '/status',
   auth,
+  blockDelegatedSession,
   authorize(['admin']),
   asyncHandler(async (req, res) => {
     const importAvailable = process.env.NODE_ENV !== 'production' && !process.env.VERCEL;
@@ -46,6 +48,7 @@ router.get(
 router.get(
   '/export',
   auth,
+  blockDelegatedSession,
   authorize(['admin']),
   asyncHandler(async (req, res) => {
     const format = (req.query.format || 'json').toLowerCase();
@@ -84,6 +87,7 @@ router.get(
 router.post(
   '/import',
   auth,
+  blockDelegatedSession,
   authorize(['admin']),
   // 1. Production Hard Gate
   (req, res, next) => {

@@ -5,6 +5,7 @@ const User = require('../models/User');
 const AccountDelegation = require('../models/AccountDelegation');
 const auth = require('../middleware/auth');
 const authorize = require('../middleware/authorize');
+const { blockDelegatedSession } = authorize;
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ConflictError, ForbiddenError, BadRequestError } = require('../utils/errors');
@@ -16,7 +17,6 @@ const {
   userParamsSchema,
   switchAccountSchema,
   createDelegationSchema,
-  updateDelegationSchema,
   delegationParamsSchema,
 } = require('../validationSchemas/userSchemas');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
@@ -81,6 +81,7 @@ router.get('/profile', auth, asyncHandler(async (req, res) => {
 router.put(
   '/profile',
   auth,
+  blockDelegatedSession,
   validate({ body: updateProfileSchema }),
   asyncHandler(async (req, res) => {
     const updateData = getValidated(req, 'body');
@@ -239,6 +240,16 @@ router.get(
       permissions: 'full_access',
     });
 
+    // When already in a delegated session, restrict switchable accounts strictly to the primary owner
+    if (req.user.isDelegatedSession === true) {
+      return res.json({
+        success: true,
+        accounts,
+        isDelegatedSession: true,
+        primaryUserId,
+      });
+    }
+
     // 2. Managed Dependents (users where managedBy === primaryUserId)
     const managedUsers = await User.find({ managedBy: primaryUserId }).select(
       '_id username fullName role managedBy'
@@ -298,6 +309,13 @@ router.post(
     const { targetUserId } = getValidated(req, 'body');
     const primaryUserId = req.user.delegatedFrom || req.user.id;
 
+    // Guard against delegation hopping/chaining: delegated sessions may only return to the primary account
+    if (req.user.isDelegatedSession === true) {
+      if (!targetUserId || String(targetUserId) !== String(req.user.delegatedFrom)) {
+        throw new ForbiddenError('Delegated sessions may only return to the primary account');
+      }
+    }
+
     // A. Switching back to primary account
     if (targetUserId === primaryUserId.toString()) {
       const primaryUser = await User.findById(primaryUserId).select('-password -totpSecret -backupCodes');
@@ -313,6 +331,9 @@ router.post(
           username: primaryUser.username,
           role: primaryUser.role,
           fullName: primaryUser.fullName,
+          isDelegatedSession: false,
+          delegatedFrom: null,
+          delegationPermissions: null,
         },
       });
     }
@@ -322,6 +343,7 @@ router.post(
       '-password -totpSecret -backupCodes'
     );
     if (managedUser) {
+      const clampedRole = managedUser.role === 'admin' ? 'manager' : (managedUser.role || 'viewer');
       const token = generateAccessToken(managedUser, {
         delegatedFrom: primaryUserId,
         permissions: 'full_access',
@@ -333,10 +355,11 @@ router.post(
         user: {
           id: managedUser._id.toString(),
           username: managedUser.username,
-          role: managedUser.role,
+          role: clampedRole,
           fullName: managedUser.fullName,
           isDelegatedSession: true,
           delegatedFrom: primaryUserId.toString(),
+          delegationPermissions: 'full_access',
         },
       });
     }
@@ -352,7 +375,10 @@ router.post(
       const targetUser = await User.findById(targetUserId).select('-password -totpSecret -backupCodes');
       if (!targetUser) throw new NotFoundError('Delegated user account not found');
 
-      const effectiveRole = delegation.permissions === 'view_only' ? 'viewer' : targetUser.role;
+      const effectiveRole =
+        delegation.permissions === 'view_only'
+          ? 'viewer'
+          : (targetUser.role === 'admin' ? 'manager' : (targetUser.role || 'viewer'));
       const token = generateAccessToken(targetUser, {
         delegatedFrom: primaryUserId,
         permissions: delegation.permissions,
@@ -385,6 +411,7 @@ router.post(
 router.post(
   '/delegations',
   auth,
+  blockDelegatedSession,
   validate({ body: createDelegationSchema }),
   asyncHandler(async (req, res) => {
     const { targetUsername, relationship, permissions, notes } = getValidated(req, 'body');
@@ -438,6 +465,7 @@ router.post(
 router.put(
   '/delegations/:id/revoke',
   auth,
+  blockDelegatedSession,
   validate({ params: delegationParamsSchema }),
   asyncHandler(async (req, res) => {
     const { id } = getValidated(req, 'params');
@@ -544,7 +572,7 @@ router.get(
         const summary = await portfolioService.getPortfolioSummary(u._id.toString());
         totalAssets = Number(summary.totalCurrentValue || 0);
         holdingsCount = Number(summary.holdingsCount || 0);
-      } catch (err) {
+      } catch {
         totalAssets = 0;
       }
 

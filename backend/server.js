@@ -7,6 +7,7 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Import the Express library
 const express = require('express');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -16,6 +17,8 @@ const { verifyTransactionSupport } = require('./config/verifyTransactionSupport'
 const errorHandler = require('./middleware/errorHandler');
 const { NotFoundError } = require('./utils/errors');
 const { seedDefaultTaxAndInsurance } = require('./utils/seedTaxAndInsurance');
+const { corsOptions } = require('./utils/originValidator');
+const { logger } = require('./utils/logger');
 const packageJson = require('./package.json');
 const APP_VERSION = packageJson.version || '1.0.0';
 
@@ -28,32 +31,43 @@ app.set('trust proxy', 1);
 // Mount Helmet security headers (disabling CORP to permit cross-origin assets if needed)
 app.use(helmet({ crossOriginResourcePolicy: false }));
 
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || process.env.CLIENT_URL || '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+// Attach X-Request-Id for end-to-end log correlation
+const SAFE_REQUEST_ID_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
+app.use((req, res, next) => {
+  const incomingId = req.headers['x-request-id'];
+  const requestId =
+    typeof incomingId === 'string' && SAFE_REQUEST_ID_REGEX.test(incomingId.trim())
+      ? incomingId.trim()
+      : crypto.randomUUID();
+  req.requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
 
-if (process.env.NODE_ENV !== 'production') {
-  ['http://localhost:3000', 'http://127.0.0.1:3000'].forEach((devOrigin) => {
-    if (!allowedOrigins.includes(devOrigin)) allowedOrigins.push(devOrigin);
-  });
-}
-
-// Strict CORS: restrict origins from dynamic reflection with credentials to authorized domains
-app.use(cors({
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) {
-      return callback(null, true);
+  const startTime = Date.now();
+  res.on('finish', () => {
+    const isAuthRoute = req.originalUrl && req.originalUrl.startsWith('/api/auth');
+    if (isAuthRoute || res.statusCode >= 400) {
+      const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+      logger[level](
+        {
+          requestId,
+          method: req.method,
+          path: req.originalUrl,
+          statusCode: res.statusCode,
+          durationMs: Date.now() - startTime,
+        },
+        'HTTP request completed'
+      );
     }
-    return callback(null, false);
-  },
-  credentials: true,
-}));
+  });
+  next();
+});
+
+// Strict CORS via shared origin validator (aligned with CSRF verifyRefreshOrigin)
+app.use(cors(corsOptions));
 // This allows us to accept JSON data in the body of requests
 app.use(express.json());
-// Parse cookies for refresh token handling
-app.use(cookieParser()); 
+// Parse cookies BEFORE route mounts so verifyRefreshOrigin & auth routes can inspect req.cookies
+app.use(cookieParser());
 
 // Define a simple test route
 app.get('/', (req, res) => res.send('API Running'));

@@ -38,14 +38,16 @@ const twoFALoginSchema = z.object({
  * Schema for verifying and enabling 2FA setup
  */
 const verifySetupSchema = z.object({
-  secret: z
-    .string({ message: 'Secret is required' })
-    .trim()
-    .min(1, 'Secret is required'),
+  password: z
+    .string({ message: 'Current password is required' })
+    .min(1, 'Current password is required'),
   code: z
     .string({ message: 'Verification code is required' })
     .trim()
-    .min(6, 'Verification code must be at least 6 digits'),
+    .length(6, 'Verification code must be 6 digits'),
+  secret: z
+    .string()
+    .optional(),
 }).strict();
 
 /**

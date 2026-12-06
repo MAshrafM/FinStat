@@ -1,4 +1,5 @@
 const { AppError } = require('../utils/errors');
+const { logger } = require('../utils/logger');
 
 /**
  * 4-parameter centralized Express error handling middleware.
@@ -46,14 +47,15 @@ const errorHandler = (err, req, res, next) => {
 
   // 5. Fallback for unhandled programming/runtime errors
   else if (!(error instanceof AppError)) {
-    // Log unexpected errors to console (captured by Vercel Functions Logs)
-    console.error('Unhandled Exception:', {
-      timestamp: new Date().toISOString(),
-      method: req.method,
-      url: req.originalUrl,
-      error: err.message,
-      stack: err.stack,
-    });
+    logger.error(
+      {
+        requestId: req.requestId,
+        method: req.method,
+        path: req.originalUrl || req.path,
+        err,
+      },
+      'Unhandled Exception'
+    );
 
     const isProduction = process.env.NODE_ENV === 'production';
     const message = isProduction ? 'Internal Server Error' : err.message || 'Internal Server Error';
@@ -70,6 +72,7 @@ const errorHandler = (err, req, res, next) => {
     msg: error.message, // Dual compatibility with legacy frontend checks
     errors: error.errors || [{ field: 'general', message: error.message }],
     statusCode,
+    ...(req.requestId ? { requestId: req.requestId } : {}),
   };
 
   if (isDev && error.stack) {

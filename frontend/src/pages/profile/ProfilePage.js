@@ -1,13 +1,16 @@
 // frontend/src/pages/profile/ProfilePage.js
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { User, Briefcase, Phone, Mail, MapPin, Calendar, CreditCard, Save, RefreshCw, Shield } from 'lucide-react';
 import { getUserProfile, updateUserProfile } from '../../services/userService';
 import { useToast } from '../../context/ToastContext';
+import AuthContext from '../../context/AuthContext';
 import { Badge, Loading } from '../../components/ui';
 import './ProfilePage.css';
 
 const ProfilePage = () => {
   const { addToast } = useToast();
+  const authContext = useContext(AuthContext);
+  const isDelegatedSession = Boolean(authContext?.isDelegatedSession);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({
@@ -64,6 +67,7 @@ const ProfilePage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isDelegatedSession) return;
     try {
       setSaving(true);
       const res = await updateUserProfile({
@@ -116,6 +120,12 @@ const ProfilePage = () => {
             <Badge label={formData.role.toUpperCase()} className="profile-role-pill" />
           </div>
         </div>
+
+        {isDelegatedSession && (
+          <div role="status" className="fs-card" data-testid="delegated-profile-notice">
+            Profile editing is disabled while viewing a delegated account. Switch back to your primary account to edit your own profile.
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="profile-form-grid">
           <div className="profile-form-content">
@@ -335,7 +345,11 @@ const ProfilePage = () => {
 
           {/* Save Bar (Sunken Footer matching Reference Frame 02 Variant B) */}
           <div className="profile-actions-bar">
-            <button type="submit" className="fs-btn fs-btn-primary btn-save-profile" disabled={saving}>
+            <button
+              type="submit"
+              className="fs-btn fs-btn-primary btn-save-profile"
+              disabled={saving || isDelegatedSession}
+            >
               {saving ? (
                 <>
                   <RefreshCw className="fs-btn-icon is-saving" size={18} aria-hidden="true" />

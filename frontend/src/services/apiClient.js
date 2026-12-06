@@ -45,44 +45,66 @@ export const dispatchToast = (message, type = 'error') => {
 let isRefreshing = false;
 let refreshSubscribers = [];
 
-const subscribeTokenRefresh = (callback) => {
-  refreshSubscribers.push(callback);
+const REFRESH_TIMEOUT_MS = 10000;
+
+const subscribeTokenRefresh = (resolve, reject) => {
+  refreshSubscribers.push({ resolve, reject });
 };
 
 const onTokenRefreshed = (newToken) => {
-  refreshSubscribers.forEach((cb) => cb(newToken));
+  const subscribers = refreshSubscribers;
   refreshSubscribers = [];
+  subscribers.forEach(({ resolve }) => resolve(newToken));
+};
+
+const onTokenRefreshFailed = (error) => {
+  const subscribers = refreshSubscribers;
+  refreshSubscribers = [];
+  subscribers.forEach(({ reject }) => reject(error));
 };
 
 /**
  * Calls /api/auth/refresh without Authorization headers to obtain a new access token.
+ * Enforces a 10-second AbortController timeout with guaranteed timer cleanup.
  */
 const refreshAccessToken = async () => {
   const refreshUrl = `${BASE_API_URL}/auth/refresh`;
-  const response = await fetch(refreshUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    credentials: 'include', // sends HTTP-only refreshToken cookie
-  });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller
+    ? setTimeout(() => {
+        controller.abort();
+      }, REFRESH_TIMEOUT_MS)
+    : null;
 
-  if (!response.ok) {
-    throw new Error('Refresh failed');
-  }
+  try {
+    const response = await fetch(refreshUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      credentials: 'include', // sends HTTP-only refreshToken cookie
+      signal: controller ? controller.signal : undefined,
+    });
 
-  const data = await response.json();
-  if (data.token) {
-    localStorage.setItem('token', data.token);
-    if (data.user) {
-      localStorage.setItem('user', JSON.stringify(data.user));
-      if (typeof window !== 'undefined' && window.dispatchEvent) {
-        window.dispatchEvent(new CustomEvent('app:auth-change', { detail: { user: data.user } }));
-      }
+    if (!response.ok) {
+      throw new Error('Refresh failed');
     }
-    return data.token;
+
+    const data = await response.json();
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      if (data.user) {
+        localStorage.setItem('user', JSON.stringify(data.user));
+        if (typeof window !== 'undefined' && window.dispatchEvent) {
+          window.dispatchEvent(new CustomEvent('app:auth-change', { detail: { user: data.user } }));
+        }
+      }
+      return data.token;
+    }
+    throw new Error('No token returned from refresh');
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
-  throw new Error('No token returned from refresh');
 };
 
 /**
@@ -166,11 +188,11 @@ export const apiRequest = async (url, options = {}) => {
       }
     }
 
-    // Handle 401 Unauthorized with token refresh (if not a login/refresh request itself)
+    // Handle 401 Unauthorized with token refresh (if not an auth login/refresh/logout endpoint itself)
     const isAuthEndpoint =
-      url.includes('/api/auth/login') ||
-      url.includes('/api/auth/refresh') ||
-      url.includes('/api/auth/login/2fa');
+      url.includes('/auth/login') ||
+      url.includes('/auth/refresh') ||
+      url.includes('/auth/logout');
 
     if (response.status === 401 && !isAuthEndpoint && !_retry) {
       if (!isRefreshing) {
@@ -186,16 +208,20 @@ export const apiRequest = async (url, options = {}) => {
             headers: {
               ...headers,
               'x-auth-token': newToken,
+              Authorization: `Bearer ${newToken}`,
             },
           });
         } catch (refreshErr) {
           isRefreshing = false;
-          refreshSubscribers = [];
+          const userFriendlyMessage = 'Your session has expired. Please log in again.';
+          const refreshError = Object.assign(new ApiError(userFriendlyMessage, 401, data), {
+            isRefreshFailure: true,
+          });
+          onTokenRefreshFailed(refreshError);
           clearStaleToken();
           if (typeof window !== 'undefined' && window.dispatchEvent) {
             window.dispatchEvent(new CustomEvent('app:auth-change', { detail: { user: null } }));
           }
-          const userFriendlyMessage = 'Your session has expired. Please log in again.';
           if (!suppressToast) {
             dispatchToast(userFriendlyMessage, 'warning');
           }
@@ -209,23 +235,31 @@ export const apiRequest = async (url, options = {}) => {
               window.location.href = `/?redirect=${encodeURIComponent(currentUrl)}`;
             }, 1000);
           }
-          throw new ApiError(userFriendlyMessage, 401, data);
+          throw refreshError;
+        } finally {
+          isRefreshing = false;
         }
       } else {
-        // Wait for token refresh to resolve
+        // Wait for token refresh to resolve or reject cleanly
         return new Promise((resolve, reject) => {
-          subscribeTokenRefresh((newToken) => {
-            apiRequest(url, {
-              ...options,
-              _retry: true,
-              headers: {
-                ...headers,
-                'x-auth-token': newToken,
-              },
-            })
-              .then(resolve)
-              .catch(reject);
-          });
+          subscribeTokenRefresh(
+            (newToken) => {
+              apiRequest(url, {
+                ...options,
+                _retry: true,
+                headers: {
+                  ...headers,
+                  'x-auth-token': newToken,
+                  Authorization: `Bearer ${newToken}`,
+                },
+              })
+                .then(resolve)
+                .catch(reject);
+            },
+            (refreshError) => {
+              reject(refreshError);
+            }
+          );
         });
       }
     }

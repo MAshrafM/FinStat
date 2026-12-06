@@ -1,7 +1,19 @@
 // frontend/src/context/AuthContext.js
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { logoutUser as apiLogoutUser } from '../services/authService';
 import { switchAccountApi } from '../services/userService';
+import { clearMFPriceCache } from './MFContext';
+
+const clearUserScopedCaches = () => {
+  clearMFPriceCache();
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.clear();
+    } catch {
+      // Ignore storage access errors in restricted contexts
+    }
+  }
+};
 
 const AUTH_CHANGE_EVENT = 'app:auth-change';
 
@@ -58,8 +70,15 @@ export const AuthProvider = ({ children }) => {
   const isDelegatedSession = Boolean(user?.isDelegatedSession || user?.delegatedFrom);
   const originalUser = user?.delegatedFrom || null;
 
+  const prevUserIdRef = useRef(user?.id || user?._id || null);
+
   // Login handler
   const login = useCallback((newToken, newUser) => {
+    const nextUserId = newUser?.id || newUser?._id || null;
+    if (prevUserIdRef.current && prevUserIdRef.current !== nextUserId) {
+      clearUserScopedCaches();
+    }
+    prevUserIdRef.current = nextUserId;
     if (typeof window !== 'undefined' && window.localStorage) {
       if (newToken) localStorage.setItem('token', newToken);
       if (newUser) localStorage.setItem('user', JSON.stringify(newUser));
@@ -94,6 +113,8 @@ export const AuthProvider = ({ children }) => {
     } catch (e) {
       // Ignore API logout failures during client cleanup
     } finally {
+      clearUserScopedCaches();
+      prevUserIdRef.current = null;
       if (typeof window !== 'undefined' && window.localStorage) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -129,9 +150,16 @@ export const AuthProvider = ({ children }) => {
     const handleAuthChange = (event) => {
       if (event.detail && event.detail.user !== undefined) {
         if (event.detail.user === null) {
+          clearUserScopedCaches();
+          prevUserIdRef.current = null;
           setUser(null);
           setToken(null);
         } else {
+          const nextUserId = event.detail.user?.id || event.detail.user?._id || null;
+          if (prevUserIdRef.current && prevUserIdRef.current !== nextUserId) {
+            clearUserScopedCaches();
+          }
+          prevUserIdRef.current = nextUserId;
           setUser(event.detail.user);
           setToken(getStoredToken());
         }
