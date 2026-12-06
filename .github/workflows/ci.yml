@@ -296,7 +296,9 @@ jobs:
 
       - name: Deploy Backend to Vercel
         working-directory: backend
-        run: npx vercel --prod --yes
+        run: |
+          npx vercel link --yes --project finstat-backend --token=$VERCEL_TOKEN
+          npx vercel --prod --yes --token=$VERCEL_TOKEN
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
