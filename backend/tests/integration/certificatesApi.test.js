@@ -1,11 +1,10 @@
 // backend/tests/integration/certificatesApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const User = require('../../models/User');
 const Certificate = require('../../models/Certificate');
@@ -18,6 +17,7 @@ describe('Step 5B.1b: [AUD-TEST-001] Certificates API Integration Tests', () => 
   let managerToken;
   let testViewer;
   let viewerToken;
+  // eslint-disable-next-line no-unused-vars
   let otherUser;
   let otherAuth;
 

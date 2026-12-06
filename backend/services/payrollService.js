@@ -262,7 +262,7 @@ const calculatePaycheckPreview = async ({
  * @param {Object} params
  * @returns {Promise<Object>}
  */
-const createPaycheck = async ({ userId, data, canModify = true }) => {
+const createPaycheck = async ({ userId, data, canModify = true, onBeforeCommit = null }) => {
   if (!canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -318,7 +318,12 @@ const createPaycheck = async ({ userId, data, canModify = true }) => {
       await createExpenditureFromPaycheck(saved, targetAccount, userId, session);
 
       await recalculateYearlyPaychecksChain(userId, targetYear, session);
-    });
+
+      if (onBeforeCommit) {
+        const freshPaycheck = await Paycheck.findById(savedId).session(session);
+        await onBeforeCommit(session, freshPaycheck);
+      }
+    }, { userId });
   } catch (err) {
     if (
       err.code === 11000 ||
@@ -491,7 +496,7 @@ const updatePaycheck = async ({ userId, id, data, canModify = true }) => {
       updatedPaycheck = await Paycheck.findOne({ _id: id, user: userId, deletedAt: null }).session(
         session || undefined
       );
-    });
+    }, { userId });
   } catch (err) {
     if (
       err.code === 11000 ||
@@ -532,7 +537,7 @@ const deletePaycheck = async ({ userId, id, canModify = true }) => {
     }
     await paycheck.softDelete(session);
     await recalculateYearlyPaychecksChain(userId, targetYear, session);
-  });
+  }, { userId });
 
   return { msg: 'Paycheck removed' };
 };

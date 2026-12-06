@@ -2,8 +2,10 @@
 import React, { useState } from 'react';
 import Modal from '../../components/Modal';
 import { createCard } from '../../services/creditCardService';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
+  const { isSubmitting, runWithGuard, resetKey } = useSubmitGuard();
   const [formData, setFormData] = useState({
     name: '',
     bank: '',
@@ -33,9 +35,12 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
         limit: parseFloat(formData.limit),
         billingCycleDay: day,
       };
-      await createCard(dataToSubmit);
-      onCardAdded();
-      onClose();
+      await runWithGuard(async ({ idempotencyKey }) => {
+        await createCard(dataToSubmit, { headers: { 'Idempotency-Key': idempotencyKey } });
+        onCardAdded();
+        resetKey();
+        onClose();
+      });
     } catch (err) {
       setError('Failed to create card. Please check the console.');
       console.error(err);
@@ -109,8 +114,8 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
           <button type="button" className="fs-btn fs-btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="fs-btn fs-btn-primary">
-            Add Card
+          <button type="submit" className="fs-btn fs-btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Adding...' : 'Add Card'}
           </button>
         </div>
       </form>

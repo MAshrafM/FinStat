@@ -1,10 +1,9 @@
 // backend/tests/unit/lendingService.test.js
 const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const Person = require('../../models/Person');
 const Loan = require('../../models/Loan');
 const {
-  normalizeMiddayUTC,
   computeRunningBalance,
   validateNewTransaction,
   validateTransactionDeletion,

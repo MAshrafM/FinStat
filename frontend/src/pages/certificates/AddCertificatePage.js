@@ -9,10 +9,10 @@ const AddCertificatePage = () => {
   const navigate = useNavigate();
   const [submitError, setSubmitError] = useState('');
 
-  const handleSubmit = async (data) => {
+  const handleSubmit = async (data, requestOptions = {}) => {
     try {
       setSubmitError('');
-      await createCertificate(data);
+      await createCertificate(data, requestOptions);
       navigate('/certificates');
     } catch (err) {
       setSubmitError(err.response?.data?.message || err.message || 'Failed to create certificate');

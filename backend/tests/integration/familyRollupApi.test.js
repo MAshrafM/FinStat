@@ -1,8 +1,7 @@
 // backend/tests/integration/familyRollupApi.test.js
 const request = require('supertest');
 const app = require('../../server');
-const testDb = require('../helpers/testDb');
-const User = require('../../models/User');
+const testDb = require('../helpers/testDbReplSet');
 const Gold = require('../../models/Gold');
 const AccountDelegation = require('../../models/AccountDelegation');
 const marketPriceService = require('../../utils/marketPriceService');
@@ -12,6 +11,7 @@ jest.setTimeout(60000);
 
 describe('Step 8C.1b: Consolidated Family Office Rollup Integration Tests [FEAT-009]', () => {
   let parentManager, childViewer, spouseManager, strangerManager;
+  // eslint-disable-next-line no-unused-vars
   let parentToken, childToken, spouseToken, strangerToken;
 
   beforeAll(async () => {

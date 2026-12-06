@@ -5,7 +5,9 @@ const RecurringSuggestion = require('../models/RecurringSuggestion');
 const Expenditure = require('../models/Expenditure');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
 const {
   acceptSuggestionSchema,
@@ -68,6 +70,7 @@ router.post(
   '/:id/accept',
   auth,
   validate({ params: paramsSchema, body: acceptSuggestionSchema }),
+  idempotency,
   asyncHandler(async (req, res) => {
     if (!req.canModify) {
       throw new ForbiddenError('Viewers have read-only access');
@@ -75,43 +78,52 @@ router.post(
     const { id } = getValidated(req, 'params');
     const body = getValidated(req, 'body');
 
-    const suggestion = await RecurringSuggestion.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
-
-    if (!suggestion) {
-      throw new NotFoundError('Recurring suggestion not found');
-    }
-
-    suggestion.isAccepted = true;
-    suggestion.isRejected = false;
-    if (body.category) suggestion.category = body.category;
-    if (body.amount) suggestion.amount = body.amount;
-    if (body.frequency) suggestion.frequency = body.frequency;
-    await suggestion.save();
-
-    // Flag past matching expenditures for this user as recurring
-    const updateResult = await Expenditure.updateMany(
-      {
+    const responsePayload = await executeInTransaction(async (session) => {
+      const suggestion = await RecurringSuggestion.findOne({
+        _id: id,
         user: req.effectiveUserId,
         deletedAt: null,
-        description: new RegExp(`^${suggestion.description.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-      },
-      {
-        $set: {
-          isRecurring: true,
-          recurringId: suggestion._id,
-        },
-      }
-    );
+      }).session(session);
 
-    res.json({
-      msg: 'Recurring suggestion accepted',
-      suggestion,
-      flaggedExpendituresCount: updateResult.modifiedCount,
-    });
+      if (!suggestion) {
+        throw new NotFoundError('Recurring suggestion not found');
+      }
+
+      suggestion.isAccepted = true;
+      suggestion.isRejected = false;
+      if (body.category) suggestion.category = body.category;
+      if (body.amount) suggestion.amount = body.amount;
+      if (body.frequency) suggestion.frequency = body.frequency;
+      await suggestion.save({ session });
+
+      // Flag past matching expenditures for this user as recurring
+      const updateResult = await Expenditure.updateMany(
+        {
+          user: req.effectiveUserId,
+          deletedAt: null,
+          description: new RegExp(`^${suggestion.description.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+        },
+        {
+          $set: {
+            isRecurring: true,
+            recurringId: suggestion._id,
+          },
+        },
+        { session }
+      );
+
+      const payload = {
+        msg: 'Recurring suggestion accepted',
+        suggestion,
+        flaggedExpendituresCount: updateResult.modifiedCount,
+      };
+      if (res.locals.completeIdempotency) {
+        await res.locals.completeIdempotency(session, 200, payload);
+      }
+      return payload;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
+
+    res.json(responsePayload);
   })
 );
 

@@ -8,9 +8,11 @@ import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../utils/formatters';
 import { CURRENCY_OPTIONS, DEFAULT_RATES } from '../expenditure/ExpenditureForm';
 import Badge from '../../components/ui/Badge';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 const EditTransactionModal = ({ isOpen, onClose, transaction, onTransactionUpdated }) => {
   const { showToast } = useToast();
+  const { isSubmitting, runWithGuard } = useSubmitGuard();
   let authContext = {};
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -191,10 +193,12 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onTransactionUpdat
     }
 
     try {
-      await updateTransaction(transaction._id, dataToSubmit);
-      showToast('Transaction updated successfully', 'success');
-      onTransactionUpdated();
-      onClose();
+      await runWithGuard(async ({ idempotencyKey }) => {
+        await updateTransaction(transaction._id, dataToSubmit, { headers: { 'Idempotency-Key': idempotencyKey } });
+        showToast('Transaction updated successfully', 'success');
+        onTransactionUpdated();
+        onClose();
+      });
     } catch (err) {
       setError(err.message || 'Failed to update transaction.');
       console.error(err);
@@ -390,8 +394,8 @@ const EditTransactionModal = ({ isOpen, onClose, transaction, onTransactionUpdat
           <button type="button" className="fs-btn fs-btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="fs-btn fs-btn-primary">
-            Save Changes
+          <button type="submit" className="fs-btn fs-btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       </form>

@@ -4,7 +4,9 @@ const mongoose = require('mongoose');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { NotFoundError, ForbiddenError, ConflictError } = require('../utils/errors');
 const CreditCard = require('../models/CreditCard');
 const CardTransaction = require('../models/CardTransaction');
@@ -156,7 +158,7 @@ router.get('/plans', auth, asyncHandler(async (req, res) => {
 /**
  * Saves a debt payoff plan.
  */
-router.post('/plans', auth, validate({ body: savePlanSchema }), asyncHandler(async (req, res) => {
+router.post('/plans', auth, validate({ body: savePlanSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -170,10 +172,8 @@ router.post('/plans', auth, validate({ body: savePlanSchema }), asyncHandler(asy
     }
   }
 
-  const session = await mongoose.startSession();
   try {
-    let newPlan;
-    await session.withTransaction(async () => {
+    const newPlan = await executeInTransaction(async (session) => {
       // Deactivate any previously active plan atomically
       await DebtPayoffPlan.updateMany(
         { user: req.effectiveUserId, isActive: true, deletedAt: null },
@@ -181,14 +181,18 @@ router.post('/plans', auth, validate({ body: savePlanSchema }), asyncHandler(asy
         { session }
       );
 
-      newPlan = new DebtPayoffPlan({
+      const doc = new DebtPayoffPlan({
         ...validatedBody,
         user: req.effectiveUserId,
         monthlyBudgetInPiastres: toPiastres(validatedBody.monthlyBudget),
         isActive: true,
       });
-      await newPlan.save({ session });
-    });
+      await doc.save({ session });
+      if (res.locals.completeIdempotency) {
+        await res.locals.completeIdempotency(session, 201, doc);
+      }
+      return doc;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
     res.status(201).json(newPlan);
   } catch (err) {
     if (
@@ -199,8 +203,6 @@ router.post('/plans', auth, validate({ body: savePlanSchema }), asyncHandler(asy
       throw new ConflictError('Another debt payoff plan is currently being activated. Please retry.');
     }
     throw err;
-  } finally {
-    await session.endSession();
   }
 }));
 

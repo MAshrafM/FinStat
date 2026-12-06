@@ -2,8 +2,10 @@
 import React, { useState, useEffect } from 'react';
 import Modal from '../../components/Modal';
 import { updateCard } from '../../services/creditCardService';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
+  const { isSubmitting, runWithGuard } = useSubmitGuard();
   const [formData, setFormData] = useState({
     name: '',
     bank: '',
@@ -54,7 +56,10 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
         billingCycleDay: day,
       };
 
-      const res = await updateCard(card._id, dataToSubmit);
+      const res = await runWithGuard(({ idempotencyKey }) =>
+        updateCard(card._id, dataToSubmit, { headers: { 'Idempotency-Key': idempotencyKey } })
+      );
+      if (res === undefined) return;
       if (res && res.msg && !res._id) {
         setError(res.msg);
         return;
@@ -135,8 +140,8 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
           <button type="button" className="fs-btn fs-btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="fs-btn fs-btn-primary">
-            Save Changes
+          <button type="submit" className="fs-btn fs-btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       </form>

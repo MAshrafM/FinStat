@@ -9,6 +9,7 @@ import { getCurrencyPrice } from '../../services/currencyService';
 import { useToast } from '../../context/ToastContext';
 import { Button, Badge } from '../../components/ui';
 import ProtectedAction from '../../components/common/ProtectedAction';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 export const CURRENCY_OPTIONS = [
   { code: 'EGP', label: 'EGP (Egyptian Pound)' },
@@ -46,6 +47,7 @@ const ExpenditureForm = ({
 }) => {
   const { showToast, addToast } = useToast();
   const notify = showToast || addToast;
+  const { isSubmitting, runWithGuard } = useSubmitGuard();
   const categoryChipsRef = useRef([]);
 
   // Currency and FX state
@@ -344,7 +346,7 @@ const ExpenditureForm = ({
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const isForeign = currency !== 'EGP';
     let value = parseFloat(transactionValue);
@@ -421,7 +423,9 @@ const ExpenditureForm = ({
       dataToSubmit.splits = [];
     }
 
-    onSubmit(dataToSubmit);
+    await runWithGuard(async ({ idempotencyKey }) => {
+      await onSubmit(dataToSubmit, { headers: { 'Idempotency-Key': idempotencyKey } });
+    });
   };
 
   return (
@@ -990,8 +994,8 @@ const ExpenditureForm = ({
             Cancel
           </Button>
           <ProtectedAction tooltip="View-only access">
-            <Button type="submit" variant="primary">
-              {mode === 'create' ? 'Create New Log' : 'Save Changes'}
+            <Button type="submit" variant="primary" disabled={isSubmitting}>
+              {isSubmitting ? 'Saving...' : mode === 'create' ? 'Create New Log' : 'Save Changes'}
             </Button>
           </ProtectedAction>
         </div>

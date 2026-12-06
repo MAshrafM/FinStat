@@ -72,6 +72,11 @@ const UserSchema = new mongoose.Schema({
         default: null,
         index: true,
     },
+    ledgerVersion: {
+        type: Number,
+        default: 0,
+        select: false,
+    },
     createdAt: {
         type: Date,
         default: Date.now,

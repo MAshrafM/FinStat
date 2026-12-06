@@ -4,8 +4,10 @@ const router = express.Router();
 const Certificate = require('../models/Certificate');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
-const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
+const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const {
   createSchema,
   updateSchema,
@@ -111,7 +113,7 @@ router.get('/', auth, validate({ query: listQuerySchema }), asyncHandler(async (
 
 // @route   POST api/certificates
 // @desc    Create a new certificate
-router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -124,26 +126,35 @@ router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req
     maturityDateDerived = true;
   }
 
-  const newCertificate = new Certificate({
-    ...validatedBody,
-    maturityDate,
-    maturityDateDerived,
-    user: req.effectiveUserId,
-    amountInPiastres: toPiastres(validatedBody.amount),
-  });
-  await newCertificate.save();
-  await createExpenditureFromCertificatePurchase({
-    certificate: newCertificate,
-    sourceAccount: validatedBody.sourceAccount,
-    user: req.effectiveUserId,
-  });
+  const enriched = await executeInTransaction(async (session) => {
+    const doc = new Certificate({
+      ...validatedBody,
+      maturityDate,
+      maturityDateDerived,
+      user: req.effectiveUserId,
+      amountInPiastres: toPiastres(validatedBody.amount),
+    });
+    await doc.save({ session });
+    await createExpenditureFromCertificatePurchase({
+      certificate: doc,
+      sourceAccount: validatedBody.sourceAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+    const payload = enrichCertificate(doc);
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, payload);
+    }
+    return payload;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
-  res.status(201).json(enrichCertificate(newCertificate));
+  res.status(201).json(enriched);
 }));
 
 // @route   POST api/certificates/payout-due
 // @desc    Process all due interest payouts for the current user's active certificates
-router.post('/payout-due', auth, asyncHandler(async (req, res) => {
+router.post('/payout-due', auth, idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -180,9 +191,11 @@ router.post('/payout-due', auth, asyncHandler(async (req, res) => {
         }
 
         const payout = await disburseCertificatePayout(cert, { payoutDate: nextDue });
-        processedCount += 1;
-        totalDisbursedEgp = Number((totalDisbursedEgp + payout.amount).toFixed(2));
-        payouts.push(payout);
+        if (payout && !payout.skipped) {
+          processedCount += 1;
+          totalDisbursedEgp = Number((totalDisbursedEgp + payout.amount).toFixed(2));
+          payouts.push(payout);
+        }
       }
     } catch (err) {
       console.error(`[ManualPayout] Error disbursing for cert ${cert._id}:`, err.message);
@@ -244,7 +257,7 @@ router.get('/:id/accrued-interest', auth, validate({ params: paramsSchema }), as
 
 // @route   POST api/certificates/:id/payout
 // @desc    Manually process a periodic interest payout for a certificate
-router.post('/:id/payout', auth, validate({ params: paramsSchema, body: payoutSchema }), asyncHandler(async (req, res) => {
+router.post('/:id/payout', auth, validate({ params: paramsSchema, body: payoutSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -268,58 +281,98 @@ router.post('/:id/payout', auth, validate({ params: paramsSchema, body: payoutSc
     payoutDate: validatedBody.payoutDate,
     amount: validatedBody.amount,
     destinationAccount: validatedBody.destinationAccount || 'Bank',
+    onBeforeCommit: res.locals.completeIdempotency
+      ? async (session, payload) => {
+          const responseBody = {
+            success: true,
+            message: `Interest payout of ${payload.amount} EGP processed successfully into ${payload.destinationAccount}`,
+            payout: {
+              certificateId: payload.certificateId,
+              certificateName: payload.certificateName,
+              amount: payload.amount,
+              payoutDate: payload.payoutDate,
+              destinationAccount: payload.destinationAccount,
+              expenditureId: payload.expenditureId,
+            },
+            certificate: enrichCertificate(payload.certificate),
+          };
+          await res.locals.completeIdempotency(session, 200, responseBody);
+        }
+      : null,
   });
 
+  if (payout && payout.skipped) {
+    throw new ConflictError('Interest payout already disbursed for this cycle');
+  }
+
+  const updatedCert = payout.certificate || certificate;
   res.json({
     success: true,
     message: `Interest payout of ${payout.amount} EGP processed successfully into ${payout.destinationAccount}`,
-    payout,
-    certificate: enrichCertificate(certificate),
+    payout: {
+      certificateId: payout.certificateId,
+      certificateName: payout.certificateName,
+      amount: payout.amount,
+      payoutDate: payout.payoutDate,
+      destinationAccount: payout.destinationAccount,
+      expenditureId: payout.expenditureId,
+    },
+    certificate: enrichCertificate(updatedCert),
   });
 }));
 
 // @route   POST api/certificates/:id/withdraw
 // @desc    Mark certificate as withdrawn with live payout impact recorded
-router.post('/:id/withdraw', auth, validate({ params: paramsSchema, body: withdrawSchema }), asyncHandler(async (req, res) => {
+router.post('/:id/withdraw', auth, validate({ params: paramsSchema, body: withdrawSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  const certificate = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!certificate) {
-    throw new NotFoundError('Certificate not found');
-  }
+  const responseBody = await executeInTransaction(async (session) => {
+    const doc = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!doc) {
+      throw new NotFoundError('Certificate not found');
+    }
 
-  const withdrawalDate = validatedBody.withdrawalDate ? new Date(validatedBody.withdrawalDate) : new Date();
-  const accrualAtWithdrawal = calculateAccruedInterest(certificate, withdrawalDate);
+    const withdrawalDate = validatedBody.withdrawalDate ? new Date(validatedBody.withdrawalDate) : new Date();
+    const accrual = calculateAccruedInterest(doc, withdrawalDate);
 
-  certificate.status = 'withdrawn';
-  certificate.withdrawalDate = withdrawalDate;
-  if (validatedBody.withdrawalReason) {
-    certificate.withdrawalReason = validatedBody.withdrawalReason;
-  }
+    doc.status = 'withdrawn';
+    doc.withdrawalDate = withdrawalDate;
+    if (validatedBody.withdrawalReason) {
+      doc.withdrawalReason = validatedBody.withdrawalReason;
+    }
 
-  await certificate.save();
+    await doc.save({ session });
 
-  const principalInPiastres = certificate.amountInPiastres || toPiastres(certificate.amount);
-  const earnedInterestInPiastres = accrualAtWithdrawal?.accruedInterestInPiastres || toPiastres(accrualAtWithdrawal?.accruedInterest || 0);
-  const totalPayoutInPiastres = principalInPiastres + earnedInterestInPiastres;
+    const principalInPiastres = doc.amountInPiastres || toPiastres(doc.amount);
+    const earnedInterestInPiastres = accrual?.accruedInterestInPiastres || toPiastres(accrual?.accruedInterest || 0);
+    const totalPayoutInPiastres = principalInPiastres + earnedInterestInPiastres;
 
-  await createExpenditureFromCertificatePayout(
-    certificate,
-    totalPayoutInPiastres,
-    validatedBody.destinationAccount,
-    req.effectiveUserId
-  );
+    await createExpenditureFromCertificatePayout(
+      doc,
+      totalPayoutInPiastres,
+      validatedBody.destinationAccount,
+      req.effectiveUserId,
+      session
+    );
+
+    const payload = {
+      msg: 'Certificate marked as withdrawn',
+      certificate: enrichCertificate(doc),
+      accrualAtWithdrawal: accrual,
+    };
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 200, payload);
+    }
+    return payload;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
 
-  res.json({
-    msg: 'Certificate marked as withdrawn',
-    certificate: enrichCertificate(certificate),
-    accrualAtWithdrawal,
-  });
+  res.json(responseBody);
 }));
 
 // @route   PUT api/certificates/:id
@@ -331,38 +384,43 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  let certificate = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!certificate) {
-    throw new NotFoundError('Certificate not found');
-  }
-
-  const updateData = { ...validatedBody };
-  if (validatedBody.amount !== undefined) {
-    updateData.amountInPiastres = toPiastres(validatedBody.amount);
-  }
-  if (validatedBody.maturityDate !== undefined) {
-    updateData.maturityDateDerived = false;
-  } else if (validatedBody.startDate !== undefined || validatedBody.period !== undefined) {
-    const targetStartDate = validatedBody.startDate !== undefined ? validatedBody.startDate : certificate.startDate;
-    const targetPeriod = validatedBody.period !== undefined ? validatedBody.period : certificate.period;
-    if (certificate.maturityDateDerived !== false) {
-      updateData.maturityDate = addMonthsClamped(targetStartDate, Number(targetPeriod));
-      updateData.maturityDateDerived = true;
+  const certificate = await executeInTransaction(async (session) => {
+    const existing = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!existing) {
+      throw new NotFoundError('Certificate not found');
     }
-  }
 
-  certificate = await Certificate.findOneAndUpdate(
-    { _id: id, user: req.effectiveUserId, deletedAt: null },
-    updateData,
-    { new: true, runValidators: true }
-  );
-  if (certificate.linkedPurchaseExpenditureId) {
-    await syncCertificatePurchaseExpenditure({
-      certificate,
-      updateData: validatedBody,
-      user: req.effectiveUserId,
-    });
-  }
+    const updateData = { ...validatedBody };
+    if (validatedBody.amount !== undefined) {
+      updateData.amountInPiastres = toPiastres(validatedBody.amount);
+    }
+    if (validatedBody.maturityDate !== undefined) {
+      updateData.maturityDateDerived = false;
+    } else if (validatedBody.startDate !== undefined || validatedBody.period !== undefined) {
+      const targetStartDate = validatedBody.startDate !== undefined ? validatedBody.startDate : existing.startDate;
+      const targetPeriod = validatedBody.period !== undefined ? validatedBody.period : existing.period;
+      if (existing.maturityDateDerived !== false) {
+        updateData.maturityDate = addMonthsClamped(targetStartDate, Number(targetPeriod));
+        updateData.maturityDateDerived = true;
+      }
+    }
+
+    const updated = await Certificate.findOneAndUpdate(
+      { _id: id, user: req.effectiveUserId, deletedAt: null },
+      updateData,
+      { new: true, runValidators: true, session }
+    );
+    if (updated.linkedPurchaseExpenditureId) {
+      await syncCertificatePurchaseExpenditure({
+        certificate: updated,
+        updateData: validatedBody,
+        user: req.effectiveUserId,
+        session,
+      });
+    }
+
+    return updated;
+  }, { userId: req.effectiveUserId });
 
   invalidatePortfolioCache(req.effectiveUserId);
   res.json(enrichCertificate(certificate));
@@ -375,17 +433,21 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const certificate = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!certificate) {
-    throw new NotFoundError('Certificate not found');
-  }
-  if (certificate.linkedPurchaseExpenditureId) {
-    await reverseIncomeExpenditure(certificate.linkedPurchaseExpenditureId, req.effectiveUserId);
-  }
-  if (certificate.linkedExpenditureId) {
-    await reverseIncomeExpenditure(certificate.linkedExpenditureId, req.effectiveUserId);
-  }
-  await certificate.softDelete();
+
+  await executeInTransaction(async (session) => {
+    const certificate = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!certificate) {
+      throw new NotFoundError('Certificate not found');
+    }
+    if (certificate.linkedPurchaseExpenditureId) {
+      await reverseIncomeExpenditure(certificate.linkedPurchaseExpenditureId, req.effectiveUserId, session);
+    }
+    if (certificate.linkedExpenditureId) {
+      await reverseIncomeExpenditure(certificate.linkedExpenditureId, req.effectiveUserId, session);
+    }
+    await certificate.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Certificate deleted successfully' });
 }));
@@ -397,16 +459,22 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const certificate = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } });
-  if (!certificate) {
-    throw new NotFoundError('Soft-deleted certificate not found');
-  }
-  await certificate.restore();
-  await createExpenditureFromCertificatePurchase({
-    certificate,
-    sourceAccount: certificate.sourceAccount,
-    user: req.effectiveUserId,
-  });
+
+  const certificate = await executeInTransaction(async (session) => {
+    const doc = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }).session(session);
+    if (!doc) {
+      throw new NotFoundError('Soft-deleted certificate not found');
+    }
+    await doc.restore(session);
+    await createExpenditureFromCertificatePurchase({
+      certificate: doc,
+      sourceAccount: doc.sourceAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+    return doc;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Certificate restored successfully', certificate: enrichCertificate(certificate) });
 }));

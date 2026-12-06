@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const ledgerService = require('../services/ledgerService');
 const {
@@ -60,19 +61,22 @@ router.get('/', auth, validate({ query: querySchema }), asyncHandler(async (req,
 
 // @route   POST api/expenditures
 // @desc    Create a new expenditure log and propagate running balances
-router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
   const createdDoc = await ledgerService.createExpenditure({
     userId: req.effectiveUserId,
     data: getValidated(req, 'body'),
     userRole: req.user?.role,
     canModify: req.canModify,
+    onBeforeCommit: res.locals.completeIdempotency
+      ? (session, doc) => res.locals.completeIdempotency(session, 201, doc)
+      : null,
   });
   res.status(201).json(createdDoc);
 }));
 
 // @route   POST api/expenditures/bulk-category
 // @desc    Bulk update category for selected expenditures [GAP-008]
-router.post('/bulk-category', auth, validate({ body: bulkCategorySchema }), asyncHandler(async (req, res) => {
+router.post('/bulk-category', auth, validate({ body: bulkCategorySchema }), idempotency, asyncHandler(async (req, res) => {
   const { ids, category } = getValidated(req, 'body');
   const result = await ledgerService.bulkUpdateCategory({
     userId: req.effectiveUserId,
@@ -85,12 +89,15 @@ router.post('/bulk-category', auth, validate({ body: bulkCategorySchema }), asyn
 
 // @route   POST api/expenditures/bulk-delete
 // @desc    Bulk soft-delete expenditures and revert balance propagation within an ACID transaction [GAP-008]
-router.post('/bulk-delete', auth, validate({ body: bulkDeleteSchema }), asyncHandler(async (req, res) => {
+router.post('/bulk-delete', auth, validate({ body: bulkDeleteSchema }), idempotency, asyncHandler(async (req, res) => {
   const { ids } = getValidated(req, 'body');
   const result = await ledgerService.bulkDeleteExpenditures({
     userId: req.effectiveUserId,
     ids,
     canModify: req.canModify,
+    onBeforeCommit: res.locals.completeIdempotency
+      ? (session, payload) => res.locals.completeIdempotency(session, 200, payload)
+      : null,
   });
   res.json(result);
 }));
@@ -122,7 +129,7 @@ router.get('/bills', auth, asyncHandler(async (req, res) => {
 
 // @route   POST api/expenditures/bills
 // @desc    Create a new recurring bill schedule
-router.post('/bills', auth, validate({ body: createRecurringBillSchema }), asyncHandler(async (req, res) => {
+router.post('/bills', auth, validate({ body: createRecurringBillSchema }), idempotency, asyncHandler(async (req, res) => {
   const result = await ledgerService.createRecurringBill({
     userId: req.effectiveUserId,
     data: getValidated(req, 'body'),
@@ -169,13 +176,16 @@ router.delete('/bills/:id', auth, validate({ params: paramsSchema }), asyncHandl
 
 // @route   POST api/expenditures/bills/:id/pay
 // @desc    Atomically pay a recurring bill, create expenditure, propagate balance, and advance schedule
-router.post('/bills/:id/pay', auth, validate({ params: paramsSchema, body: payRecurringBillSchema }), asyncHandler(async (req, res) => {
+router.post('/bills/:id/pay', auth, validate({ params: paramsSchema, body: payRecurringBillSchema }), idempotency, asyncHandler(async (req, res) => {
   const { id } = getValidated(req, 'params');
   const result = await ledgerService.payRecurringBill({
     userId: req.effectiveUserId,
     id,
     data: getValidated(req, 'body'),
     canModify: req.canModify,
+    onBeforeCommit: res.locals.completeIdempotency
+      ? (session, payload) => res.locals.completeIdempotency(session, 200, payload)
+      : null,
   });
   res.json(result);
 }));

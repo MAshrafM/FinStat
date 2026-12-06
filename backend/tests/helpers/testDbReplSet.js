@@ -9,12 +9,37 @@ const defaultWindowsBinary = 'C:\\Program Files\\MongoDB\\Server\\8.2\\bin\\mong
 const systemBinary = process.env.MONGOMS_SYSTEM_BINARY || (fs.existsSync(defaultWindowsBinary) ? defaultWindowsBinary : undefined);
 
 /**
- * Connect to an in-memory single-node MongoDB Replica Set instance.
+ * Builds a worker-isolated MongoDB URI when connecting to a shared CI replica set.
+ * Appends `_w<JEST_WORKER_ID>` to the database name so parallel Jest workers never collide.
+ */
+function resolveExternalReplSetUri(rawUri) {
+  const workerId = process.env.JEST_WORKER_ID || '1';
+  try {
+    const parsed = new URL(rawUri);
+    const baseDb = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname.slice(1) : 'finstat_test';
+    parsed.pathname = `/${baseDb}_w${workerId}`;
+    return parsed.toString();
+  } catch {
+    return rawUri;
+  }
+}
+
+/**
+ * Connect to an external replica set (`process.env.MONGO_URI`, e.g. in CI)
+ * or an in-memory single-node MongoDB Replica Set instance locally.
  * Supports multi-document ACID transactions with minimal overhead.
  */
 async function connect() {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
+  }
+
+  if (process.env.MONGO_URI) {
+    const uri = resolveExternalReplSetUri(process.env.MONGO_URI);
+    await mongoose.connect(uri, {
+      autoIndex: true,
+    });
+    return uri;
   }
 
   const replSetOptions = {

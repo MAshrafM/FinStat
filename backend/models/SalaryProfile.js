@@ -176,5 +176,13 @@ SalaryProfileSchema.methods.getMonthlyGrossEstimate = function () {
 SalaryProfileSchema.index({ user: 1, isDefault: 1 });
 SalaryProfileSchema.index({ user: 1, active: 1 });
 SalaryProfileSchema.index({ user: 1, deletedAt: 1 });
+SalaryProfileSchema.index(
+  { user: 1 },
+  {
+    unique: true,
+    name: 'unique_default_active_salary_profile',
+    partialFilterExpression: { active: true, isDefault: true, deletedAt: null },
+  }
+);
 
 module.exports = mongoose.model('SalaryProfile', SalaryProfileSchema);

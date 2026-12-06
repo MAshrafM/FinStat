@@ -13,6 +13,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { Loading, Badge } from '../../components/ui';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 import {
   useChartPalette,
   useChartTheme,
@@ -140,6 +141,7 @@ const CertificateDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { runWithGuard: runWithDeleteGuard } = useSubmitGuard();
 
   const [cert, setCert] = useState(null);
   const [liveAccrual, setLiveAccrual] = useState(null);
@@ -251,10 +253,12 @@ const CertificateDetailPage = () => {
 
   const handleConfirmDelete = async () => {
     try {
-      await deleteCertificate(id);
-      showToast('Certificate deleted successfully', 'success');
-      setShowDeleteModal(false);
-      navigate('/certificates');
+      await runWithDeleteGuard(async ({ idempotencyKey }) => {
+        await deleteCertificate(id, { headers: { 'Idempotency-Key': idempotencyKey } });
+        showToast('Certificate deleted successfully', 'success');
+        setShowDeleteModal(false);
+        navigate('/certificates');
+      });
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to delete certificate', 'error');
     }

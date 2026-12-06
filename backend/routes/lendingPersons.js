@@ -6,7 +6,9 @@ const Loan = require('../models/Loan');
 const { getPersonAggregate } = require('../services/lendingService');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
 const { getValidated } = require('../utils/requestHelpers');
 const { paramsIdSchema } = require('../validationSchemas/commonSchemas');
@@ -30,15 +32,27 @@ router.post(
   '/',
   auth,
   validate({ body: createPersonSchema }),
+  idempotency,
   asyncHandler(async (req, res) => {
     checkCanModify(req);
     const body = getValidated(req, 'body');
 
-    const person = await Person.create({
-      user: req.effectiveUserId,
-      name: body.name,
-      note: body.note || '',
-    });
+    const person = await executeInTransaction(async (session) => {
+      const [created] = await Person.create(
+        [
+          {
+            user: req.effectiveUserId,
+            name: body.name,
+            note: body.note || '',
+          },
+        ],
+        { session }
+      );
+      if (res.locals.completeIdempotency) {
+        await res.locals.completeIdempotency(session, 201, { success: true, data: created });
+      }
+      return created;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
 
     res.status(201).json({
       success: true,

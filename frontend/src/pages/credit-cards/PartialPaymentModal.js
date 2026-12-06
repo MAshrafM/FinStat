@@ -3,8 +3,10 @@ import React, { useState, useEffect } from 'react';
 import Modal from '../../components/Modal';
 import { makePartialPayment } from '../../services/creditCardService';
 import { formatCurrency } from '../../utils/formatters';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 const PartialPaymentModal = ({ isOpen, onClose, transaction, onPaymentMade }) => {
+  const { isSubmitting, runWithGuard, resetKey } = useSubmitGuard();
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentSource, setPaymentSource] = useState('Bank');
   const [createExpenditure, setCreateExpenditure] = useState(true);
@@ -14,8 +16,9 @@ const PartialPaymentModal = ({ isOpen, onClose, transaction, onPaymentMade }) =>
     if (isOpen) {
       setPaymentAmount('');
       setError('');
+      resetKey();
     }
-  }, [isOpen, transaction?._id]);
+  }, [isOpen, transaction?._id, resetKey]);
 
   if (!transaction) return null;
 
@@ -45,14 +48,19 @@ const PartialPaymentModal = ({ isOpen, onClose, transaction, onPaymentMade }) =>
     }
 
     try {
-      await makePartialPayment({
-        transactionId: transaction._id,
-        amount,
-        paymentSource,
-        createExpenditure,
+      await runWithGuard(async ({ idempotencyKey }) => {
+        await makePartialPayment(
+          {
+            transactionId: transaction._id,
+            amount,
+            paymentSource,
+            createExpenditure,
+          },
+          { headers: { 'Idempotency-Key': idempotencyKey } }
+        );
+        onPaymentMade();
+        onClose();
       });
-      onPaymentMade();
-      onClose();
     } catch (err) {
       setError(err.message || 'Failed to make payment.');
       console.error(err);
@@ -156,8 +164,8 @@ const PartialPaymentModal = ({ isOpen, onClose, transaction, onPaymentMade }) =>
           <button type="button" className="fs-btn fs-btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="fs-btn fs-btn-primary">
-            Submit Settlement Payment
+          <button type="submit" className="fs-btn fs-btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Submitting...' : 'Submit Settlement Payment'}
           </button>
         </div>
       </form>

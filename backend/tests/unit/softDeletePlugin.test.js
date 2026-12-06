@@ -1,7 +1,7 @@
 // backend/tests/unit/softDeletePlugin.test.js
 const mongoose = require('mongoose');
 const softDeletePlugin = require('../../utils/softDeletePlugin');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 
 const { hasDeletedAtCondition } = softDeletePlugin;
 

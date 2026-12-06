@@ -18,9 +18,9 @@ const AddTradePage = () => {
     type: prefill.type || (prefill.action ? (prefill.action.toUpperCase() === 'SELL' ? 'Sell' : 'Buy') : 'Buy'),
   };
 
-  const handleFormSubmit = async (formData) => {
+  const handleFormSubmit = async (formData, requestOptions = {}) => {
     try {
-      await createTrade(formData);
+      await createTrade(formData, requestOptions);
       if (notify) notify('Trade created successfully!', 'success');
       navigate('/trades');
     } catch (err) {

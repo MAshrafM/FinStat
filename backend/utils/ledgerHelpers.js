@@ -1,8 +1,10 @@
 // backend/utils/ledgerHelpers.js
 const mongoose = require('mongoose');
 const Expenditure = require('../models/Expenditure');
+const User = require('../models/User');
 const { BadRequestError } = require('./errors');
 const { toPiastres } = require('./currencyUtils');
+const { logger } = require('./logger');
 
 /**
  * Normalizes paymentMethod / account string to lowercase account key.
@@ -258,40 +260,76 @@ const propagateBalanceChanges = async (userId, deltas, date, excludeId = null, s
 };
 
 /**
- * Executes a work function inside a MongoDB transaction when supported by the cluster,
- * or runs directly as fallback for standalone MongoDB instances.
+ * Acquires a per-user serialized ledger write lock inside an active MongoDB transaction
+ * by incrementing `User.ledgerVersion`. Concurrent transactions for the same user
+ * immediately trigger a WriteConflict (TransientTransactionError) and retry serially.
+ *
+ * @param {string|mongoose.Types.ObjectId} userId
+ * @param {mongoose.ClientSession} session
+ * @returns {Promise<void>}
+ */
+const acquireUserLedgerLock = async (userId, session) => {
+  if (!userId || !session) return;
+  await User.findOneAndUpdate(
+    { _id: userId },
+    { $inc: { ledgerVersion: 1 } },
+    { session, new: true, projection: { _id: 1, ledgerVersion: 1 } }
+  );
+};
+
+/**
+ * Executes a work function inside an ACID MongoDB replica-set transaction using
+ * `session.withTransaction()` (automatic retries for TransientTransactionError &
+ * UnknownTransactionCommitResult). Fails closed on unsupported topologies.
+ *
  * @param {Function} workFn - async (session) => result
+ * @param {Object} [options={}]
+ * @param {string|mongoose.Types.ObjectId|null} [options.userId=null] - User ID for per-user ledger serialization
+ * @param {boolean} [options.acquireLedgerLock=Boolean(userId)] - Whether to increment User.ledgerVersion at tx start
  * @returns {Promise<any>}
  */
-const executeInTransaction = async (workFn) => {
-  let session = null;
+const executeInTransaction = async (workFn, options = {}) => {
+  const { userId = null, acquireLedgerLock = Boolean(userId) } = options;
+  const session = await mongoose.startSession();
+  let attempt = 0;
+  let result;
+
   try {
-    session = await mongoose.startSession();
-    session.startTransaction();
-    const result = await workFn(session);
-    await session.commitTransaction();
+    await session.withTransaction(
+      async () => {
+        attempt += 1;
+        if (attempt > 1) {
+          logger.warn(
+            { attempt, userId: userId ? String(userId) : null },
+            'Retrying MongoDB transaction after transient conflict'
+          );
+        }
+        if (acquireLedgerLock && userId) {
+          await acquireUserLedgerLock(userId, session);
+        }
+        result = await workFn(session);
+      },
+      {
+        readConcern: { level: 'snapshot' },
+        writeConcern: { w: 'majority' },
+        readPreference: 'primary',
+      }
+    );
     return result;
   } catch (error) {
-    const isUnsupportedTopology =
-      error.code === 20 ||
-      (error.message && error.message.includes('Transaction numbers are only allowed on a replica set member'));
-
-    if (session) {
-      try {
-        await session.abortTransaction();
-      } catch (abortErr) {
-        // Suppress abort error
-      }
-    }
-
-    if (isUnsupportedTopology) {
-      return await workFn(null);
-    }
+    logger.error(
+      {
+        err: error,
+        attempt,
+        userId: userId ? String(userId) : null,
+        errorCode: error?.code,
+        errorLabels: error?.errorLabels,
+      },
+      'MongoDB transaction aborted'
+    );
     throw error;
   } finally {
-    if (session) {
-      await session.endSession();
-    }
+    await session.endSession();
   }
 };
 
@@ -303,5 +341,6 @@ module.exports = {
   calculatePreviousBalance,
   propagateBalanceChange,
   propagateBalanceChanges,
+  acquireUserLedgerLock,
   executeInTransaction,
 };

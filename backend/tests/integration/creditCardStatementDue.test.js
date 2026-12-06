@@ -1,13 +1,11 @@
 // backend/tests/integration/creditCardStatementDue.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { generateAccessToken } = require('../../utils/tokenUtils');
 const app = require('../../server');
 const User = require('../../models/User');
 const CreditCard = require('../../models/CreditCard');
 const CardTransaction = require('../../models/CardTransaction');
-const CardPayment = require('../../models/CardPayment');
 
 jest.setTimeout(60000);
 

@@ -39,15 +39,25 @@ async function runDailyForexRevaluation() {
       const utcMidnight = new Date();
       utcMidnight.setUTCHours(0, 0, 0, 0);
 
-      await ForexRateHistory.findOneAndUpdate(
-        { baseCurrency: 'EGP', date: utcMidnight },
-        {
-          rates,
-          source: rateSource,
-          updatedAt: new Date(),
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-      );
+      const upsertFilter = { baseCurrency: 'EGP', date: utcMidnight };
+      const upsertUpdate = {
+        rates,
+        source: rateSource,
+        updatedAt: new Date(),
+      };
+      try {
+        await ForexRateHistory.findOneAndUpdate(upsertFilter, upsertUpdate, {
+          upsert: true,
+          new: true,
+          setDefaultsOnInsert: true,
+        });
+      } catch (upsertErr) {
+        if (upsertErr.code === 11000 || upsertErr.codeName === 'DuplicateKey' || (upsertErr.message && upsertErr.message.includes('E11000'))) {
+          await ForexRateHistory.findOneAndUpdate(upsertFilter, upsertUpdate, { new: true });
+        } else {
+          throw upsertErr;
+        }
+      }
       console.log(`[ForexRevaluationJob] Stored daily rate snapshot for UTC date ${utcMidnight.toISOString().split('T')[0]}`);
     }
 

@@ -3,6 +3,7 @@ const Certificate = require('../models/Certificate');
 const { createExpenditureFromCertificateInterest } = require('../utils/incomeBridge');
 const { addMonthsClamped } = require('../utils/interestAccrual');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 
 /**
  * Calculates periodic interest amount for a certificate based on its payoutInterval.
@@ -80,6 +81,9 @@ function calculateNextDuePayout(cert) {
 async function disburseCertificatePayout(cert, options = {}) {
   const { nextDue } = calculateNextDuePayout(cert);
   const payoutDate = options.payoutDate ? new Date(options.payoutDate) : nextDue;
+  if (!payoutDate || isNaN(payoutDate.getTime())) {
+    throw new Error('Valid payoutDate is required');
+  }
   const interestAmount = options.amount !== undefined ? Number(options.amount) : calculatePeriodicInterest(cert);
 
   if (interestAmount <= 0) {
@@ -87,44 +91,84 @@ async function disburseCertificatePayout(cert, options = {}) {
   }
 
   const destinationAccount = options.destinationAccount || 'Bank';
+  const piastres = Math.round(interestAmount * 100);
+  const maturityDate = cert.maturityDate ? new Date(cert.maturityDate) : null;
+  const expectedLastPayout = cert.lastPayoutDate ? new Date(cert.lastPayoutDate) : null;
+  const payoutKey = options.payoutKey || `cert_payout:${cert._id}:${payoutDate.toISOString().slice(0, 10)}`;
 
   console.log(
     `[CertificatePayoutJob] Disbursing payout for cert "${cert.name}" (${cert._id}): ${interestAmount} EGP (payoutDate: ${payoutDate.toISOString()}, account: ${destinationAccount})`
   );
 
-  const expenditure = await createExpenditureFromCertificateInterest({
-    certificate: cert,
-    interestAmount,
-    payoutDate,
-    destinationAccount,
-    user: cert.user,
-  });
+  let txResult;
+  try {
+    txResult = await executeInTransaction(async (session) => {
+      const claimFilter = {
+        _id: cert._id,
+        user: cert.user,
+        status: 'active',
+        deletedAt: null,
+        ...(expectedLastPayout ? { lastPayoutDate: expectedLastPayout } : { lastPayoutDate: null }),
+      };
 
-  if (!expenditure) {
-    throw new Error('Failed to create ledger entry for certificate interest payout');
+      const updateFields = {
+        $set: {
+          lastPayoutDate: payoutDate,
+          ...(maturityDate && payoutDate >= maturityDate ? { status: 'matured' } : {}),
+        },
+        $inc: { totalInterestPaidInPiastres: piastres },
+      };
+
+      const claimedCert = await Certificate.findOneAndUpdate(claimFilter, updateFields, {
+        session,
+        new: true,
+      });
+
+      if (!claimedCert) {
+        return { skipped: true, reason: 'already_disbursed' };
+      }
+
+      const expenditure = await createExpenditureFromCertificateInterest({
+        certificate: claimedCert,
+        interestAmount,
+        payoutDate,
+        destinationAccount,
+        user: claimedCert.user,
+        payoutKey,
+        session,
+      });
+
+      if (!expenditure) {
+        throw new Error('Failed to create ledger entry for certificate interest payout');
+      }
+
+      const responsePayload = {
+        skipped: false,
+        certificateId: claimedCert._id,
+        certificateName: claimedCert.name,
+        amount: interestAmount,
+        payoutDate,
+        destinationAccount,
+        expenditureId: expenditure._id,
+        certificate: claimedCert,
+      };
+      if (typeof options.onBeforeCommit === 'function') {
+        await options.onBeforeCommit(session, responsePayload);
+      }
+      return responsePayload;
+    }, { userId: cert.user });
+  } catch (err) {
+    if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
+      return { skipped: true, reason: 'duplicate_payout_key' };
+    }
+    throw err;
   }
 
-  cert.lastPayoutDate = payoutDate;
-  const piastres = Math.round(interestAmount * 100);
-  cert.totalInterestPaidInPiastres = (cert.totalInterestPaidInPiastres || 0) + piastres;
-
-  // Check if reached maturity
-  const maturityDate = cert.maturityDate ? new Date(cert.maturityDate) : null;
-  if (maturityDate && payoutDate >= maturityDate) {
-    cert.status = 'matured';
+  if (txResult && !txResult.skipped) {
+    invalidatePortfolioCache(cert.user);
   }
 
-  await cert.save();
-  invalidatePortfolioCache(cert.user);
-
-  return {
-    certificateId: cert._id,
-    certificateName: cert.name,
-    amount: interestAmount,
-    payoutDate,
-    destinationAccount,
-    expenditureId: expenditure._id,
-  };
+  return txResult;
 }
 
 /**
@@ -207,9 +251,11 @@ async function runDailyCertificatePayouts(asOfDate = new Date()) {
           }
 
           const payout = await disburseCertificatePayout(cert, { payoutDate: nextDue });
-          results.processedCount += 1;
-          results.totalDisbursedEgp = Number((results.totalDisbursedEgp + payout.amount).toFixed(2));
-          results.payouts.push(payout);
+          if (payout && !payout.skipped) {
+            results.processedCount += 1;
+            results.totalDisbursedEgp = Number((results.totalDisbursedEgp + payout.amount).toFixed(2));
+            results.payouts.push(payout);
+          }
         }
       } catch (certErr) {
         console.error(`[CertificatePayoutJob] Error processing certificate ${cert._id}:`, certErr);

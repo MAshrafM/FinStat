@@ -2,10 +2,10 @@
 const express = require('express');
 const router = express.Router();
 const Gold = require('../models/Gold');
-const axios = require('axios');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
 const {
@@ -16,6 +16,7 @@ const {
 } = require('../validationSchemas/goldSchemas');
 const { getValidated } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
 const fxService = require('../services/fxService');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
@@ -160,27 +161,34 @@ router.get('/purchasing-power', auth, asyncHandler(async (req, res) => {
 
 // @route   POST api/golds
 // @desc    Create a new gold log
-router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
   const validatedBody = getValidated(req, 'body');
-  const newLog = new Gold({
-    ...validatedBody,
-    user: req.effectiveUserId,
-    priceInPiastres: toPiastres(validatedBody.price),
-    paidInPiastres: toPiastres(validatedBody.paid),
-    sellingPriceInPiastres: toPiastres(validatedBody.sellingPrice),
-  });
-  await newLog.save();
-  await createExpenditureFromGoldPurchase({
-    gold: newLog,
-    sourceAccount: validatedBody.sourceAccount,
-    user: req.effectiveUserId,
-  });
-  if (newLog.status === 'sold') {
-    await createExpenditureFromGoldSale(newLog, validatedBody.destinationAccount, req.effectiveUserId);
-  }
+  const newLog = await executeInTransaction(async (session) => {
+    const doc = new Gold({
+      ...validatedBody,
+      user: req.effectiveUserId,
+      priceInPiastres: toPiastres(validatedBody.price),
+      paidInPiastres: toPiastres(validatedBody.paid),
+      sellingPriceInPiastres: toPiastres(validatedBody.sellingPrice),
+    });
+    await doc.save({ session });
+    await createExpenditureFromGoldPurchase({
+      gold: doc,
+      sourceAccount: validatedBody.sourceAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+    if (doc.status === 'sold') {
+      await createExpenditureFromGoldSale(doc, validatedBody.destinationAccount, req.effectiveUserId, session);
+    }
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, doc);
+    }
+    return doc;
+  }, { userId: req.effectiveUserId });
   invalidatePortfolioCache(req.effectiveUserId);
   res.status(201).json(newLog);
 }));
@@ -205,43 +213,48 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  let log = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!log) {
-    throw new NotFoundError('Gold log not found');
-  }
+  const log = await executeInTransaction(async (session) => {
+    const existing = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!existing) {
+      throw new NotFoundError('Gold log not found');
+    }
 
-  const updateData = { ...validatedBody };
-  if (validatedBody.price !== undefined) {
-    updateData.priceInPiastres = toPiastres(validatedBody.price);
-  }
-  if (validatedBody.paid !== undefined) {
-    updateData.paidInPiastres = toPiastres(validatedBody.paid);
-  }
-  if (validatedBody.sellingPrice !== undefined) {
-    updateData.sellingPriceInPiastres = toPiastres(validatedBody.sellingPrice);
-  }
+    const updateData = { ...validatedBody };
+    if (validatedBody.price !== undefined) {
+      updateData.priceInPiastres = toPiastres(validatedBody.price);
+    }
+    if (validatedBody.paid !== undefined) {
+      updateData.paidInPiastres = toPiastres(validatedBody.paid);
+    }
+    if (validatedBody.sellingPrice !== undefined) {
+      updateData.sellingPriceInPiastres = toPiastres(validatedBody.sellingPrice);
+    }
 
-  log = await Gold.findOneAndUpdate(
-    { _id: id, user: req.effectiveUserId, deletedAt: null },
-    updateData,
-    { new: true, runValidators: true }
-  );
+    const updated = await Gold.findOneAndUpdate(
+      { _id: id, user: req.effectiveUserId, deletedAt: null },
+      updateData,
+      { new: true, runValidators: true, session }
+    );
 
-  if (log.status === 'sold' && !log.linkedExpenditureId) {
-    await createExpenditureFromGoldSale(log, validatedBody.destinationAccount, req.effectiveUserId);
-  } else if (log.status === 'hold' && log.linkedExpenditureId) {
-    await reverseIncomeExpenditure(log.linkedExpenditureId, req.effectiveUserId);
-    log.linkedExpenditureId = null;
-    await log.save();
-  }
+    if (updated.status === 'sold' && !updated.linkedExpenditureId) {
+      await createExpenditureFromGoldSale(updated, validatedBody.destinationAccount, req.effectiveUserId, session);
+    } else if (updated.status === 'hold' && updated.linkedExpenditureId) {
+      await reverseIncomeExpenditure(updated.linkedExpenditureId, req.effectiveUserId, session);
+      updated.linkedExpenditureId = null;
+      await updated.save({ session });
+    }
 
-  if (log.linkedPurchaseExpenditureId) {
-    await syncGoldPurchaseExpenditure({
-      gold: log,
-      updateData: validatedBody,
-      user: req.effectiveUserId,
-    });
-  }
+    if (updated.linkedPurchaseExpenditureId) {
+      await syncGoldPurchaseExpenditure({
+        gold: updated,
+        updateData: validatedBody,
+        user: req.effectiveUserId,
+        session,
+      });
+    }
+
+    return updated;
+  }, { userId: req.effectiveUserId });
 
   invalidatePortfolioCache(req.effectiveUserId);
   res.json(log);
@@ -254,19 +267,23 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const log = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!log) {
-    throw new NotFoundError('Gold log not found');
-  }
 
-  if (log.linkedPurchaseExpenditureId) {
-    await reverseIncomeExpenditure(log.linkedPurchaseExpenditureId, req.effectiveUserId);
-  }
-  if (log.linkedExpenditureId) {
-    await reverseIncomeExpenditure(log.linkedExpenditureId, req.effectiveUserId);
-  }
+  await executeInTransaction(async (session) => {
+    const log = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!log) {
+      throw new NotFoundError('Gold log not found');
+    }
 
-  await log.softDelete();
+    if (log.linkedPurchaseExpenditureId) {
+      await reverseIncomeExpenditure(log.linkedPurchaseExpenditureId, req.effectiveUserId, session);
+    }
+    if (log.linkedExpenditureId) {
+      await reverseIncomeExpenditure(log.linkedExpenditureId, req.effectiveUserId, session);
+    }
+
+    await log.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Log deleted successfully' });
 }));
@@ -278,19 +295,25 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const log = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } });
-  if (!log) {
-    throw new NotFoundError('Soft-deleted gold log not found');
-  }
-  await log.restore();
-  await createExpenditureFromGoldPurchase({
-    gold: log,
-    sourceAccount: log.sourceAccount,
-    user: req.effectiveUserId,
-  });
-  if (log.status === 'sold') {
-    await createExpenditureFromGoldSale(log, log.destinationAccount, req.effectiveUserId);
-  }
+
+  const log = await executeInTransaction(async (session) => {
+    const doc = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }).session(session);
+    if (!doc) {
+      throw new NotFoundError('Soft-deleted gold log not found');
+    }
+    await doc.restore(session);
+    await createExpenditureFromGoldPurchase({
+      gold: doc,
+      sourceAccount: doc.sourceAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+    if (doc.status === 'sold') {
+      await createExpenditureFromGoldSale(doc, doc.destinationAccount, req.effectiveUserId, session);
+    }
+    return doc;
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Gold log restored successfully', log });
 }));

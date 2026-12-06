@@ -6,6 +6,7 @@ const Currency = require('../models/Currency');
 const ForexRateHistory = require('../models/ForexRateHistory');
 const mongoose = require('mongoose');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
 const {
@@ -15,6 +16,7 @@ const {
 } = require('../validationSchemas/currencySchemas');
 const { getValidated } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
 const {
@@ -72,7 +74,7 @@ router.get('/', auth, asyncHandler(async (req, res) => {
 
 // @route   POST api/currency
 // @desc    Create a new currency entry and initialize valuation
-router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req, res) => {
+router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -80,41 +82,54 @@ router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req
   const code = validatedBody.currencyCode || normalizeCurrencyCode(validatedBody.name);
   const purchaseRate = validatedBody.purchaseRate || (validatedBody.amount > 0 ? Number((validatedBody.price / validatedBody.amount).toFixed(4)) : 0);
 
-  const newCurrency = new Currency({
-    ...validatedBody,
-    currencyCode: code,
-    purchaseRate,
-    user: req.effectiveUserId,
-    priceInPiastres: toPiastres(validatedBody.price),
-  });
-
-  // Attempt initial valuation against cached rates
+  let latestRateInfo = null;
   try {
-    const { rates, rateSource, isStale } = await fetchLatestRates();
-    revalueCurrencyHolding(newCurrency, rates, {
-      rateSource: validatedBody.rateSource || rateSource,
-      isStale,
-      manualRate: validatedBody.currentRate || null,
-    });
+    latestRateInfo = await fetchLatestRates();
   } catch (_err) {
-    // If live rates cannot be reached, fallback gracefully
-    newCurrency.currentRate = purchaseRate;
-    newCurrency.currentValueInPiastres = newCurrency.priceInPiastres;
-    newCurrency.unrealizedForexGainLossInPiastres = 0;
-    newCurrency.rateSource = 'fallback';
-    newCurrency.isStale = true;
+    latestRateInfo = null;
   }
 
-  await newCurrency.save();
+  const enriched = await executeInTransaction(async (session) => {
+    const doc = new Currency({
+      ...validatedBody,
+      currencyCode: code,
+      purchaseRate,
+      user: req.effectiveUserId,
+      priceInPiastres: toPiastres(validatedBody.price),
+    });
 
-  await createExpenditureFromCurrencyPurchase({
-    currency: newCurrency,
-    sourceAccount: validatedBody.sourceAccount,
-    user: req.effectiveUserId,
-  });
+    if (latestRateInfo) {
+      revalueCurrencyHolding(doc, latestRateInfo.rates, {
+        rateSource: validatedBody.rateSource || latestRateInfo.rateSource,
+        isStale: latestRateInfo.isStale,
+        manualRate: validatedBody.currentRate || null,
+      });
+    } else {
+      doc.currentRate = purchaseRate;
+      doc.currentValueInPiastres = doc.priceInPiastres;
+      doc.unrealizedForexGainLossInPiastres = 0;
+      doc.rateSource = 'fallback';
+      doc.isStale = true;
+    }
+
+    await doc.save({ session });
+
+    await createExpenditureFromCurrencyPurchase({
+      currency: doc,
+      sourceAccount: validatedBody.sourceAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+
+    const payload = enrichCurrencyHolding(doc);
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, payload);
+    }
+    return payload;
+  }, { userId: req.effectiveUserId });
 
   invalidatePortfolioCache(req.effectiveUserId);
-  res.status(201).json(enrichCurrencyHolding(newCurrency));
+  res.status(201).json(enriched);
 }));
 
 // @route   POST api/currency/revalue
@@ -203,52 +218,59 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  let currency = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!currency) {
-    throw new NotFoundError('Currency not found');
-  }
-
-  const updateData = { ...validatedBody };
-  if (validatedBody.price !== undefined) {
-    updateData.priceInPiastres = toPiastres(validatedBody.price);
-  }
-
-  // Recalculate purchaseRate if amount or price changed
-  const newAmount = validatedBody.amount ?? currency.amount;
-  const newPrice = validatedBody.price ?? currency.price;
-  if (!validatedBody.purchaseRate && newAmount > 0 && newPrice > 0) {
-    updateData.purchaseRate = Number((newPrice / newAmount).toFixed(4));
-  }
-
-  currency = await Currency.findOneAndUpdate(
-    { _id: id, user: req.effectiveUserId, deletedAt: null },
-    { $set: updateData },
-    { new: true, runValidators: true }
-  );
-  if (!currency) {
-    throw new NotFoundError('Currency not found');
-  }
-
-  // Revalue holding with new params
+  let latestRateInfo = null;
   try {
-    const { rates, rateSource, isStale } = await fetchLatestRates();
-    revalueCurrencyHolding(currency, rates, {
-      rateSource: validatedBody.rateSource || rateSource,
-      isStale,
-      manualRate: validatedBody.currentRate || null,
-    });
-    await currency.save();
+    latestRateInfo = await fetchLatestRates();
   } catch (_err) {
-    // Keep existing valuation
+    latestRateInfo = null;
   }
 
-  if (currency.linkedExpenditureId) {
-    await syncCurrencyExpenditure({
-      currency,
-      updateData: validatedBody,
-      user: req.effectiveUserId,
-    });
-  }
+  const currency = await executeInTransaction(async (session) => {
+    const existing = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!existing) {
+      throw new NotFoundError('Currency not found');
+    }
+
+    const updateData = { ...validatedBody };
+    if (validatedBody.price !== undefined) {
+      updateData.priceInPiastres = toPiastres(validatedBody.price);
+    }
+
+    const newAmount = validatedBody.amount ?? existing.amount;
+    const newPrice = validatedBody.price ?? existing.price;
+    if (!validatedBody.purchaseRate && newAmount > 0 && newPrice > 0) {
+      updateData.purchaseRate = Number((newPrice / newAmount).toFixed(4));
+    }
+
+    const updated = await Currency.findOneAndUpdate(
+      { _id: id, user: req.effectiveUserId, deletedAt: null },
+      { $set: updateData },
+      { new: true, runValidators: true, session }
+    );
+    if (!updated) {
+      throw new NotFoundError('Currency not found');
+    }
+
+    if (latestRateInfo) {
+      revalueCurrencyHolding(updated, latestRateInfo.rates, {
+        rateSource: validatedBody.rateSource || latestRateInfo.rateSource,
+        isStale: latestRateInfo.isStale,
+        manualRate: validatedBody.currentRate || null,
+      });
+      await updated.save({ session });
+    }
+
+    if (updated.linkedExpenditureId) {
+      await syncCurrencyExpenditure({
+        currency: updated,
+        updateData: validatedBody,
+        user: req.effectiveUserId,
+        session,
+      });
+    }
+
+    return updated;
+  }, { userId: req.effectiveUserId });
 
   invalidatePortfolioCache(req.effectiveUserId);
   res.json(enrichCurrencyHolding(currency));
@@ -261,15 +283,19 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  let currency = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!currency) {
-    throw new NotFoundError('Currency not found');
-  }
-  if (currency.linkedExpenditureId) {
-    await reverseIncomeExpenditure(currency.linkedExpenditureId, req.effectiveUserId);
-  }
 
-  await currency.softDelete();
+  await executeInTransaction(async (session) => {
+    const currency = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!currency) {
+      throw new NotFoundError('Currency not found');
+    }
+    if (currency.linkedExpenditureId) {
+      await reverseIncomeExpenditure(currency.linkedExpenditureId, req.effectiveUserId, session);
+    }
+
+    await currency.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Currency deleted successfully' });
 }));
@@ -281,17 +307,23 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const currency = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } });
-  if (!currency) {
-    throw new NotFoundError('Soft-deleted currency not found');
-  }
-  await currency.restore();
 
-  await createExpenditureFromCurrencyPurchase({
-    currency,
-    sourceAccount: currency.sourceAccount,
-    user: req.effectiveUserId,
-  });
+  const currency = await executeInTransaction(async (session) => {
+    const doc = await Currency.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }).session(session);
+    if (!doc) {
+      throw new NotFoundError('Soft-deleted currency not found');
+    }
+    await doc.restore(session);
+
+    await createExpenditureFromCurrencyPurchase({
+      currency: doc,
+      sourceAccount: doc.sourceAccount,
+      user: req.effectiveUserId,
+      session,
+    });
+
+    return doc;
+  }, { userId: req.effectiveUserId });
 
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Currency restored successfully', currency: enrichCurrencyHolding(currency) });

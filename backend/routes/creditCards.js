@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
 const CreditCard = require('../models/CreditCard');
@@ -32,8 +33,9 @@ const {
   unlinkExpenditure,
 } = require('../utils/cardPaymentBridge');
 const { getStatementPeriod, getStatementCycles } = require('../utils/statementCycle');
-const { checkPortfolioUtilization, checkUtilizationAlert } = require('../utils/utilizationMonitor');
+const { checkPortfolioUtilization } = require('../utils/utilizationMonitor');
 const { reconcileCycle } = require('../utils/reconciliationEngine');
+const { executeInTransaction } = require('../utils/ledgerHelpers');
 
 // =============================================
 // --- Credit Card Management (The Cards Themselves) ---
@@ -103,7 +105,7 @@ router.post('/cards/:id/restore', auth, validate({ params: paramsSchema }), asyn
 // =============================================
 // --- Card Transaction Management ---
 // =============================================
-router.post('/transactions', auth, validate({ body: createTransactionSchema }), asyncHandler(async (req, res) => {
+router.post('/transactions', auth, validate({ body: createTransactionSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -164,9 +166,15 @@ router.post('/transactions', auth, validate({ body: createTransactionSchema }), 
     };
   }
 
-  const newTransaction = new CardTransaction(transactionData);
-  await newTransaction.save();
-  await createExpenditureFromCardTransaction(newTransaction, card, req.effectiveUserId);
+  const newTransaction = await executeInTransaction(async (session) => {
+    const doc = new CardTransaction(transactionData);
+    await doc.save({ session });
+    await createExpenditureFromCardTransaction(doc, card, req.effectiveUserId, session);
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, doc);
+    }
+    return doc;
+  }, { userId: req.effectiveUserId });
   res.status(201).json(newTransaction);
 }));
 
@@ -259,32 +267,39 @@ router.put('/transactions/:id', auth, validate({ params: paramsSchema, body: upd
     updateData['installmentDetails.monthlyPrincipalInPiastres'] = toPiastres(monthlyPrincipal);
   }
 
-  Object.assign(existingTransaction, updateData);
-  await existingTransaction.save();
-
-  // Keep linked Expenditure in sync if one exists
-  if (existingTransaction.linkedExpenditureId) {
-    const expUpdates = {
-      currency: newCurrency,
-      foreignAmount: finalForeignAmount,
-      exchangeRateSnapshot: finalExchangeRate,
-      transactionValue: finalAmount,
-      transactionValueInPiastres: toPiastres(finalAmount),
-      date: targetDate,
-    };
-    if (validatedBody.description !== undefined) {
-      expUpdates.description = validatedBody.description;
+  const updatedTransaction = await executeInTransaction(async (session) => {
+    const txDoc = await CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!txDoc) {
+      throw new NotFoundError('Transaction not found');
     }
-    if (validatedBody.category !== undefined) {
-      expUpdates.categories = [validatedBody.category];
-    }
-    await Expenditure.updateOne(
-      { _id: existingTransaction.linkedExpenditureId, user: req.effectiveUserId },
-      { $set: expUpdates }
-    );
-  }
+    Object.assign(txDoc, updateData);
+    await txDoc.save({ session });
 
-  res.json(existingTransaction);
+    if (txDoc.linkedExpenditureId) {
+      const expUpdates = {
+        currency: newCurrency,
+        foreignAmount: finalForeignAmount,
+        exchangeRateSnapshot: finalExchangeRate,
+        transactionValue: finalAmount,
+        transactionValueInPiastres: toPiastres(finalAmount),
+        date: targetDate,
+      };
+      if (validatedBody.description !== undefined) {
+        expUpdates.description = validatedBody.description;
+      }
+      if (validatedBody.category !== undefined) {
+        expUpdates.categories = [validatedBody.category];
+      }
+      await Expenditure.updateOne(
+        { _id: txDoc.linkedExpenditureId, user: req.effectiveUserId },
+        { $set: expUpdates },
+        { session }
+      );
+    }
+    return txDoc;
+  }, { userId: req.effectiveUserId });
+
+  res.json(updatedTransaction);
 }));
 
 router.delete('/transactions/:id', auth, validate({ params: paramsSchema }), asyncHandler(async (req, res) => {
@@ -292,11 +307,15 @@ router.delete('/transactions/:id', auth, validate({ params: paramsSchema }), asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const transaction = await CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!transaction) throw new NotFoundError('Transaction not found');
 
-  await unlinkExpenditure(transaction, req.effectiveUserId);
-  await transaction.softDelete();
+  await executeInTransaction(async (session) => {
+    const transaction = await CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!transaction) throw new NotFoundError('Transaction not found');
+
+    await unlinkExpenditure(transaction, req.effectiveUserId, session);
+    await transaction.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   res.json({ msg: 'Transaction deleted successfully' });
 }));
 
@@ -422,7 +441,7 @@ router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSch
 // =============================================
 // --- Payment Logging ---
 // =============================================
-router.post('/payments', auth, validate({ body: createPaymentSchema }), asyncHandler(async (req, res) => {
+router.post('/payments', auth, validate({ body: createPaymentSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
@@ -433,22 +452,20 @@ router.post('/payments', auth, validate({ body: createPaymentSchema }), asyncHan
     throw new NotFoundError('Card not found');
   }
 
-  const session = await mongoose.startSession();
-  let newPayment;
-  try {
-    await session.withTransaction(async () => {
-      newPayment = new CardPayment({
-        ...validatedBody,
-        user: req.effectiveUserId,
-        amountInPiastres: toPiastres(validatedBody.amount),
-      });
-      await newPayment.save({ session });
-      await createExpenditureFromCardPayment(newPayment, card, req.effectiveUserId, session);
+  const newPayment = await executeInTransaction(async (session) => {
+    const doc = new CardPayment({
+      ...validatedBody,
+      user: req.effectiveUserId,
+      amountInPiastres: toPiastres(validatedBody.amount),
     });
-    res.status(201).json(newPayment);
-  } finally {
-    await session.endSession();
-  }
+    await doc.save({ session });
+    await createExpenditureFromCardPayment(doc, card, req.effectiveUserId, session);
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 201, doc);
+    }
+    return doc;
+  }, { userId: req.effectiveUserId });
+  res.status(201).json(newPayment);
 }));
 
 router.get('/payments/:cardId', auth, validate({ params: cardIdParamsSchema }), asyncHandler(async (req, res) => {
@@ -487,11 +504,15 @@ router.delete('/payments/:id', auth, validate({ params: paramsSchema }), asyncHa
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const payment = await CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!payment) throw new NotFoundError('Payment log not found');
 
-  await unlinkExpenditure(payment, req.effectiveUserId);
-  await payment.softDelete();
+  await executeInTransaction(async (session) => {
+    const payment = await CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!payment) throw new NotFoundError('Payment log not found');
+
+    await unlinkExpenditure(payment, req.effectiveUserId, session);
+    await payment.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   res.json({ msg: 'Payment log deleted successfully' });
 }));
 
@@ -506,142 +527,141 @@ router.post('/payments/:id/restore', auth, validate({ params: paramsSchema }), a
   res.json({ msg: 'Payment restored successfully', payment });
 }));
 
-router.post('/payments/full', auth, validate({ body: payInFullSchema }), asyncHandler(async (req, res) => {
+router.post('/payments/full', auth, validate({ body: payInFullSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { transactionId, paymentSource, createExpenditure } = getValidated(req, 'body');
-  const session = await mongoose.startSession();
-  let payment;
-  try {
-    await session.withTransaction(async () => {
-      const transaction = await CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }).session(session);
-      if (!transaction) {
-        throw new NotFoundError('Transaction not found');
-      }
 
-      const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
-      if (!card) throw new NotFoundError('Card not found');
+  const payment = await executeInTransaction(async (session) => {
+    const transaction = await CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!transaction) {
+      throw new NotFoundError('Transaction not found');
+    }
 
-      const lastBillingDate = getCardLastBillingDate(card);
-      let paymentAmount = 0;
-      let isFullyPaid = false;
+    const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!card) throw new NotFoundError('Card not found');
 
-      if (transaction.type === 'Purchase') {
-        paymentAmount = transaction.amount - transaction.paidAmount;
-        isFullyPaid = true;
-      } else if (transaction.type === 'Installment') {
-        if (needsCycleReset(transaction, lastBillingDate)) {
-          transaction.installmentDetails.cyclePaidInPiastres = 0;
-          transaction.installmentDetails.lastCycleReset = lastBillingDate;
-        }
-        const monthlyPrincipal = transaction.installmentDetails?.monthlyPrincipal || 0;
-        const cyclePaid = transaction.installmentDetails?.cyclePaidInPiastres ? transaction.installmentDetails.cyclePaidInPiastres / 100 : 0;
-        paymentAmount = Math.max(0, monthlyPrincipal - cyclePaid);
-        if (transaction.paidAmount + paymentAmount >= transaction.amount) {
-          isFullyPaid = true;
-          paymentAmount = transaction.amount - transaction.paidAmount;
-        }
-      }
+    const lastBillingDate = getCardLastBillingDate(card);
+    let paymentAmount = 0;
+    let isFullyPaid = false;
 
-      if (paymentAmount <= 0) {
-        throw new BadRequestError('No payment needed or transaction already paid');
-      }
-
-      payment = new CardPayment({
-        user: req.effectiveUserId,
-        card: transaction.card,
-        amount: paymentAmount,
-        amountInPiastres: toPiastres(paymentAmount),
-        date: new Date(),
-        paymentSource: paymentSource || 'Bank',
-        createExpenditure: createExpenditure !== false,
-      });
-      await payment.save({ session });
-
-      transaction.paidAmount += paymentAmount;
-      transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
-
-      if (transaction.type === 'Installment') {
-        const lastBillingDate = getCardLastBillingDate(card);
-        transaction.installmentDetails = transaction.installmentDetails || {};
-        const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
-          ? 0
-          : (transaction.installmentDetails.cyclePaidInPiastres || 0);
-        transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
+    if (transaction.type === 'Purchase') {
+      paymentAmount = transaction.amount - transaction.paidAmount;
+      isFullyPaid = true;
+    } else if (transaction.type === 'Installment') {
+      if (needsCycleReset(transaction, lastBillingDate)) {
+        transaction.installmentDetails.cyclePaidInPiastres = 0;
         transaction.installmentDetails.lastCycleReset = lastBillingDate;
       }
-
-      if (isFullyPaid || transaction.paidAmount >= transaction.amount) {
-        transaction.status = 'Paid';
-      } else {
-        transaction.status = 'Partial';
+      const monthlyPrincipal = transaction.installmentDetails?.monthlyPrincipal || 0;
+      const cyclePaid = transaction.installmentDetails?.cyclePaidInPiastres ? transaction.installmentDetails.cyclePaidInPiastres / 100 : 0;
+      paymentAmount = Math.max(0, monthlyPrincipal - cyclePaid);
+      if (transaction.paidAmount + paymentAmount >= transaction.amount) {
+        isFullyPaid = true;
+        paymentAmount = transaction.amount - transaction.paidAmount;
       }
-      await transaction.save({ session });
+    }
 
-      await createExpenditureFromCardPayment(payment, card, req.effectiveUserId, session);
+    if (paymentAmount <= 0) {
+      throw new BadRequestError('No payment needed or transaction already paid');
+    }
+
+    const paymentDoc = new CardPayment({
+      user: req.effectiveUserId,
+      card: transaction.card,
+      amount: paymentAmount,
+      amountInPiastres: toPiastres(paymentAmount),
+      date: new Date(),
+      paymentSource: paymentSource || 'Bank',
+      createExpenditure: createExpenditure !== false,
     });
-    res.json({ msg: 'Transaction marked as paid for current cycle.', payment });
-  } finally {
-    await session.endSession();
-  }
+    await paymentDoc.save({ session });
+
+    transaction.paidAmount += paymentAmount;
+    transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
+
+    if (transaction.type === 'Installment') {
+      transaction.installmentDetails = transaction.installmentDetails || {};
+      const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
+        ? 0
+        : (transaction.installmentDetails.cyclePaidInPiastres || 0);
+      transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
+      transaction.installmentDetails.lastCycleReset = lastBillingDate;
+    }
+
+    if (isFullyPaid || transaction.paidAmount >= transaction.amount) {
+      transaction.status = 'Paid';
+    } else {
+      transaction.status = 'Partial';
+    }
+    await transaction.save({ session });
+
+    await createExpenditureFromCardPayment(paymentDoc, card, req.effectiveUserId, session);
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 200, { msg: 'Transaction marked as paid for current cycle.', payment: paymentDoc });
+    }
+    return paymentDoc;
+  }, { userId: req.effectiveUserId });
+
+  res.json({ msg: 'Transaction marked as paid for current cycle.', payment });
 }));
 
-router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }), asyncHandler(async (req, res) => {
+router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }), idempotency, asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { transactionId, amount, paymentSource, createExpenditure } = getValidated(req, 'body');
   const paymentAmount = Number(amount);
-  const session = await mongoose.startSession();
-  let payment;
-  try {
-    await session.withTransaction(async () => {
-      const transaction = await CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }).session(session);
-      if (!transaction) {
-        throw new NotFoundError('Transaction not found');
-      }
 
-      const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
-      if (!card) throw new NotFoundError('Card not found');
+  const payment = await executeInTransaction(async (session) => {
+    const transaction = await CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!transaction) {
+      throw new NotFoundError('Transaction not found');
+    }
 
-      payment = new CardPayment({
-        user: req.effectiveUserId,
-        card: transaction.card,
-        amount: paymentAmount,
-        amountInPiastres: toPiastres(paymentAmount),
-        date: new Date(),
-        paymentSource: paymentSource || 'Bank',
-        createExpenditure: createExpenditure !== false,
-      });
-      await payment.save({ session });
+    const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
+    if (!card) throw new NotFoundError('Card not found');
 
-      transaction.paidAmount = (transaction.paidAmount || 0) + paymentAmount;
-      if (transaction.paidAmount >= transaction.amount) {
-        transaction.status = 'Paid';
-        transaction.paidAmount = transaction.amount;
-      } else {
-        transaction.status = 'Partial';
-      }
-      transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
-
-      if (transaction.type === 'Installment') {
-        const lastBillingDate = getCardLastBillingDate(card);
-        transaction.installmentDetails = transaction.installmentDetails || {};
-        const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
-          ? 0
-          : (transaction.installmentDetails.cyclePaidInPiastres || 0);
-        transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
-        transaction.installmentDetails.lastCycleReset = lastBillingDate;
-      }
-
-      await transaction.save({ session });
-      await createExpenditureFromCardPayment(payment, card, req.effectiveUserId, session);
+    const paymentDoc = new CardPayment({
+      user: req.effectiveUserId,
+      card: transaction.card,
+      amount: paymentAmount,
+      amountInPiastres: toPiastres(paymentAmount),
+      date: new Date(),
+      paymentSource: paymentSource || 'Bank',
+      createExpenditure: createExpenditure !== false,
     });
-    res.json({ msg: 'Partial payment logged successfully.', payment });
-  } finally {
-    await session.endSession();
-  }
+    await paymentDoc.save({ session });
+
+    transaction.paidAmount = (transaction.paidAmount || 0) + paymentAmount;
+    if (transaction.paidAmount >= transaction.amount) {
+      transaction.status = 'Paid';
+      transaction.paidAmount = transaction.amount;
+    } else {
+      transaction.status = 'Partial';
+    }
+    transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
+
+    if (transaction.type === 'Installment') {
+      const lastBillingDate = getCardLastBillingDate(card);
+      transaction.installmentDetails = transaction.installmentDetails || {};
+      const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
+        ? 0
+        : (transaction.installmentDetails.cyclePaidInPiastres || 0);
+      transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
+      transaction.installmentDetails.lastCycleReset = lastBillingDate;
+    }
+
+    await transaction.save({ session });
+    await createExpenditureFromCardPayment(paymentDoc, card, req.effectiveUserId, session);
+    if (res.locals.completeIdempotency) {
+      await res.locals.completeIdempotency(session, 200, { msg: 'Partial payment logged successfully.', payment: paymentDoc });
+    }
+    return paymentDoc;
+  }, { userId: req.effectiveUserId });
+
+  res.json({ msg: 'Partial payment logged successfully.', payment });
 }));
 
 // =============================================

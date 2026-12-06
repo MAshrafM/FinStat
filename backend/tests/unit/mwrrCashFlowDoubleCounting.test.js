@@ -1,6 +1,5 @@
 // backend/tests/unit/mwrrCashFlowDoubleCounting.test.js
-const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Trade = require('../../models/Trade');
 const {

@@ -1,8 +1,7 @@
 // backend/tests/unit/taxSummaryReportService.test.js
 const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const {
-  validateTaxYear,
   generateTaxSummaryReport,
 } = require('../../services/taxSummaryReportService');
 const Paycheck = require('../../models/Paycheck');

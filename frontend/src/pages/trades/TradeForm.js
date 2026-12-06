@@ -4,6 +4,7 @@ import { formatCurrency } from '../../utils/formatters';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import AccountSelector from '../../components/common/AccountSelector';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 import './Trades.css';
 
 export const PRESET_BROKERS = [
@@ -18,6 +19,7 @@ export const PRESET_BROKERS = [
 ];
 
 const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
+    const { isSubmitting, runWithGuard } = useSubmitGuard();
     const { openPosData, tradesData } = useData();
     const { showToast, addToast } = useToast();
     const notify = showToast || addToast;
@@ -160,7 +162,7 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
         setFormData(prev => ({ ...prev, broker: value.trim() }));
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         const resolvedBroker = (selectedBrokerOption === 'Other' ? customBroker : formData.broker).trim();
@@ -202,7 +204,9 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
             }
         }
 
-        onFormSubmit(payload);
+        await runWithGuard(async ({ idempotencyKey }) => {
+            await onFormSubmit(payload, { headers: { 'Idempotency-Key': idempotencyKey } });
+        });
     };
 
     return (
@@ -395,7 +399,9 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                 />
             </div>
 
-            <button type="submit" className="action-button btn fs-btn-primary">{isEdit ? 'Update' : 'Create'} Trade</button>
+            <button type="submit" className="action-button btn fs-btn-primary" disabled={isSubmitting}>
+                {isSubmitting ? 'Saving...' : `${isEdit ? 'Update' : 'Create'} Trade`}
+            </button>
         </form>
     );
 };

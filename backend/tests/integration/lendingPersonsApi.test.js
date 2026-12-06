@@ -1,7 +1,6 @@
 // backend/tests/integration/lendingPersonsApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
-const { connect, clearDatabase, closeDatabase } = require('../helpers/testDb');
+const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const app = require('../../server');
 const Person = require('../../models/Person');
@@ -13,7 +12,9 @@ describe('Step 7A.5.2: Lending Persons API Integration Tests [FEAT-005]', () => 
   let user;
   let authHeader;
   let otherUser;
+  // eslint-disable-next-line no-unused-vars
   let otherAuthHeader;
+  // eslint-disable-next-line no-unused-vars
   let viewerUser;
   let viewerAuthHeader;
 

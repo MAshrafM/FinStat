@@ -9,9 +9,11 @@ import { EXPENDITURE_CATEGORIES } from '../../constants/categories';
 import { formatCurrency } from '../../utils/formatters';
 import { CURRENCY_OPTIONS, DEFAULT_RATES } from '../expenditure/ExpenditureForm';
 import Badge from '../../components/ui/Badge';
+import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 const AddTransactionModal = ({ isOpen, onClose, cardId, onTransactionAdded }) => {
   const { showToast } = useToast();
+  const { isSubmitting, runWithGuard, resetKey } = useSubmitGuard();
   let authContext = {};
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -166,10 +168,12 @@ const AddTransactionModal = ({ isOpen, onClose, cardId, onTransactionAdded }) =>
     }
 
     try {
-      await createTransaction(dataToSubmit);
-      showToast('Transaction logged successfully', 'success');
-      onTransactionAdded();
-      handleClose();
+      await runWithGuard(async ({ idempotencyKey }) => {
+        await createTransaction(dataToSubmit, { headers: { 'Idempotency-Key': idempotencyKey } });
+        showToast('Transaction logged successfully', 'success');
+        onTransactionAdded();
+        handleClose();
+      });
     } catch (err) {
       setError(err.message || 'Failed to create transaction.');
       console.error(err);
@@ -177,6 +181,7 @@ const AddTransactionModal = ({ isOpen, onClose, cardId, onTransactionAdded }) =>
   };
 
   const handleClose = () => {
+    resetKey();
     setFormData({
       description: '',
       category: 'Groceries',
@@ -443,8 +448,8 @@ const AddTransactionModal = ({ isOpen, onClose, cardId, onTransactionAdded }) =>
           <button type="button" className="fs-btn fs-btn-secondary" onClick={handleClose}>
             Cancel
           </button>
-          <button type="submit" className="fs-btn fs-btn-primary">
-            Add Transaction
+          <button type="submit" className="fs-btn fs-btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Adding...' : 'Add Transaction'}
           </button>
         </div>
       </form>
