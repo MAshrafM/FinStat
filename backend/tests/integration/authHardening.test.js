@@ -13,7 +13,6 @@ const RefreshToken = require('../../models/RefreshToken');
 const LoginAudit = require('../../models/LoginAudit');
 const authorize = require('../../middleware/authorize');
 const auth = require('../../middleware/auth');
-const { encryptSecret } = require('../../utils/totpUtils');
 
 jest.setTimeout(30000);
 
