@@ -225,7 +225,7 @@ async function startServer() {
       });
     }
   } catch (err) {
-    console.error('FATAL: Database Connection failed during startup:', err);
+    console.error('FATAL: Database connection failed during startup:', err);
     if (process.env.NODE_ENV !== 'test') {
       process.exit(1);
     }
