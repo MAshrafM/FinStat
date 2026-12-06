@@ -235,7 +235,7 @@ jobs:
   # Note: Visual regression testing is walkthrough-evidenced per A5-Local (D21) & §7.1.
   # Baselines live in a dedicated local git repository on the workstation; no visual job runs in CI.
 
-    detect-changes:
+  detect-changes:
     name: Detect Changed Areas
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
