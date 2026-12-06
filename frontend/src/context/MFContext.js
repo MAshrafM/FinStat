@@ -14,9 +14,11 @@ export const useMFData = () => {
 const priceCache = new Map();
 const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
 
-export const __resetPriceCacheForTests = () => {
+export const clearMFPriceCache = () => {
     priceCache.clear();
 };
+
+export const __resetPriceCacheForTests = clearMFPriceCache;
 
 // 3. Create the Provider Component
 export const MFProvider = ({ children }) => {
@@ -26,6 +28,15 @@ export const MFProvider = ({ children }) => {
     // Loading and error states
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const handleAuthChange = () => {
+            clearMFPriceCache();
+        };
+        window.addEventListener('app:auth-change', handleAuthChange);
+        return () => window.removeEventListener('app:auth-change', handleAuthChange);
+    }, []);
 
     // Recent Prices with 5-minute client-side TTL cache
     const loadLastPrice = useCallback(async (fundNames, forceRefresh = false) => {

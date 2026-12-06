@@ -29,8 +29,21 @@ const UserSchema = new mongoose.Schema({
         default: 'average',
     },
     totpSecret: {
-        type: String,   // encrypted (AES-256) TOTP secret
+        type: String,   // encrypted (AES-256-GCM / legacy AES-256-CBC) TOTP secret
         select: false,  // never returned in queries by default
+    },
+    pendingTotpSecret: {
+        type: String,   // AES-256-GCM encrypted pending secret during 2FA setup
+        select: false,
+    },
+    pendingTotpExpiresAt: {
+        type: Date,     // 10-minute TTL for pending 2FA setup
+        select: false,
+    },
+    lastTotpTimestep: {
+        type: Number,   // monotonic TOTP 30s timestep for replay protection
+        default: null,
+        select: false,
     },
     totpEnabled: {
         type: Boolean,

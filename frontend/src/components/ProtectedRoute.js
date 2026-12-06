@@ -74,7 +74,8 @@ const ProviderWrapper = ({ providers, children }) => {
 };
 
 const ProtectedRoute = () => {
-  const { token, isAdmin, isManager } = useAuth();
+  const { user, token, isAdmin, isManager } = useAuth();
+  const activeUserKey = user?.id || user?._id || 'anon';
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const handleSidebarToggle = () => setSidebarOpen(prev => !prev);
@@ -122,11 +123,11 @@ const ProtectedRoute = () => {
         <ViewOnlyBanner />
         <React.Suspense fallback={<Loading variant="route" text="Loading session..." />}>
           {requiredProviders.length > 0 ? (
-            <ProviderWrapper providers={requiredProviders}>
+            <ProviderWrapper key={activeUserKey} providers={requiredProviders}>
               <Outlet />
             </ProviderWrapper>
           ) : (
-            <Outlet />
+            <Outlet key={activeUserKey} />
           )}
         </React.Suspense>
       </main>

@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 20.x
         uses: actions/setup-node@v4
@@ -30,12 +32,41 @@ jobs:
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
+      - name: Install Backend Dependencies (Lint)
+        working-directory: backend
+        run: npm ci
+
       - name: Validate Backend JavaScript Syntax
         run: |
           node -c backend/server.js
           node -c backend/config/db.js
           node -c backend/config/envValidator.js
           node -c backend/scripts/disable-all-2fa.js
+
+      - name: Lint Changed Backend Files (ESLint 9)
+        working-directory: backend
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            DIFF_BASE="origin/${{ github.base_ref }}...HEAD"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            DIFF_BASE="${{ github.event.before }}...HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            DIFF_BASE="HEAD~1...HEAD"
+          else
+            DIFF_BASE=""
+          fi
+          if [ -z "$DIFF_BASE" ]; then
+            echo "No diff base available; skipping changed-files lint."
+            exit 0
+          fi
+          CHANGED=$(git diff --relative --diff-filter=ACMR --name-only "$DIFF_BASE" -- '*.js' '*.mjs')
+          if [ -z "$CHANGED" ]; then
+            echo "No backend .js/.mjs files changed."
+            exit 0
+          fi
+          echo "Linting changed backend files:"
+          echo "$CHANGED"
+          echo "$CHANGED" | xargs npx eslint --max-warnings=0
 
   backend-tests:
     name: Backend Integration Tests
@@ -74,6 +105,12 @@ jobs:
         if: steps.filter.outputs.backend == 'true'
         working-directory: backend
         run: npm ci
+
+      - name: Backend Dependency Security Audit (Report-Only — flips to blocking in A2-1d)
+        if: steps.filter.outputs.backend == 'true'
+        working-directory: backend
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Run Backend Integration Tests (In-Band)
         if: steps.filter.outputs.backend == 'true'

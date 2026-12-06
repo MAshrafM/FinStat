@@ -2,7 +2,7 @@
 const mongoose = require('mongoose');
 const { EJSON } = require('bson');
 const { BadRequestError } = require('./errors');
-const { COLLECTIONS_TO_EXPORT, BLOCKED_COLLECTIONS } = require('./backupExporter');
+const { COLLECTIONS_TO_EXPORT, BLOCKED_COLLECTIONS, sanitizeBackupUserDoc } = require('./backupExporter');
 
 /**
  * Detects whether the current MongoDB deployment supports multi-document transactions
@@ -53,7 +53,6 @@ function parseAndValidateBackupBuffer(fileBuffer) {
   }
 
   // Content sniffing: verify first non-whitespace byte is ASCII '{' (0x7b)
-  let firstByte = fileBuffer[0];
   let offset = 0;
   while (offset < fileBuffer.length && (fileBuffer[offset] === 0x20 || fileBuffer[offset] === 0x09 || fileBuffer[offset] === 0x0a || fileBuffer[offset] === 0x0d)) {
     offset++;
@@ -106,7 +105,7 @@ function normalizeAndValidateCollections(parsedData, allowUsers = false) {
       );
     }
 
-    normalizedData[key] = docs;
+    normalizedData[key] = key === 'users' ? docs.map(sanitizeBackupUserDoc) : docs;
   }
 
   // Option C: if allowUsers is not explicitly true, omit users collection

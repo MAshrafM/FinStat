@@ -23,6 +23,52 @@ const envSchema = z.object({
   }, { message: 'ENCRYPTION_KEY must be a valid 32-byte base64-encoded string for AES-256' }),
   REFRESH_TOKEN_SECRET: z.string().optional(),
   JWT_EXPIRES_IN: z.string().optional(),
+  ALLOWED_ORIGINS: z.string().optional(),
+  CLIENT_URL: z.string().optional(),
+  ALLOWED_ORIGIN_PATTERNS: z.string().optional(),
+}).superRefine((data, ctx) => {
+  if (data.NODE_ENV === 'production') {
+    const hasAllowedOrigins = Boolean(data.ALLOWED_ORIGINS && data.ALLOWED_ORIGINS.trim());
+    const hasClientUrl = Boolean(data.CLIENT_URL && data.CLIENT_URL.trim());
+    if (!hasAllowedOrigins && !hasClientUrl) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ALLOWED_ORIGINS'],
+        message: 'In production, at least one of ALLOWED_ORIGINS or CLIENT_URL must be configured for CORS and CSRF origin enforcement',
+      });
+    }
+  }
+
+  if (data.ALLOWED_ORIGIN_PATTERNS && data.ALLOWED_ORIGIN_PATTERNS.trim()) {
+    const patterns = data.ALLOWED_ORIGIN_PATTERNS.split(',').map((p) => p.trim()).filter(Boolean);
+    for (const pattern of patterns) {
+      if (!pattern.startsWith('^') || !pattern.endsWith('$')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ALLOWED_ORIGIN_PATTERNS'],
+          message: `Origin pattern "${pattern}" must be anchored with ^ and $`,
+        });
+        continue;
+      }
+      if (/\.\*|\.\+/.test(pattern) || /^\^?(?:https?:\\\/\\\/)?(?:\*|\\\*)\\?\.vercel\\?\.app\$?$/i.test(pattern)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ALLOWED_ORIGIN_PATTERNS'],
+          message: `Origin pattern "${pattern}" uses an overly broad wildcard`,
+        });
+        continue;
+      }
+      try {
+        new RegExp(pattern, 'i');
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ALLOWED_ORIGIN_PATTERNS'],
+          message: `Origin pattern "${pattern}" is not a valid regular expression`,
+        });
+      }
+    }
+  }
 });
 
 const validateEnv = (customEnv = process.env) => {

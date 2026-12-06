@@ -61,6 +61,28 @@ async function verifyBackupRowLimit(db, filterUserId = null) {
   return totalRows;
 }
 
+// Sensitive 2FA fields that must NEVER be exported or re-imported in user backup documents
+const REDACTED_USER_BACKUP_FIELDS = [
+  'totpSecret',
+  'pendingTotpSecret',
+  'pendingTotpExpiresAt',
+  'lastTotpTimestep',
+  'backupCodes',
+];
+
+/**
+ * Strips all 2FA secrets/recovery codes from a user backup document and forces totpEnabled: false.
+ */
+function sanitizeBackupUserDoc(doc) {
+  if (!doc || typeof doc !== 'object') return doc;
+  const clean = { ...doc };
+  for (const field of REDACTED_USER_BACKUP_FIELDS) {
+    delete clean[field];
+  }
+  clean.totpEnabled = false;
+  return clean;
+}
+
 /**
  * Normalizes document for human-readable XLSX export
  */
@@ -100,7 +122,7 @@ async function buildEjsonBackup(userId = null) {
       filter.user = new mongoose.Types.ObjectId(userId);
     }
     const docs = await coll.find(filter).toArray();
-    backupData[collName] = docs;
+    backupData[collName] = collName === 'users' ? docs.map(sanitizeBackupUserDoc) : docs;
   }
 
   const payload = {
@@ -129,7 +151,8 @@ async function buildXlsxBackup(userId = null) {
       filter.user = new mongoose.Types.ObjectId(userId);
     }
     const docs = await coll.find(filter).toArray();
-    const cleanDocs = docs.map(normalizeForXlsx);
+    const sanitizedDocs = collName === 'users' ? docs.map(sanitizeBackupUserDoc) : docs;
+    const cleanDocs = sanitizedDocs.map(normalizeForXlsx);
     const sheet = XLSX.utils.json_to_sheet(cleanDocs);
     XLSX.utils.book_append_sheet(workbook, sheet, collName);
   }
@@ -143,6 +166,7 @@ module.exports = {
   SYSTEM_COLLECTIONS,
   MAX_BACKUP_ROWS,
   verifyBackupRowLimit,
+  sanitizeBackupUserDoc,
   buildEjsonBackup,
   buildXlsxBackup,
 };

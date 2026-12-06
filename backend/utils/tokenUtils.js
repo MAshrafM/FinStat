@@ -1,7 +1,6 @@
 // backend/utils/tokenUtils.js
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
 require('dotenv').config();
 
 /**
@@ -48,27 +47,35 @@ const hashToken = (rawToken) => {
  * Supports delegated session metadata and permission clamping.
  */
 const generateAccessToken = (user, delegationMeta = null) => {
-  const isViewOnly = delegationMeta?.permissions === 'view_only';
-  const role = isViewOnly ? 'viewer' : (user.role || 'viewer');
+  const isDelegated = Boolean(delegationMeta && delegationMeta.delegatedFrom);
+  const isViewOnly = isDelegated && delegationMeta.permissions === 'view_only';
+  const role = isViewOnly
+    ? 'viewer'
+    : (isDelegated && user.role === 'admin' ? 'manager' : (user.role || 'viewer'));
 
   const userPayload = {
     id: user._id ? user._id.toString() : user.id,
     role,
     username: user.username,
     managedBy: user.managedBy ? user.managedBy.toString() : null,
+    isDelegatedSession: isDelegated,
+    delegatedFrom: isDelegated ? delegationMeta.delegatedFrom.toString() : null,
+    delegationPermissions: isDelegated ? (delegationMeta.permissions || 'view_only') : null,
   };
-
-  if (delegationMeta && delegationMeta.delegatedFrom) {
-    userPayload.delegatedFrom = delegationMeta.delegatedFrom.toString();
-    userPayload.isDelegatedSession = true;
-    userPayload.delegationPermissions = delegationMeta.permissions || 'view_only';
-  }
 
   const payload = {
     user: userPayload,
   };
-  return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: ACCESS_TOKEN_EXPIRY });
+  return jwt.sign(payload, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: ACCESS_TOKEN_EXPIRY,
+  });
 };
+
+/**
+ * Generates a unique token family ID for refresh token rotation tracking.
+ */
+const generateTokenFamilyId = () => crypto.randomUUID();
 
 /**
  * Generates a high-entropy 64-byte random string for refresh token.
@@ -87,7 +94,10 @@ const generateTemp2FAToken = (userId) => {
       temp2FA: true,
     },
   };
-  return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: TEMP_2FA_TOKEN_EXPIRY });
+  return jwt.sign(payload, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: TEMP_2FA_TOKEN_EXPIRY,
+  });
 };
 
 /**
@@ -101,6 +111,7 @@ const getRefreshTokenExpiresAt = () => {
 
 module.exports = {
   generateAccessToken,
+  generateTokenFamilyId,
   generateRefreshToken,
   generateTemp2FAToken,
   getRefreshTokenExpiresAt,

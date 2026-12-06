@@ -201,7 +201,7 @@ describe('Auth Hardening & Scalability Suite', () => {
       const res = await request(app)
         .post('/api/auth/2fa/verify-setup')
         .set('Authorization', authHeader)
-        .send({ secret: setupSecret, code: currentCode });
+        .send({ password: testPassword, code: currentCode });
 
       expect(res.statusCode).toBe(200);
       expect(res.body.success).toBe(true);
@@ -232,15 +232,16 @@ describe('Auth Hardening & Scalability Suite', () => {
         .send({ tempToken, code: '000000' });
       expect(failRes.statusCode).toBe(401);
 
-      // Step 2: Test valid TOTP code
-      const currentCode = speakeasy.totp({
+      // Step 2: Test valid TOTP code (use next 30s window step to satisfy monotonic replay guard)
+      const nextStepCode = speakeasy.totp({
         secret: setupSecret,
         encoding: 'base32',
+        time: Math.floor(Date.now() / 1000) + 30,
       });
 
       const successRes = await request(app)
         .post('/api/auth/login/2fa')
-        .send({ tempToken, code: currentCode });
+        .send({ tempToken, code: nextStepCode });
 
       expect(successRes.statusCode).toBe(200);
       expect(successRes.body.token).toBeDefined();

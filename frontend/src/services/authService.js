@@ -27,10 +27,11 @@ export const setup2FA = async (options = {}) => {
 };
 
 /**
- * Verifies code from authenticator app, enables 2FA, and receives backup codes.
+ * Verifies code from authenticator app + current password against server-side pending secret,
+ * enables 2FA, and receives backup codes.
  */
-export const verify2FASetup = async (secret, code, options = {}) => {
-  return apiClient.post(`${AUTH_URL}/2fa/verify-setup`, { secret, code }, options);
+export const verify2FASetup = async (code, password, options = {}) => {
+  return apiClient.post(`${AUTH_URL}/2fa/verify-setup`, { code, password }, options);
 };
 
 /**

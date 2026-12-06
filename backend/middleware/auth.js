@@ -21,9 +21,9 @@ module.exports = function (req, res, next) {
     return res.status(401).json({ msg: 'No token, authorization denied' });
   }
 
-  // Verify token
+  // Verify token with explicit algorithm pinning
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     if (!decoded.user || decoded.user.temp2FA) {
       return res.status(401).json({ msg: 'Token is not valid' });
     }
@@ -31,7 +31,7 @@ module.exports = function (req, res, next) {
     req.effectiveUserId = getEffectiveUserId(req.user);
     req.canModify = canModifyData(req.user);
     next();
-  } catch (err) {
+  } catch {
     return res.status(401).json({ msg: 'Token is not valid' });
   }
 };

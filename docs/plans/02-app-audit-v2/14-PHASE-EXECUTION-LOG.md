@@ -1,39 +1,39 @@
-# 14 — Phase Execution & Traceability Log
+# Audit v2 — Phase Execution Log
 
-> **Purpose**: Maintain end-to-end traceability between audit findings (`AUD2-*`, `FEAT2-*`), approved implementation phases, Git branches/commits, automated test runs, and final verification sign-offs.  
-> **Rule**: A finding may only move from `Open` → `Verified` after code changes, Git diff review, and passing automated verification tests are recorded here.
-
----
-
-## Phase Status Summary
-
-| Phase | Branch | Status | Findings Targeted | Commits | Verification Result |
-| :---: | :--- | :---: | :--- | :---: | :--- |
-| **Phase 0** | `main` (docs only) | **Complete** | Full 9-domain Discovery & Audit (`82` technical + `12` product items + `INIT-03` extracted) | Pending commit | Read-only audit; 0 app code modified |
-| **`A2-1a`** | `phase-a2-1a-containment` | **Approved — Ready for Kickoff** | `AUD2-SEC-001`, `AUD2-SEC-003`, `AUD2-SEC-008`, `AUD2-SEC-010`, `AUD2-FE-001`, `AUD2-ERR-001`, min `AUD2-OBS-001..003`, min `AUD2-QA-006` | — | — |
-| **`A2-1b`** | `phase-a2-1b-idor-input-hardening` | `Pending Gate` | `AUD2-SEC-004`, `AUD2-SEC-005`, `AUD2-SEC-007`, `AUD2-SEC-009`, `AUD2-DB-020`, `AUD2-BE-007` | — | — |
-| **`A2-1c`** | `phase-a2-1c-soft-delete-hooks` | `Pending Gate` | `AUD2-DB-005` (feature-flagged) | — | — |
-| **`A2-1d`** | `phase-a2-1d-backend-cves-exceljs` | `Pending Gate` | `AUD2-SEC-002` (BE + `xlsx -> exceljs`) | — | — |
-| **`A2-1e`** | `phase-a2-1e-distributed-ratelimit` | `Pending Gate` | `AUD2-SEC-006` *(post-`A2-4a`)* | — | — |
-| **`A2-2`** | `phase-a2-2-transactions-idempotency` | `Pending Gate` | `AUD2-TX-001..007`, `AUD2-TX-009..011`, `AUD2-FE-004` | — | — |
-| **`A2-4a`** | `phase-a2-4a-db-prep` | `Pending Gate` | `AUD2-DB-001..004`, `AUD2-DB-006`, `AUD2-DB-007` (adds), `AUD2-DB-014..017`, `AUD2-BE-001` | — | — |
-| **`A2-3`** | `phase-a2-3-financial-accuracy` | `Pending Gate` | `AUD2-FUNC-001..026`, `AUD2-TX-008`, `AUD2-DB-009`, `AUD2-BE-002`, `AUD2-BE-005` + Data Remediation | — | — |
-| **`A2-4b`** | `phase-a2-4b-db-perf-piastres` | `Pending Gate` | `AUD2-DB-007` (prune), `AUD2-DB-008`, `AUD2-DB-010..013`, `AUD2-DB-018..019`, `AUD2-DB-021`, `AUD2-BE-006` | — | — |
-| **`A2-5`** | `phase-a2-5-error-connectivity-fe` | `Pending Gate` | `AUD2-ERR-002..004`, `AUD2-ERR-006`, `AUD2-FE-002..003`, `AUD2-FE-005..006`, `AUD2-FUNC-027..028`, `AUD2-BE-003`, `AUD2-OBS-005` | — | — |
-| **`A2-6`** | `phase-a2-6-observability-qa` | `Pending Gate` | Full `AUD2-OBS-001..004`, `AUD2-QA-001..006`, `AUD2-ERR-005` | — | — |
-| **`A2-7a`** | `phase-a2-7a-cleanup-decomposition` | `Pending Gate` | `AUD2-BE-004`, `AUD2-BE-008`, `AUD2-FE-007..008`, `FEAT2-012` | — | — |
-| **`A2-7b`** | `phase-a2-7b-cra-to-vite` | `Pending Gate` | `AUD2-SEC-002` (FE) | — | — |
-| **`A2-8a..c`** | `phase-a2-8a..c-*` | `Pending Gate` | `FEAT2-001..011` | — | — |
+This log records execution milestones, verification results, and branch/PR metadata for each phase of `docs/plans/02-app-audit-v2/13-IMPLEMENTATION-ROADMAP.md`.
 
 ---
 
-## Detailed Execution Entries
+## Phase `A2-1a` — Immediate Security, Token Family & Error-Boundary Containment
 
-### Phase 0 — Comprehensive Discovery & Audit (2026-12-05)
-- **Scope**: Read-only full-stack discovery and evidence-based audit across Domains A–I.
-- **Revisions Applied**:
-  - Split `A2-1` into atomic sub-phases `A2-1a..e`; moved `AUD2-FE-001` (privacy leak), `AUD2-ERR-001` (401 deadlock), and minimal `pino`/`X-Request-Id`/CI lint+audit into `A2-1a`.
-  - Added data-remediation, shadow-read, and rollback plans to `A2-3` and `A2-4`; enumerated all 15 `POST` endpoints and throughput/p95 criteria for `A2-2`.
-  - Split `A2-7` into `A2-7a` (cleanup/decomposition) and `A2-7b` (CRA → Vite); moved `AUD2-ERR-005` to `A2-6` alongside backup round-trip testing.
-  - Extracted Fractional Real Estate (`SAFE by Madinet Masr` & `Nawy Shares`) into `docs/plans/03-fractional-real-estate/` (`INIT-03`); reconciled Audit v2 product count to **12** (`FEAT2-001..012`).
-- **Gate**: **`A2-1a` approved for kickoff**; all other sub-phases await sequential gate approval.
+- **Date**: 2026-12-06
+- **Branch**: `phase-a2-1a-containment`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-1a-containment-plan.md`](./plans/A2-1a-containment-plan.md)
+- **Status**: Implemented & Verified Locally (pending PR / CI merge)
+
+### Scope Delivered
+1. **Component 1 — Models, Crypto, JWT & Middleware**:
+   - `backend/models/User.js`: Added `pendingTotpSecret`, `pendingTotpExpiresAt`, `lastTotpTimestep` (`select: false`).
+   - `backend/models/RefreshToken.js`: Added `familyId`, `replacedByTokenHash`, `rotatedAt`, `isDelegatedSession`, `delegatedFrom`, `delegationPermissions`, and compound indexes `{ userId: 1, familyId: 1 }` and `{ familyId: 1, revoked: 1 }`.
+   - `backend/utils/totpUtils.js`: Upgraded `encryptSecret` to `aes-256-gcm` (`gcm:v1:<iv>:<tag>:<ciphertext>`), backwards-compatible `aes-256-cbc` decryption in `decryptSecret`, defensive 32-byte key check, and `verifyCodeWithTimestep`.
+   - `backend/utils/tokenUtils.js`: Clamped delegated `admin -> manager`, explicitly serialized `isDelegatedSession`/`delegatedFrom`/`delegationPermissions`, pinned `HS256`, and added `generateTokenFamilyId()`.
+   - `backend/middleware/auth.js` & `backend/middleware/authorize.js`: Pinned `algorithms: ['HS256']`, exported `blockDelegatedSession`, and rejected delegated sessions on `'admin'` role checks.
+2. **Component 2 — Auth, Users, Admin, Backup & Emergency Script Hardening**:
+   - `backend/validationSchemas/authSchemas.js` & `backend/routes/auth.js`: Server-side 2FA setup + password-verified `verify-setup`, atomic monotonic TOTP replay protection, atomic backup-code `$pull`, atomic refresh rotation with 10s read-only multi-tab grace (no `Set-Cookie`), 0s post-logout family revocation, idempotent `/logout` tolerating expired access JWTs, and shared `originValidator` CSRF middleware.
+   - `backend/routes/users.js`, `backend/routes/admin.js`, `backend/routes/backup.js`: Blocked delegated sessions on profile/2FA/audit/delegation/admin/backup routes, filtered `GET /switchable-accounts` when delegated, and prevented delegation hopping in `POST /switch-account`.
+   - `backend/utils/backupExporter.js`, `backend/utils/backupImporter.js`, `backend/scripts/disable-all-2fa.js`: Stripped all 2FA secrets and forced `totpEnabled: false` across export/import; updated emergency reset script to clear pending 2FA fields.
+3. **Component 3 — Minimal Observability, Env Validation & CI Gate**:
+   - `backend/utils/logger.js`: Synchronous Pino JSON logger with cycle-safe, Mongoose-safe recursive `redactSensitive()`.
+   - `backend/utils/originValidator.js` & `backend/config/envValidator.js`: Shared CORS/CSRF allowlist with comma-splitting, schemeless URL normalization, Vercel preview support, anchored regex validation, and production env enforcement.
+   - `backend/server.js` & `backend/middleware/errorHandler.js`: `X-Request-Id` middleware, structured logging, and `requestId` in error responses.
+   - `backend/eslint.config.mjs` & `.github/workflows/ci.yml`: ESLint 9 flat config + changed-files CI gate (`--max-warnings=0`) + report-only `npm audit --omit=dev --audit-level=high`.
+4. **Component 4 — Frontend Containment & UI Updates**:
+   - `frontend/src/services/apiClient.js`: 10s `AbortController` refresh timeout, `{ resolve, reject }` subscriber draining on refresh failure, primary initiator error propagation, and `/auth/logout` loop guard.
+   - `frontend/src/components/ProtectedRoute.js`, `AuthContext.js`, `MFContext.js`: User-keyed provider remounting, `clearMFPriceCache()`, and user-scoped `sessionStorage` sweep preserving `fs-theme`.
+   - `frontend/src/services/authService.js`, `SecuritySettingsPage.js`, `ProfilePage.js`: Updated `verify2FASetup(code, password)`, added `security-verify-password` modal input, and added delegated-session UI guards/notices.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with 0 errors, 0 warnings across all 22 touched/new backend `.js`/`.mjs` files.
+- **Backend Jest (`--runInBand`)**: **4/4 suites passed, 59/59 tests passed** (`securityContainment.test.js`, `authContainment.test.js`, `authHardening.test.js`, `backupExportImport.test.js`).
+- **Frontend Jest**: **1/1 suite passed, 3/3 tests passed** (`apiClientContainment.test.js`).
+- **Frontend ESLint & Token Check (`node scripts/tokens.js --check`)**: Passed with 0 errors and 0 drift across all 4 themes (`dark`, `light`, `blue-glass`, `green-glass`).

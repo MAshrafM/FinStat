@@ -1,5 +1,5 @@
 // frontend/src/pages/security/SecuritySettingsPage.js
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useContext } from 'react';
 import {
   Shield,
   ShieldCheck,
@@ -28,6 +28,7 @@ import {
   getAuditLogs,
 } from '../../services/authService';
 import { dispatchToast } from '../../services/apiClient';
+import AuthContext from '../../context/AuthContext';
 import { Badge, Loading, EmptyState } from '../../components/ui';
 import './SecuritySettingsPage.css';
 
@@ -35,14 +36,17 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const SecuritySettingsPage = () => {
+  const authContext = useContext(AuthContext);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const isDelegatedSession = Boolean(authContext?.isDelegatedSession || user?.isDelegatedSession);
 
   // 2FA Setup State
   const [setupModalOpen, setSetupModalOpen] = useState(false);
   const [setupSecret, setSetupSecret] = useState('');
   const [formattedSecret, setFormattedSecret] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
+  const [verifyPassword, setVerifyPassword] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [setupLoading, setSetupLoading] = useState(false);
   const [setupError, setSetupError] = useState('');
@@ -195,14 +199,18 @@ const SecuritySettingsPage = () => {
 
   useEffect(() => {
     fetchUserProfile();
-    fetchLogs(1);
-  }, [fetchUserProfile, fetchLogs]);
+    if (!authContext?.isDelegatedSession) {
+      fetchLogs(1);
+    }
+  }, [fetchUserProfile, fetchLogs, authContext?.isDelegatedSession]);
 
   // Start 2FA Setup
   const handleStart2FASetup = async () => {
+    if (isDelegatedSession) return;
     captureTriggerFocus();
     setSetupError('');
     setVerifyCode('');
+    setVerifyPassword('');
     setSetupSecret('');
     setFormattedSecret('');
     setSetupLoading(true);
@@ -230,6 +238,10 @@ const SecuritySettingsPage = () => {
   // Verify and complete 2FA Setup
   const handleVerifySetup = async (e) => {
     e.preventDefault();
+    if (!verifyPassword) {
+      setSetupError('Please enter your current password to confirm 2FA setup.');
+      return;
+    }
     if (!verifyCode.trim() || verifyCode.trim().length < 6) {
       setSetupError('Please enter the 6-digit code from your authenticator app.');
       return;
@@ -239,15 +251,16 @@ const SecuritySettingsPage = () => {
     setSetupError('');
 
     try {
-      const data = await verify2FASetup(setupSecret, verifyCode.trim());
+      const data = await verify2FASetup(verifyCode.trim(), verifyPassword);
       setSetupModalOpen(false);
+      setVerifyPassword('');
       setBackupCodes(data.backupCodes || []);
       setBackupCodesModalOpen(true);
       setUser((prev) => ({ ...prev, totpEnabled: true }));
       dispatchToast('Two-Factor Authentication enabled successfully!', 'success');
       fetchLogs(1);
     } catch (err) {
-      setSetupError(err.message || 'Verification failed. Please check your code and try again.');
+      setSetupError(err.message || 'Verification failed. Please check your password and code and try again.');
     } finally {
       setSetupLoading(false);
     }
@@ -352,6 +365,12 @@ const SecuritySettingsPage = () => {
         </div>
 
         <div className="security-content">
+          {isDelegatedSession && (
+            <div role="status" className="security-modal-error" data-testid="delegated-security-notice">
+              Security settings, 2FA management, and audit logs are restricted to the primary account owner while in a delegated session.
+            </div>
+          )}
+
           {/* Top Cards Grid */}
           <div className="security-grid">
             {/* 2FA Card */}
@@ -383,7 +402,9 @@ const SecuritySettingsPage = () => {
                 {user?.totpEnabled ? (
                   <button
                     type="button"
+                    disabled={isDelegatedSession}
                     onClick={() => {
+                      if (isDelegatedSession) return;
                       captureTriggerFocus();
                       setDisableError('');
                       setDisablePassword('');
@@ -397,6 +418,7 @@ const SecuritySettingsPage = () => {
                 ) : (
                   <button
                     type="button"
+                    disabled={isDelegatedSession}
                     onClick={handleStart2FASetup}
                     className="fs-btn fs-btn-primary security-action-btn"
                   >
@@ -646,8 +668,25 @@ const SecuritySettingsPage = () => {
 
             <form onSubmit={handleVerifySetup}>
               <div className="security-modal-field">
+                <label htmlFor="security-verify-password" className="security-modal-label">
+                  3. Confirm your current account password:
+                </label>
+                <input
+                  id="security-verify-password"
+                  data-testid="security-verify-password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Enter your current password"
+                  value={verifyPassword}
+                  onChange={(e) => setVerifyPassword(e.target.value)}
+                  className="fs-input"
+                  required
+                />
+              </div>
+
+              <div className="security-modal-field">
                 <label htmlFor="security-verify-code" className="security-modal-label">
-                  3. Enter the 6-digit verification code from your app:
+                  4. Enter the 6-digit verification code from your app:
                 </label>
                 <input
                   id="security-verify-code"
