@@ -73,5 +73,6 @@ MutualFundTradeSchema.plugin(softDeletePlugin);
 MutualFundTradeSchema.index({ user: 1, date: -1 });
 MutualFundTradeSchema.index({ user: 1, code: 1 });
 MutualFundTradeSchema.index({ user: 1, deletedAt: 1 });
+MutualFundTradeSchema.index({ user: 1, deletedAt: 1, date: -1 });
 
 module.exports = mongoose.model('MutualFundTrade', MutualFundTradeSchema);

@@ -78,5 +78,6 @@ RealEstateSchema.plugin(softDeletePlugin);
 RealEstateSchema.index({ user: 1, purchaseDate: -1 });
 RealEstateSchema.index({ user: 1, status: 1 });
 RealEstateSchema.index({ user: 1, deletedAt: 1 });
+RealEstateSchema.index({ user: 1, deletedAt: 1, purchaseDate: -1 });
 
 module.exports = mongoose.model('RealEstate', RealEstateSchema);

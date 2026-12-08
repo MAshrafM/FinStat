@@ -260,6 +260,7 @@ ExpenditureSchema.index({ user: 1, linkedRecurringBillId: 1 });
 ExpenditureSchema.index({ user: 1, paidWithCreditCard: 1, settledFromBank: 1 });
 ExpenditureSchema.index({ user: 1, categories: 1 });
 ExpenditureSchema.index({ user: 1, deletedAt: 1 });
+ExpenditureSchema.index({ user: 1, deletedAt: 1, date: -1, _id: -1 });
 ExpenditureSchema.index(
   { user: 1, payoutKey: 1 },
   { unique: true, partialFilterExpression: { payoutKey: { $type: 'string' }, deletedAt: null } }

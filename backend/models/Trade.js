@@ -80,5 +80,6 @@ TradeSchema.plugin(softDeletePlugin);
 TradeSchema.index({ user: 1, date: -1 });
 TradeSchema.index({ user: 1, broker: 1, stockCode: 1 });
 TradeSchema.index({ user: 1, deletedAt: 1 });
+TradeSchema.index({ user: 1, deletedAt: 1, date: -1 });
 
 module.exports = mongoose.model('Trade', TradeSchema);

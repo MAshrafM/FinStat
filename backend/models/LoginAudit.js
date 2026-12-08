@@ -43,5 +43,6 @@ const loginAuditSchema = new mongoose.Schema({
 });
 
 loginAuditSchema.index({ userId: 1, timestamp: -1 });
+loginAuditSchema.index({ timestamp: 1 }, { expireAfterSeconds: 7776000 });
 
 module.exports = mongoose.model('LoginAudit', loginAuditSchema);

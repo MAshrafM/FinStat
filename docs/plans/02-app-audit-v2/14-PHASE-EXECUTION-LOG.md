@@ -4,6 +4,32 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-4a` — DB Serverless Resilience & Non-Breaking Index Prep (Pre-`A2-3`)
+
+- **Date**: 2026-12-08
+- **Branch**: `phase-a2-4a-db-resilience-index-prep`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-4a-db-serverless-resilience-index-prep-plan.md`](./plans/A2-4a-db-serverless-resilience-index-prep-plan.md)
+- **Status**: Implemented & Verified Locally (pending merge / push)
+
+### Scope Delivered
+1. **Resilient DB Connection Pool, Timeouts & Cache Lifecycle (`AUD2-DB-001..004`, `backend/config/db.js`)**: `maxPoolSize` defaults (`5` Vercel / `10` standalone), explicit driver timeouts (`5000`/`5000`/`20000`/`10000`), one-time `disconnected`/`close` cache reset listeners, and removal of `process.exit(1)` inside `connectDB()`.
+2. **Per-Request DB Middleware, Live Ping `/api/health` & Non-Fatal Startup (`AUD2-DB-001`, `AUD2-DB-014`, `AUD2-BE-001`)**: Added `backend/middleware/ensureDbConnection.js` (`503` on DB error, `/^\/health\/?$/` exempted), upgraded `GET /api/health` with a 2s live `db.admin().ping()` and cold Vercel worker connect, gated standalone `startServer()` / `process.exit(1)` off `VERCEL`, and added `{ allowTransientFailure: true }` to `verifyTransactionSupport.js`.
+3. **Strictly Additive Indexes & Atomic Rebalancing Upsert (`AUD2-DB-006`, `007`, `015`, `016`, `017`)**: Added additive indexes across `Certificate`, `Expenditure`, `Trade`, `Gold`, `Currency`, `MutualFundTrade`, `RealEstate`, `CardTransaction`, `CardPayment`, `Paycheck`, `LoginAudit` (90d TTL), and `RebalancingTarget` (partial unique `isActive: true` + atomic `findOneAndUpdate` upsert in `portfolio.js`).
+4. **Idempotent `syncIndexes.js` & Migration Reconciliation**: Created `backend/scripts/syncIndexes.js` (dynamic all-model `Model.createIndexes()` + `dedupeActiveRebalancingTargets()` + active `Budget` duplicate reporting) and `docs/plans/02-app-audit-v2/MIGRATION-RECONCILIATION.md`.
+5. **Local Test Harness Safeguard (`backend/tests/helpers/testDbReplSet.js`)**: Prevented local `dotenv` `mongodb+srv://` URIs from hijacking `testDbReplSet.js` away from `MongoMemoryReplSet`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 22 changed and new backend `.js` files.
+- **Backend Jest (`--runInBand`)**: **6/6 suites passed, 32/32 tests passed**:
+  - `tests/unit/dbResilience.test.js` (passed)
+  - `tests/unit/verifyTransactionSupport.test.js` (passed)
+  - `tests/integration/budgetMigration.test.js` (passed)
+  - `tests/integration/indexPrepAndSync.test.js` (passed)
+  - `tests/integration/rebalancingApi.test.js` (passed)
+  - `tests/integration/healthAndShutdown.test.js` (6/6 passed in 8.5s)
+
+---
+
 ## Phase `A2-2` — Transaction Safety, Per-User Ledger Locking & HTTP Idempotency
 
 - **Date**: 2026-12-06

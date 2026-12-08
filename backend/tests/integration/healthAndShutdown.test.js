@@ -1,21 +1,21 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
 const http = require('http');
-const connectDB = require('../../config/db');
+const { connect, closeDatabase } = require('../helpers/testDbReplSet');
 const app = require('../../server');
 const packageJson = require('../../package.json');
 
 jest.setTimeout(60000);
 
 describe('Step 5A.1: [AUD-OPS-003] Health Check & Graceful Shutdown', () => {
+  let dbUri;
+
   beforeAll(async () => {
-    await connectDB();
+    dbUri = await connect();
   });
 
   afterAll(async () => {
-    if (mongoose.connection.readyState !== 0) {
-      await mongoose.disconnect();
-    }
+    await closeDatabase();
   });
 
   describe('GET /api/health', () => {
@@ -48,10 +48,31 @@ describe('Step 5A.1: [AUD-OPS-003] Health Check & Graceful Shutdown', () => {
         expect(res.body).toMatchObject({
           status: 'DOWN',
           db: 'disconnected',
+          reason: 'not_connected',
         });
       } finally {
         // Reconnect test database for subsequent tests
-        await connectDB();
+        await mongoose.connect(dbUri);
+      }
+    });
+
+    it('returns HTTP 503 with reason when live admin ping fails (AUD2-DB-014)', async () => {
+      const originalAdmin = mongoose.connection.db.admin.bind(mongoose.connection.db);
+      const adminSpy = jest.spyOn(mongoose.connection.db, 'admin').mockReturnValue({
+        ...originalAdmin(),
+        ping: jest.fn().mockRejectedValue(new Error('Primary stepped down')),
+      });
+
+      try {
+        const res = await request(app).get('/api/health');
+        expect(res.status).toBe(503);
+        expect(res.body).toMatchObject({
+          status: 'DOWN',
+          db: 'disconnected',
+          reason: 'Primary stepped down',
+        });
+      } finally {
+        adminSpy.mockRestore();
       }
     });
   });
@@ -77,7 +98,7 @@ describe('Step 5A.1: [AUD-OPS-003] Health Check & Graceful Shutdown', () => {
       expect(mongoose.connection.readyState).toBe(0);
 
       // Reconnect test DB for subsequent teardown
-      await connectDB();
+      await mongoose.connect(dbUri);
     });
 
     it('triggers timeout handling when an operation hangs during shutdown', async () => {
@@ -107,7 +128,7 @@ describe('Step 5A.1: [AUD-OPS-003] Health Check & Graceful Shutdown', () => {
 
       // Ensure test DB is connected
       if (mongoose.connection.readyState === 0) {
-        await connectDB();
+        await mongoose.connect(dbUri);
       }
     });
   });
