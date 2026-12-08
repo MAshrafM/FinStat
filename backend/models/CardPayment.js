@@ -18,5 +18,7 @@ CardPaymentSchema.plugin(softDeletePlugin);
 
 CardPaymentSchema.index({ user: 1, card: 1, date: -1 });
 CardPaymentSchema.index({ user: 1, deletedAt: 1 });
+CardPaymentSchema.index({ user: 1, deletedAt: 1, date: -1 });
+CardPaymentSchema.index({ user: 1, card: 1, deletedAt: 1, date: -1 });
 
 module.exports = mongoose.model('CardPayment', CardPaymentSchema);

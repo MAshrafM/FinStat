@@ -91,5 +91,6 @@ CurrencySchema.plugin(softDeletePlugin);
 CurrencySchema.index({ user: 1, currencyCode: 1, date: -1 });
 CurrencySchema.index({ user: 1, date: -1 });
 CurrencySchema.index({ user: 1, deletedAt: 1 });
+CurrencySchema.index({ user: 1, deletedAt: 1, date: -1 });
 
 module.exports = mongoose.model('Currency', CurrencySchema);

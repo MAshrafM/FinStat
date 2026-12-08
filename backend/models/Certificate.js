@@ -101,4 +101,7 @@ CertificateSchema.pre('save', function (next) {
 
 CertificateSchema.plugin(softDeletePlugin);
 
+CertificateSchema.index({ user: 1, deletedAt: 1, startDate: -1 });
+CertificateSchema.index({ status: 1, deletedAt: 1, autoReinvest: 1 });
+
 module.exports = mongoose.model('Certificate', CertificateSchema);

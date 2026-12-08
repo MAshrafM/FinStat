@@ -34,7 +34,14 @@ async function connect() {
     await mongoose.disconnect();
   }
 
-  if (process.env.MONGO_URI) {
+  // Only reuse process.env.MONGO_URI in CI (e.g., local 127.0.0.1 rs0) or when explicitly opted in;
+  // never connect unit/integration tests to a remote Atlas mongodb+srv:// URI loaded from local .env.
+  const useExternalReplSet =
+    Boolean(process.env.MONGO_URI) &&
+    (process.env.CI === 'true' || process.env.USE_EXTERNAL_MONGO === 'true') &&
+    !process.env.MONGO_URI.startsWith('mongodb+srv://');
+
+  if (useExternalReplSet) {
     const uri = resolveExternalReplSetUri(process.env.MONGO_URI);
     await mongoose.connect(uri, {
       autoIndex: true,

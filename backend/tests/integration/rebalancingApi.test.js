@@ -93,12 +93,12 @@ describe('Rebalancing API Integration Tests', () => {
         excludeRealEstate: true,
       };
 
-      const mockDoc = {
-        name: 'Old Target',
-        targets: [],
-        save: jest.fn().mockResolvedValue(true),
+      const mockUpdatedDoc = {
+        user: mockUserId,
+        ...payload,
+        isActive: true,
       };
-      RebalancingTarget.findOne.mockResolvedValue(mockDoc);
+      RebalancingTarget.findOneAndUpdate.mockResolvedValue(mockUpdatedDoc);
 
       const res = await request(app)
         .put('/api/portfolio/rebalancing/target')
@@ -106,7 +106,23 @@ describe('Rebalancing API Integration Tests', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(mockDoc.save).toHaveBeenCalled();
+      expect(RebalancingTarget.findOneAndUpdate).toHaveBeenCalledWith(
+        { user: mockUserId, isActive: true },
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            name: 'Conservative Target',
+            targets: payload.targets,
+            excludeRealEstate: true,
+          }),
+          $setOnInsert: { user: mockUserId },
+        }),
+        {
+          upsert: true,
+          new: true,
+          runValidators: true,
+          setDefaultsOnInsert: true,
+        }
+      );
       expect(invalidatePortfolioCache).toHaveBeenCalledWith(mockUserId);
     });
 

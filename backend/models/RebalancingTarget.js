@@ -39,5 +39,13 @@ const RebalancingTargetSchema = new mongoose.Schema({
 });
 
 RebalancingTargetSchema.index({ user: 1, isActive: 1 });
+RebalancingTargetSchema.index(
+  { user: 1 },
+  {
+    unique: true,
+    name: 'unique_active_rebalancing_target',
+    partialFilterExpression: { isActive: true },
+  }
+);
 
 module.exports = mongoose.model('RebalancingTarget', RebalancingTargetSchema);

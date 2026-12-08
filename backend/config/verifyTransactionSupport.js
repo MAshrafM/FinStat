@@ -1,5 +1,6 @@
 // backend/config/verifyTransactionSupport.js
 const mongoose = require('mongoose');
+const { logger } = require('../utils/logger');
 
 /**
  * Pre-flight verification that the active MongoDB connection supports multi-document ACID transactions.
@@ -9,7 +10,9 @@ const mongoose = require('mongoose');
  * @param {Object} mongooseInstance - Mongoose instance to verify (defaults to global mongoose)
  * @returns {Promise<Object>} hello or ismaster command response
  */
-async function verifyTransactionSupport(mongooseInstance = mongoose) {
+async function verifyTransactionSupport(mongooseInstance = mongoose, options = {}) {
+  const { allowTransientFailure = false } = options;
+
   try {
     const admin = mongooseInstance.connection.db.admin();
     const hello = await admin.command({ hello: 1 });
@@ -30,6 +33,10 @@ async function verifyTransactionSupport(mongooseInstance = mongoose) {
 
     // Only retry with ismaster on pre-5.0 MongoDB servers (CommandNotFound code 59)
     if (err.code !== 59 && !err.message?.includes('no such command')) {
+      if (allowTransientFailure) {
+        logger.warn({ err }, 'Transient error during verifyTransactionSupport; continuing startup');
+        return { skipped: true, reason: err.message };
+      }
       throw err; // Network or auth error — do not retry
     }
 
@@ -48,6 +55,14 @@ async function verifyTransactionSupport(mongooseInstance = mongoose) {
     } catch (fallbackErr) {
       if (fallbackErr.message && fallbackErr.message.includes('FATAL: Multi-document ACID transactions')) {
         throw fallbackErr;
+      }
+
+      if (allowTransientFailure) {
+        logger.warn(
+          { helloError: err, ismasterError: fallbackErr },
+          'Transient error during verifyTransactionSupport fallback; continuing startup'
+        );
+        return { skipped: true, reason: fallbackErr.message };
       }
 
       const error = new Error(

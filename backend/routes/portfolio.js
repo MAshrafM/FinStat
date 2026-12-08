@@ -140,28 +140,47 @@ router.put('/rebalancing/target', auth, validate({ body: updateTargetSchema }), 
 
   const validatedBody = getValidated(req, 'body');
 
-  let target = await RebalancingTarget.findOne({
-    user: req.effectiveUserId,
-    isActive: true,
-  });
+  const setFields = {
+    targets: validatedBody.targets,
+  };
+  if (validatedBody.name !== undefined) {
+    setFields.name = validatedBody.name;
+  }
+  if (validatedBody.excludeRealEstate !== undefined) {
+    setFields.excludeRealEstate = validatedBody.excludeRealEstate;
+  }
+  if (validatedBody.isActive !== undefined) {
+    setFields.isActive = validatedBody.isActive;
+  }
 
-  if (!target) {
-    target = new RebalancingTarget({
+  const filter = { user: req.effectiveUserId, isActive: true };
+  const update = {
+    $set: setFields,
+    $setOnInsert: {
       user: req.effectiveUserId,
-      ...validatedBody,
+      ...(validatedBody.name === undefined ? { name: 'Default' } : {}),
+    },
+  };
+
+  let target;
+  try {
+    target = await RebalancingTarget.findOneAndUpdate(filter, update, {
+      upsert: true,
+      new: true,
+      runValidators: true,
+      setDefaultsOnInsert: true,
     });
-  } else {
-    target.name = validatedBody.name || target.name;
-    target.targets = validatedBody.targets;
-    if (validatedBody.excludeRealEstate !== undefined) {
-      target.excludeRealEstate = validatedBody.excludeRealEstate;
-    }
-    if (validatedBody.isActive !== undefined) {
-      target.isActive = validatedBody.isActive;
+  } catch (err) {
+    if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
+      target = await RebalancingTarget.findOneAndUpdate(filter, { $set: setFields }, {
+        new: true,
+        runValidators: true,
+      });
+    } else {
+      throw err;
     }
   }
 
-  await target.save();
   portfolioService.invalidatePortfolioCache(req.effectiveUserId);
 
   res.json({

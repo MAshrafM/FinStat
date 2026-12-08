@@ -15,6 +15,7 @@ const cookieParser = require('cookie-parser');
 const connectDB = require('./config/db'); // Import the DB connection function
 const { verifyTransactionSupport } = require('./config/verifyTransactionSupport');
 const errorHandler = require('./middleware/errorHandler');
+const ensureDbConnection = require('./middleware/ensureDbConnection');
 const { NotFoundError } = require('./utils/errors');
 const { seedDefaultTaxAndInsurance } = require('./utils/seedTaxAndInsurance');
 const { corsOptions } = require('./utils/originValidator');
@@ -72,6 +73,9 @@ app.use(cookieParser());
 // Define a simple test route
 app.get('/', (req, res) => res.send('API Running'));
 
+// Ensure active MongoDB connection before executing /api/* routes (exempts /api/health)
+app.use('/api', ensureDbConnection);
+
 // ROUTES
 app.use('/api/users', require('./routes/users'));
 app.use('/api/paychecks', require('./routes/paychecks'));
@@ -104,17 +108,92 @@ app.use('/api/lending/persons', require('./routes/lendingPersons'));
 app.use('/api/lending', require('./routes/lendingLoans'));
 
 
+let serverInstance = null;
+let isShuttingDown = false;
+
+const HEALTH_PING_TIMEOUT_MS = 2000;
+
+async function pingDatabase(timeoutMs = HEALTH_PING_TIMEOUT_MS) {
+  let timer = null;
+  try {
+    const pingPromise = mongoose.connection.db.admin().ping();
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`Database ping timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+    });
+    await Promise.race([pingPromise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // Deep health check endpoint for uptime monitors and load balancers (unauthenticated)
-app.get('/api/health', (req, res) => {
-  const isDbConnected = mongoose.connection.readyState === 1;
-  const statusCode = isDbConnected ? 200 : 503;
-  return res.status(statusCode).json({
-    status: isDbConnected ? 'UP' : 'DOWN',
-    db: isDbConnected ? 'connected' : 'disconnected',
+app.get('/api/health', async (req, res) => {
+  const basePayload = {
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
     version: APP_VERSION,
-  });
+  };
+
+  if (isShuttingDown) {
+    return res.status(503).json({
+      status: 'DOWN',
+      db: 'disconnected',
+      reason: 'shutting_down',
+      ...basePayload,
+    });
+  }
+
+  if (mongoose.connection.readyState !== 1) {
+    // On a cold Vercel serverless worker, establish the cached connection before pinging.
+    if (process.env.VERCEL && process.env.NODE_ENV !== 'test') {
+      try {
+        await connectDB();
+      } catch (err) {
+        return res.status(503).json({
+          status: 'DOWN',
+          db: 'disconnected',
+          reason: err.message || 'connect_failed',
+          ...basePayload,
+        });
+      }
+    } else {
+      return res.status(503).json({
+        status: 'DOWN',
+        db: 'disconnected',
+        reason: 'not_connected',
+        ...basePayload,
+      });
+    }
+  }
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+    return res.status(503).json({
+      status: 'DOWN',
+      db: 'disconnected',
+      reason: 'not_connected',
+      ...basePayload,
+    });
+  }
+
+  try {
+    await pingDatabase(HEALTH_PING_TIMEOUT_MS);
+    return res.status(200).json({
+      status: 'UP',
+      db: 'connected',
+      ...basePayload,
+    });
+  } catch (err) {
+    logger.warn({ err, requestId: req.requestId }, 'Health check database ping failed');
+    return res.status(503).json({
+      status: 'DOWN',
+      db: 'disconnected',
+      reason: err.message || 'ping_failed',
+      ...basePayload,
+    });
+  }
 });
 
 // 404 handler specifically scoped to unmatched /api routes
@@ -124,8 +203,6 @@ app.use('/api', (req, res, next) => {
 
 // Centralized error handling middleware (must be registered after all routes)
 app.use(errorHandler);
-
-let serverInstance = null;
 
 /**
  * Graceful process shutdown handler
@@ -140,6 +217,7 @@ async function gracefulShutdown(signal, options = {}) {
     onTimeout = null,
   } = options;
 
+  isShuttingDown = true;
   console.log(`Received ${signal}. Initiating graceful shutdown...`);
 
   let timerHandle = null;
@@ -190,9 +268,15 @@ async function gracefulShutdown(signal, options = {}) {
     if (!timedOut && exitProcess) {
       process.exit(0);
     }
+    if (!exitProcess) {
+      isShuttingDown = false;
+    }
     return outcome;
   } catch (err) {
     if (timerHandle) clearTimeout(timerHandle);
+    if (!exitProcess) {
+      isShuttingDown = false;
+    }
     if (exitProcess) process.exit(1);
     throw err;
   }
@@ -204,11 +288,11 @@ if (require.main === module && process.env.NODE_ENV !== 'test') {
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
-// Server startup orchestration with fail-fast database connection
+// Server startup orchestration (standalone mode only; serverless connects lazily via ensureDbConnection)
 async function startServer() {
   try {
     await connectDB();
-    await verifyTransactionSupport();
+    await verifyTransactionSupport(mongoose, { allowTransientFailure: true });
     await seedDefaultTaxAndInsurance();
     const categoriesRouter = require('./routes/categories');
     if (categoriesRouter.seedSystemCategories) {
@@ -225,15 +309,15 @@ async function startServer() {
       });
     }
   } catch (err) {
-    console.error('FATAL: Database connection failed during startup:', err);
-    if (process.env.NODE_ENV !== 'test') {
+    logger.error({ err }, 'Database connection or startup verification failed');
+    if (require.main === module && process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
       process.exit(1);
     }
     throw err;
   }
 }
 
-if (process.env.NODE_ENV !== 'test') {
+if (require.main === module && process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   startServer();
 }
 
