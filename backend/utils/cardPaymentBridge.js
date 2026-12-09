@@ -2,7 +2,8 @@
 const Expenditure = require('../models/Expenditure');
 const CardTransaction = require('../models/CardTransaction');
 const CardPayment = require('../models/CardPayment');
-const { toPiastres } = require('./currencyUtils');
+const { toPiastres, fromPiastres } = require('./currencyUtils');
+const { updateLinkedBridgeExpenditure } = require('./incomeBridge');
 const {
   calculateSignedDeltas,
   calculatePreviousBalance,
@@ -280,9 +281,35 @@ const unlinkExpenditure = async (cardEvent, userId, session = null) => {
   return expenditure;
 };
 
+/**
+ * Synchronizes a linked bank/cash settlement Expenditure when a CardPayment is updated (AUD2-FUNC-005).
+ */
+const syncCardPaymentExpenditure = async (payment, card, userId, session = null) => {
+  if (!payment?.linkedExpenditureId) return null;
+  const pAmountPiastres = payment.amountInPiastres ?? toPiastres(payment.amount);
+  const pAmount = fromPiastres(pAmountPiastres);
+  const pDate = new Date(payment.date);
+  const paymentSource = payment.paymentSource || 'Bank';
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: payment.linkedExpenditureId,
+    userId,
+    fields: {
+      date: pDate,
+      transactionValue: pAmount,
+      transactionType: 'W',
+      paymentMethod: paymentSource,
+      description: `Settlement to ${card?.name || 'Credit Card'}`,
+      categories: ['Credit Card Settlement'],
+    },
+    session,
+  });
+};
+
 module.exports = {
   createExpenditureFromCardTransaction,
   createExpenditureFromCardPayment,
+  syncCardPaymentExpenditure,
   markPurchasesAsSettled,
   unlinkExpenditure,
 };

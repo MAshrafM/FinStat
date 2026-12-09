@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-3c` — Credit Cards Service, Payments, Cycles & Cascade Integrity
+
+- **Date**: 2026-12-09
+- **Branch**: `phase-a2-3c-credit-cards-integrity`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3c-credit-cards-integrity-plan.md`](./plans/A2-3c-credit-cards-integrity-plan.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge)
+
+### Scope Delivered (6 High/Critical Findings)
+1. **Credit Card Service, Payment Allocations & Overpayment Guard (`AUD2-FUNC-005`, `AUD2-TX-008`)**: Added `CardPayment.allocations`, `cardPaymentBridge.syncCardPaymentExpenditure()`, and `backend/services/creditCardService.js` so `POST /payments`, `/payments/full`, `/payments/partial`, `PUT /payments/:id`, `DELETE /payments/:id`, and `POST /payments/:id/restore` atomically update `CardTransaction` piastre fields and linked expenditures while preserving targeted allocations and rejecting partial overpayments (`400`).
+2. **Read-Only `GET /transactions/due/:cardId` (`AUD2-BE-002`)**: Removed `CardTransaction.updateMany()` side-effects from the `GET` handler.
+3. **Unified UTC Statement Summaries (`AUD2-FUNC-014`)**: Unified `/summary/:cardId` and `/overall-summary` onto `creditCardService.computeCardSummary()` using UTC `statementCycle.js`, deducting `cyclePaidInPiastres`, zeroing `minimumPaymentDue` on `0` balance, and eliminating installment double-counting.
+4. **Chronological Statement Reconciliation (`AUD2-FUNC-015`)**: Updated `reconciliationEngine.js` to schedule installment principal purely chronologically (`calculateInstallmentSchedule` + `addMonthsClamped`, independent of mutable `status`) and subtract `Refund`/`Payment` rows.
+5. **Cascade Soft-Delete & Restore Re-Link (`AUD2-DB-009`)**: Cascaded soft-delete + `unlinkExpenditure` from `DELETE /credit-cards/cards/:id` to child transactions/payments, re-linked expenditures/allocations on restore, and cascaded `loan.softDelete(session)` on settled loans in `DELETE /lending/persons/:id`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 7 touched and new backend `.js` files.
+- **Backend Jest (`--runInBand`, 8 suites)**: **8/8 passed, 54/54 tests passed** (`a2_3cCreditCardsIntegrity`, `cardSettlementAtomicity`, `deferredIDORDefense`, `debtPayoffOptimization`, `lendingLoansApi`, `softDeleteRecoveryApi`, `statementCycle`, `installmentAmortization`).
+
+---
+
 ## Phase `A2-3b` — CRUD Bridges, Restore Flows & Mutual Funds
 
 - **Date**: 2026-12-09

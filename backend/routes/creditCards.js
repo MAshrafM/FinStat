@@ -26,7 +26,7 @@ const {
   paramsSchema,
 } = require('../validationSchemas/creditCardSchemas');
 const { getValidated } = require('../utils/requestHelpers');
-const { toPiastres } = require('../utils/currencyUtils');
+const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const {
   createExpenditureFromCardTransaction,
   createExpenditureFromCardPayment,
@@ -36,6 +36,17 @@ const { getStatementPeriod, getStatementCycles } = require('../utils/statementCy
 const { checkPortfolioUtilization } = require('../utils/utilizationMonitor');
 const { reconcileCycle } = require('../utils/reconciliationEngine');
 const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
+const {
+  getCardCycleBoundary,
+  needsCycleReset,
+  getTxPiastres,
+  applyAllocationToTransaction,
+  reversePaymentAllocations,
+  allocatePaymentFifo,
+  restorePaymentAllocations,
+  updateCardPayment,
+  computeCardSummary,
+} = require('../services/creditCardService');
 
 // =============================================
 // --- Credit Card Management (The Cards Themselves) ---
@@ -85,9 +96,37 @@ router.delete('/cards/:id', auth, validate({ params: paramsSchema }), asyncHandl
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const card = await CreditCard.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!card) throw new NotFoundError('Card not found');
-  await card.softDelete();
+
+  // AUD2-DB-009: Atomically cascade soft-delete + expenditure unlink to child transactions and payments
+  await executeInTransaction(async (session) => {
+    const card = await withSession(CreditCard.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
+    if (!card) throw new NotFoundError('Card not found');
+
+    const childTransactions = await withSession(
+      CardTransaction.find({ card: card._id, user: req.effectiveUserId, deletedAt: null }),
+      session
+    );
+    if (Array.isArray(childTransactions)) {
+      for (const tx of childTransactions) {
+        await unlinkExpenditure(tx, req.effectiveUserId, session);
+        await tx.softDelete(session);
+      }
+    }
+
+    const childPayments = await withSession(
+      CardPayment.find({ card: card._id, user: req.effectiveUserId, deletedAt: null }),
+      session
+    );
+    if (Array.isArray(childPayments)) {
+      for (const p of childPayments) {
+        await unlinkExpenditure(p, req.effectiveUserId, session);
+        await p.softDelete(session);
+      }
+    }
+
+    await card.softDelete(session);
+  }, { userId: req.effectiveUserId });
+
   res.json({ msg: 'Credit Card deleted successfully' });
 }));
 
@@ -324,33 +363,35 @@ router.post('/transactions/:id/restore', auth, validate({ params: paramsSchema }
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const transaction = await CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } });
-  if (!transaction) throw new NotFoundError('Soft-deleted transaction not found');
-  await transaction.restore();
+
+  // AUD2-DB-009: Verify active parent card, restore transaction, and re-link expenditure atomically
+  const transaction = await executeInTransaction(async (session) => {
+    const tx = await withSession(
+      CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }),
+      session
+    );
+    if (!tx) throw new NotFoundError('Soft-deleted transaction not found');
+
+    const card = await withSession(
+      CreditCard.findOne({ _id: tx.card, user: req.effectiveUserId, deletedAt: null }),
+      session
+    );
+    if (!card) {
+      throw new BadRequestError('Cannot restore transaction because its parent credit card is deleted');
+    }
+
+    tx.linkedExpenditureId = null;
+    await tx.restore(session);
+
+    if (tx.createExpenditure !== false) {
+      await createExpenditureFromCardTransaction(tx, card, req.effectiveUserId, session);
+    }
+
+    return tx;
+  }, { userId: req.effectiveUserId });
+
   res.json({ msg: 'Transaction restored successfully', transaction });
 }));
-
-function getCardLastBillingDate(card, now = new Date()) {
-  const billingDay = card.billingCycleDay || 1;
-  const lastBillingDate = new Date(now.getFullYear(), now.getMonth(), billingDay);
-  if (now.getDate() < billingDay) {
-    lastBillingDate.setMonth(lastBillingDate.getMonth() - 1);
-  }
-  lastBillingDate.setHours(0, 0, 0, 0);
-  return lastBillingDate;
-}
-
-function needsCycleReset(transaction, lastBillingDate) {
-  if (!transaction || transaction.type !== 'Installment') return false;
-  const cyclePaidInPiastres = transaction.installmentDetails?.cyclePaidInPiastres || 0;
-  if (cyclePaidInPiastres <= 0) return false;
-  const lastReset = transaction.installmentDetails?.lastCycleReset;
-  if (lastReset) {
-    return new Date(lastReset) < lastBillingDate;
-  }
-  const activityDate = transaction.updatedAt || transaction.date;
-  return Boolean(activityDate && new Date(activityDate) < lastBillingDate);
-}
 
 router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSchema }), asyncHandler(async (req, res) => {
   const { cardId } = getValidated(req, 'params');
@@ -361,7 +402,8 @@ router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSch
     throw new NotFoundError('Card not found');
   }
 
-  const lastBillingDate = getCardLastBillingDate(card);
+  // AUD2-BE-002: Strictly read-only — compute cycle boundaries & stale-cycle resets purely in memory
+  const { cycleStart } = getCardCycleBoundary(card);
 
   const duePurchases = await CardTransaction.find({
     card: cardId,
@@ -379,60 +421,48 @@ router.get('/transactions/due/:cardId', auth, validate({ params: cardIdParamsSch
     deletedAt: null,
   }).lean();
 
-  let dueItems = [];
+  const dueItems = [];
 
-  duePurchases.forEach(p => {
-    const remaining = Math.max(0, Math.round(((p.amount || 0) - (p.paidAmount || 0)) * 100) / 100);
+  duePurchases.forEach((p) => {
+    const { totalInPiastres, paidInPiastres } = getTxPiastres(p);
+    const remaining = fromPiastres(Math.max(0, totalInPiastres - paidInPiastres));
     if (remaining > 0) {
       dueItems.push({
         _id: p._id,
         description: p.description,
         amountDue: remaining,
         type: 'Purchase',
-        date: p.date
+        date: p.date,
       });
     }
   });
 
-  const resetIds = [];
-  activeInstallments.forEach(i => {
-    const monthlyPrincipal = i.installmentDetails?.monthlyPrincipal || 0;
-    const isStaleCycle = needsCycleReset(i, lastBillingDate);
-    if (isStaleCycle) {
-      resetIds.push(i._id);
-    }
-    const cyclePaid = isStaleCycle
+  activeInstallments.forEach((i) => {
+    const { totalInPiastres, paidInPiastres } = getTxPiastres(i);
+    const monthlyPrincipalInPiastres =
+      i.installmentDetails?.monthlyPrincipalInPiastres ||
+      toPiastres(i.installmentDetails?.monthlyPrincipal || 0);
+    const isStaleCycle = needsCycleReset(i, cycleStart);
+    const cyclePaidInPiastres = isStaleCycle
       ? 0
-      : (i.installmentDetails?.cyclePaidInPiastres ? i.installmentDetails.cyclePaidInPiastres / 100 : 0);
-    const amountDue = Math.max(0, Math.round((monthlyPrincipal - cyclePaid) * 100) / 100);
-    const remainingTotal = Math.max(0, Math.round(((i.amount || 0) - (i.paidAmount || 0)) * 100) / 100);
-    const effectiveDue = Math.min(amountDue, remainingTotal);
+      : (i.installmentDetails?.cyclePaidInPiastres || 0);
+    const amountDueInPiastres = Math.max(0, monthlyPrincipalInPiastres - cyclePaidInPiastres);
+    const remainingTotalInPiastres = Math.max(0, totalInPiastres - paidInPiastres);
+    const effectiveDueInPiastres = Math.min(amountDueInPiastres, remainingTotalInPiastres);
 
-    if (effectiveDue > 0) {
+    if (effectiveDueInPiastres > 0) {
       dueItems.push({
         _id: i._id,
         description: `${i.description} (Installment)`,
-        amountDue: effectiveDue,
-        monthlyPrincipal,
-        cyclePaid,
-        remainingTotal,
+        amountDue: fromPiastres(effectiveDueInPiastres),
+        monthlyPrincipal: fromPiastres(monthlyPrincipalInPiastres),
+        cyclePaid: fromPiastres(cyclePaidInPiastres),
+        remainingTotal: fromPiastres(remainingTotalInPiastres),
         type: 'Installment',
         date: i.date,
       });
     }
   });
-
-  if (resetIds.length > 0) {
-    await CardTransaction.updateMany(
-      { _id: { $in: resetIds }, user: userId },
-      {
-        $set: {
-          'installmentDetails.cyclePaidInPiastres': 0,
-          'installmentDetails.lastCycleReset': lastBillingDate,
-        },
-      }
-    );
-  }
 
   dueItems.sort((a, b) => new Date(a.date) - new Date(b.date));
   res.json(dueItems);
@@ -452,11 +482,18 @@ router.post('/payments', auth, validate({ body: createPaymentSchema }), idempote
     throw new NotFoundError('Card not found');
   }
 
+  // AUD2-FUNC-005: Allocate payment FIFO to CardTransactions and persist allocations atomically
   const newPayment = await executeInTransaction(async (session) => {
+    const amountInPiastres = toPiastres(validatedBody.amount);
+    const { cycleStart } = getCardCycleBoundary(card, validatedBody.date ? new Date(validatedBody.date) : new Date());
+    const allocations = await allocatePaymentFifo(card, amountInPiastres, req.effectiveUserId, cycleStart, session);
+
     const doc = new CardPayment({
       ...validatedBody,
       user: req.effectiveUserId,
-      amountInPiastres: toPiastres(validatedBody.amount),
+      amount: fromPiastres(amountInPiastres),
+      amountInPiastres,
+      allocations,
     });
     await doc.save({ session });
     await createExpenditureFromCardPayment(doc, card, req.effectiveUserId, session);
@@ -485,17 +522,16 @@ router.put('/payments/:id', auth, validate({ params: paramsSchema, body: updateP
   const { id } = getValidated(req, 'params');
   const validatedBody = getValidated(req, 'body');
 
-  const updateData = { ...validatedBody };
-  if (validatedBody.amount !== undefined) {
-    updateData.amountInPiastres = toPiastres(validatedBody.amount);
-  }
+  // AUD2-FUNC-005: Atomically reverse old allocations, re-allocate, and sync linked Expenditure
+  const payment = await executeInTransaction(async (session) => {
+    return updateCardPayment({
+      paymentId: id,
+      userId: req.effectiveUserId,
+      updateData: validatedBody,
+      session,
+    });
+  }, { userId: req.effectiveUserId });
 
-  const payment = await CardPayment.findOneAndUpdate(
-    { _id: id, user: req.effectiveUserId, deletedAt: null },
-    { $set: updateData },
-    { new: true, runValidators: true }
-  );
-  if (!payment) throw new NotFoundError('Payment log not found');
   res.json(payment);
 }));
 
@@ -505,10 +541,12 @@ router.delete('/payments/:id', auth, validate({ params: paramsSchema }), asyncHa
   }
   const { id } = getValidated(req, 'params');
 
+  // AUD2-FUNC-005: Atomically reverse CardTransaction allocations and unlink Expenditure
   await executeInTransaction(async (session) => {
     const payment = await withSession(CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!payment) throw new NotFoundError('Payment log not found');
 
+    await reversePaymentAllocations(payment, req.effectiveUserId, session);
     await unlinkExpenditure(payment, req.effectiveUserId, session);
     await payment.softDelete(session);
   }, { userId: req.effectiveUserId });
@@ -521,9 +559,37 @@ router.post('/payments/:id/restore', auth, validate({ params: paramsSchema }), a
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const payment = await CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } });
-  if (!payment) throw new NotFoundError('Soft-deleted payment not found');
-  await payment.restore();
+
+  // AUD2-DB-009 & AUD2-FUNC-005: Restore payment, re-apply saved allocations, and re-link Expenditure
+  const payment = await executeInTransaction(async (session) => {
+    const doc = await withSession(
+      CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }),
+      session
+    );
+    if (!doc) throw new NotFoundError('Soft-deleted payment not found');
+
+    const card = await withSession(
+      CreditCard.findOne({ _id: doc.card, user: req.effectiveUserId, deletedAt: null }),
+      session
+    );
+    if (!card) {
+      throw new BadRequestError('Cannot restore payment because its parent credit card is deleted');
+    }
+
+    doc.linkedExpenditureId = null;
+    await doc.restore(session);
+
+    const { cycleStart } = getCardCycleBoundary(card, doc.date || new Date());
+    await restorePaymentAllocations(doc, card, req.effectiveUserId, cycleStart, session);
+    await doc.save({ session });
+
+    if (doc.createExpenditure !== false) {
+      await createExpenditureFromCardPayment(doc, card, req.effectiveUserId, session);
+    }
+
+    return doc;
+  }, { userId: req.effectiveUserId });
+
   res.json({ msg: 'Payment restored successfully', payment });
 }));
 
@@ -542,60 +608,40 @@ router.post('/payments/full', auth, validate({ body: payInFullSchema }), idempot
     const card = await withSession(CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }), session);
     if (!card) throw new NotFoundError('Card not found');
 
-    const lastBillingDate = getCardLastBillingDate(card);
-    let paymentAmount = 0;
-    let isFullyPaid = false;
+    const { cycleStart } = getCardCycleBoundary(card);
+    const { totalInPiastres, paidInPiastres } = getTxPiastres(transaction);
+    const remainingTotalInPiastres = Math.max(0, totalInPiastres - paidInPiastres);
+    let paymentInPiastres = 0;
 
     if (transaction.type === 'Purchase') {
-      paymentAmount = transaction.amount - transaction.paidAmount;
-      isFullyPaid = true;
+      paymentInPiastres = remainingTotalInPiastres;
     } else if (transaction.type === 'Installment') {
-      if (needsCycleReset(transaction, lastBillingDate)) {
-        transaction.installmentDetails.cyclePaidInPiastres = 0;
-        transaction.installmentDetails.lastCycleReset = lastBillingDate;
-      }
-      const monthlyPrincipal = transaction.installmentDetails?.monthlyPrincipal || 0;
-      const cyclePaid = transaction.installmentDetails?.cyclePaidInPiastres ? transaction.installmentDetails.cyclePaidInPiastres / 100 : 0;
-      paymentAmount = Math.max(0, monthlyPrincipal - cyclePaid);
-      if (transaction.paidAmount + paymentAmount >= transaction.amount) {
-        isFullyPaid = true;
-        paymentAmount = transaction.amount - transaction.paidAmount;
-      }
+      const monthlyInPiastres =
+        transaction.installmentDetails?.monthlyPrincipalInPiastres ||
+        toPiastres(transaction.installmentDetails?.monthlyPrincipal || 0);
+      const effectiveCyclePaid = needsCycleReset(transaction, cycleStart)
+        ? 0
+        : (transaction.installmentDetails?.cyclePaidInPiastres || 0);
+      const cycleDueInPiastres = Math.max(0, monthlyInPiastres - effectiveCyclePaid);
+      paymentInPiastres = Math.min(cycleDueInPiastres, remainingTotalInPiastres);
     }
 
-    if (paymentAmount <= 0) {
+    if (paymentInPiastres <= 0) {
       throw new BadRequestError('No payment needed or transaction already paid');
     }
 
+    const applied = await applyAllocationToTransaction(transaction, paymentInPiastres, cycleStart, session);
     const paymentDoc = new CardPayment({
       user: req.effectiveUserId,
       card: transaction.card,
-      amount: paymentAmount,
-      amountInPiastres: toPiastres(paymentAmount),
+      amount: fromPiastres(paymentInPiastres),
+      amountInPiastres: paymentInPiastres,
       date: new Date(),
       paymentSource: paymentSource || 'Bank',
       createExpenditure: createExpenditure !== false,
+      allocations: applied ? [applied] : [],
     });
     await paymentDoc.save({ session });
-
-    transaction.paidAmount += paymentAmount;
-    transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
-
-    if (transaction.type === 'Installment') {
-      transaction.installmentDetails = transaction.installmentDetails || {};
-      const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
-        ? 0
-        : (transaction.installmentDetails.cyclePaidInPiastres || 0);
-      transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
-      transaction.installmentDetails.lastCycleReset = lastBillingDate;
-    }
-
-    if (isFullyPaid || transaction.paidAmount >= transaction.amount) {
-      transaction.status = 'Paid';
-    } else {
-      transaction.status = 'Partial';
-    }
-    await transaction.save({ session });
 
     await createExpenditureFromCardPayment(paymentDoc, card, req.effectiveUserId, session);
     if (res.locals.completeIdempotency) {
@@ -612,7 +658,7 @@ router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }),
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { transactionId, amount, paymentSource, createExpenditure } = getValidated(req, 'body');
-  const paymentAmount = Number(amount);
+  const paymentInPiastres = toPiastres(amount);
 
   const payment = await executeInTransaction(async (session) => {
     const transaction = await withSession(CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }), session);
@@ -623,37 +669,33 @@ router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }),
     const card = await withSession(CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }), session);
     if (!card) throw new NotFoundError('Card not found');
 
+    // AUD2-FUNC-005 & AUD2-TX-008: Reject overpayments in integer piastres before debiting Bank
+    const { totalInPiastres, paidInPiastres } = getTxPiastres(transaction);
+    const remainingInPiastres = Math.max(0, totalInPiastres - paidInPiastres);
+    if (paymentInPiastres <= 0) {
+      throw new BadRequestError('Payment amount must be positive');
+    }
+    if (paymentInPiastres > remainingInPiastres) {
+      throw new BadRequestError(
+        `Payment amount (${fromPiastres(paymentInPiastres)} EGP) exceeds remaining unpaid transaction balance (${fromPiastres(remainingInPiastres)} EGP)`
+      );
+    }
+
+    const { cycleStart } = getCardCycleBoundary(card);
+    const applied = await applyAllocationToTransaction(transaction, paymentInPiastres, cycleStart, session);
+
     const paymentDoc = new CardPayment({
       user: req.effectiveUserId,
       card: transaction.card,
-      amount: paymentAmount,
-      amountInPiastres: toPiastres(paymentAmount),
+      amount: fromPiastres(paymentInPiastres),
+      amountInPiastres: paymentInPiastres,
       date: new Date(),
       paymentSource: paymentSource || 'Bank',
       createExpenditure: createExpenditure !== false,
+      allocations: applied ? [applied] : [],
     });
     await paymentDoc.save({ session });
 
-    transaction.paidAmount = (transaction.paidAmount || 0) + paymentAmount;
-    if (transaction.paidAmount >= transaction.amount) {
-      transaction.status = 'Paid';
-      transaction.paidAmount = transaction.amount;
-    } else {
-      transaction.status = 'Partial';
-    }
-    transaction.paidAmountInPiastres = toPiastres(transaction.paidAmount);
-
-    if (transaction.type === 'Installment') {
-      const lastBillingDate = getCardLastBillingDate(card);
-      transaction.installmentDetails = transaction.installmentDetails || {};
-      const baseCyclePaid = needsCycleReset(transaction, lastBillingDate)
-        ? 0
-        : (transaction.installmentDetails.cyclePaidInPiastres || 0);
-      transaction.installmentDetails.cyclePaidInPiastres = baseCyclePaid + toPiastres(paymentAmount);
-      transaction.installmentDetails.lastCycleReset = lastBillingDate;
-    }
-
-    await transaction.save({ session });
     await createExpenditureFromCardPayment(paymentDoc, card, req.effectiveUserId, session);
     if (res.locals.completeIdempotency) {
       await res.locals.completeIdempotency(session, 200, { msg: 'Partial payment logged successfully.', payment: paymentDoc });
@@ -674,96 +716,13 @@ router.get('/summary/:cardId', auth, asyncHandler(async (req, res) => {
   const card = await CreditCard.findOne({ _id: cardId, user: userId, deletedAt: null });
   if (!card) throw new NotFoundError('Card not found');
 
-  const now = new Date();
-  const billingDay = card.billingCycleDay;
-  const gracePeriodDays = card.gracePeriodDays || 25;
-
-  let cycleStart = new Date(now.getFullYear(), now.getMonth(), billingDay);
-  let cycleEnd = new Date(now.getFullYear(), now.getMonth() + 1, billingDay);
-  if (now.getDate() < billingDay) {
-    cycleStart.setMonth(cycleStart.getMonth() - 1);
-    cycleEnd.setMonth(cycleEnd.getMonth() - 1);
-  }
-
-  const dueDate = new Date(cycleEnd);
-  dueDate.setDate(dueDate.getDate() + gracePeriodDays);
-
-  const purchaseBalanceResult = await CardTransaction.aggregate([
-    { $match: { card: card._id, user: userId, type: 'Purchase', status: { $in: ['Due', 'Partial'] }, deletedAt: null } },
-    { $group: { _id: null, total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } } } }
-  ]);
-  const purchaseBalance = purchaseBalanceResult.length > 0 ? purchaseBalanceResult[0].total : 0;
-
-  const installmentBalanceResult = await CardTransaction.aggregate([
-    { $match: { card: card._id, user: userId, type: 'Installment', status: { $in: ['Due', 'Partial'] }, deletedAt: null } },
-    { $group: { _id: null, total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } } } }
-  ]);
-  const installmentBalance = installmentBalanceResult.length > 0 ? installmentBalanceResult[0].total : 0;
-
-  const outstandingBalance = purchaseBalance + installmentBalance;
-  const availableLimit = card.limit - outstandingBalance;
-
-  const purchaseDues = await CardTransaction.aggregate([
-    { 
-      $match: { 
-        card: card._id, 
-        user: userId, 
-        type: 'Purchase', 
-        date: { $gte: cycleStart, $lt: cycleEnd },
-        deletedAt: null,
-      } 
-    },
-    { $group: { _id: null, total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } } } }
-  ]);
-  const totalPurchaseDue = purchaseDues.length > 0 ? purchaseDues[0].total : 0;
-
-  const installmentDues = await CardTransaction.aggregate([
-    { $match: { card: card._id, user: userId, type: 'Installment', status: { $in: ['Due', 'Partial'] }, deletedAt: null } },
-    { $group: { _id: null, total: { $sum: "$installmentDetails.monthlyPrincipal" } } }
-  ]);
-  const totalInstallmentDue = installmentDues.length > 0 ? installmentDues[0].total : 0;
-
-  const previousUnpaid = await CardTransaction.aggregate([
-    { 
-      $match: { 
-        card: card._id, 
-        user: userId, 
-        type: 'Purchase', 
-        date: { $lt: cycleStart }, 
-        status: { $in: ['Due', 'Partial'] },
-        deletedAt: null,
-      } 
-    },
-    { $group: { _id: null, total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } } } }
-  ]);
-  const unpaidBeforeCycle = previousUnpaid.length > 0 ? previousUnpaid[0].total : 0;
-  const monthlyApr = (card.apr || 0) / 100 / 12;
-  const interestOnUnpaid = unpaidBeforeCycle > 0 ? Number((unpaidBeforeCycle * monthlyApr).toFixed(2)) : 0;
-
-  const amountDueThisMonth = Number((totalPurchaseDue + totalInstallmentDue + interestOnUnpaid).toFixed(2));
-
-  const minPaymentPercent = 0.05;
-  const minPaymentBase = Math.max(outstandingBalance * minPaymentPercent, card.minimumPaymentFixed || 0);
-  const minimumPaymentDue = minPaymentBase + totalInstallmentDue;
-
-  res.json({
-    cardDetails: card,
-    cycleStart,
-    cycleEnd,
-    dueDate,
-    outstandingBalance,
-    availableLimit,
-    amountDueThisMonth,
-    totalInstallmentDue,
-    totalPurchaseDue,
-    interestOnUnpaid,
-    minimumPaymentDue
-  });
+  const summary = await computeCardSummary(card, userId);
+  res.json(summary);
 }));
 
 router.get('/overall-summary', auth, asyncHandler(async (req, res) => {
   const userId = new mongoose.Types.ObjectId(req.effectiveUserId);
-  const cards = await CreditCard.find({ user: userId, deletedAt: null });    
+  const cards = await CreditCard.find({ user: userId, deletedAt: null });
   if (cards.length === 0) {
     return res.json({
       totalLimit: 0,
@@ -773,105 +732,13 @@ router.get('/overall-summary', auth, asyncHandler(async (req, res) => {
     });
   }
 
-  const cardIds = cards.map(c => new mongoose.Types.ObjectId(c._id));
-  const totalLimit = cards.reduce((sum, card) => sum + card.limit, 0);
-
-  const purchaseQuery = { 
-    card: { $in: cardIds }, 
-    user: userId, 
-    type: 'Purchase', 
-    status: { $in: ['Due', 'Partial'] },
-    deletedAt: null,
-  };
-
-  const purchaseBalanceResult = await CardTransaction.aggregate([
-    { $match: purchaseQuery },
-    { $group: { 
-        _id: null, 
-        total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } },
-        count: { $sum: 1 }
-      }}
-  ]);
-  const totalPurchaseBalance = purchaseBalanceResult.length > 0 ? purchaseBalanceResult[0].total : 0;
-
-  const installmentQuery = { 
-    card: { $in: cardIds }, 
-    user: userId, 
-    type: 'Installment', 
-    status: { $in: ['Due', 'Partial'] },
-    deletedAt: null,
-  };
-
-  const installmentBalanceResult = await CardTransaction.aggregate([
-    { $match: installmentQuery },
-    { $group: { 
-        _id: null, 
-        total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } },
-        count: { $sum: 1 }
-      }}
-  ]);
-  const totalInstallmentBalance = installmentBalanceResult.length > 0 ? installmentBalanceResult[0].total : 0;
-
-  const totalOutstanding = totalPurchaseBalance + totalInstallmentBalance;
-  const totalAvailable = totalLimit - totalOutstanding;
-
-  let totalDueThisMonth = 0;
   const now = new Date();
-  
-  for (const card of cards) {
-      const billingDay = card.billingCycleDay;
-      
-      const currentBillingDate = new Date(now.getFullYear(), now.getMonth(), billingDay);
-      const previousBillingDate = new Date(currentBillingDate);
-      previousBillingDate.setMonth(previousBillingDate.getMonth() - 1);
-      
-      if (now.getDate() < billingDay) {
-          currentBillingDate.setMonth(currentBillingDate.getMonth() - 1);
-          previousBillingDate.setMonth(previousBillingDate.getMonth() - 1);
-      }
+  const summaries = await Promise.all(cards.map((card) => computeCardSummary(card, userId, now)));
 
-      const installmentQuery2 = { 
-        card: card._id, 
-        user: userId, 
-        type: 'Installment', 
-        status: { $in: ['Due', 'Partial'] },
-        deletedAt: null,
-      };
-      
-      const installmentDues = await CardTransaction.aggregate([
-          { $match: installmentQuery2 },
-          { $group: { 
-              _id: null, 
-              total: { $sum: { $ifNull: ["$installmentDetails.monthlyPrincipal", 0] } },
-              count: { $sum: 1 }
-          }}
-      ]);
-      const cardInstallmentDue = installmentDues.length > 0 ? installmentDues[0].total : 0;
-
-      const purchaseQuery2 = { 
-        card: card._id, 
-        user: userId, 
-        type: 'Purchase', 
-        status: { $in: ['Due', 'Partial'] },
-        date: { 
-            $gte: previousBillingDate, 
-            $lt: currentBillingDate 
-        },
-        deletedAt: null,
-      };
-      
-      const purchaseDues = await CardTransaction.aggregate([
-          { $match: purchaseQuery2 },
-          { $group: { 
-              _id: null, 
-              total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } },
-              count: { $sum: 1 }
-          }}
-      ]);
-      const cardPurchaseDue = purchaseDues.length > 0 ? purchaseDues[0].total : 0;
-      
-      totalDueThisMonth += cardInstallmentDue + cardPurchaseDue;
-  }
+  const totalLimit = Number(cards.reduce((sum, card) => sum + (card.limit || 0), 0).toFixed(2));
+  const totalOutstanding = Number(summaries.reduce((sum, s) => sum + s.outstandingBalance, 0).toFixed(2));
+  const totalAvailable = Number((totalLimit - totalOutstanding).toFixed(2));
+  const totalDueThisMonth = Number(summaries.reduce((sum, s) => sum + s.amountDueThisMonth, 0).toFixed(2));
 
   res.json({
     totalLimit,
