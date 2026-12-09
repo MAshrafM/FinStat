@@ -20,6 +20,25 @@ jest.mock('../../../models/RealEstate');
 jest.mock('../../../models/User');
 jest.mock('../../../models/CorporateAction');
 jest.mock('../../../models/Expenditure');
+jest.mock('../../../services/netWorthService', () => ({
+  isCanonicalNetWorthEnabled: jest.fn(() => false),
+  computeCanonicalNetWorth: jest.fn().mockResolvedValue({
+    liquidBank: 0,
+    liquidCash: 0,
+    liquidPrepaid: 0,
+    brokerCash: 0,
+    totalLiquidAssets: 0,
+    investedMarketValue: 0,
+    lendingReceivables: 0,
+    creditCardLiabilities: 0,
+    borrowedLoanLiabilities: 0,
+    totalAssets: 0,
+    totalLiabilities: 0,
+    netWorth: 0,
+    netWorthInPiastres: 0,
+  }),
+  recordShadowComparison: jest.fn().mockResolvedValue(undefined),
+}));
 
 describe('PortfolioService (Multi-Asset Aggregation & Caching)', () => {
   const mockUserId = '507f1f77bcf86cd799439011';

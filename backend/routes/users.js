@@ -549,49 +549,61 @@ router.get(
       }
     }
 
-    // 2. Compute individual and consolidated portfolio summaries
-    let consolidatedAssets = 0;
-    let consolidatedDebts = 0;
-    let consolidatedNetWorth = 0;
-    const memberSummaries = [];
+    // 2. AUD2-BE-005: Parallelize member summaries and source totalAssets/totalDebts/netWorth
+    // directly from canonical netWorthService (covering all card & loan liabilities)
+    const netWorthService = require('../services/netWorthService');
 
-    for (const item of membersList) {
-      const u = item.user;
-      let totalAssets = 0;
-      let totalDebts = 0;
-      let netWorth = 0;
-      let holdingsCount = 0;
+    const memberSummaries = await Promise.all(
+      membersList.map(async (item) => {
+        const u = item.user;
+        const memberId = u._id.toString();
+        let totalAssets = 0;
+        let totalDebts = 0;
+        let netWorth = 0;
+        let holdingsCount = 0;
 
-      try {
-        const summary = await portfolioService.getPortfolioSummary(u._id.toString());
-        totalAssets = Number(summary.totalCurrentValue || 0);
-        holdingsCount = Number(summary.holdingsCount || 0);
-      } catch {
-        totalAssets = 0;
-      }
+        try {
+          const [summary, canonical] = await Promise.all([
+            portfolioService.getPortfolioSummary(memberId),
+            netWorthService.computeCanonicalNetWorth(memberId),
+          ]);
+          holdingsCount = Number(summary.holdingsCount || 0);
+          totalAssets = Number(canonical.totalAssets || 0);
+          totalDebts = Number(canonical.totalLiabilities || 0);
+          netWorth = Number(canonical.netWorth || 0);
+        } catch {
+          totalAssets = 0;
+          totalDebts = 0;
+          netWorth = 0;
+        }
 
-      netWorth = totalAssets - totalDebts;
+        return {
+          userId: memberId,
+          username: u.username,
+          fullName: u.fullName || u.username,
+          role: u.role,
+          relationship: item.relationship,
+          permissions: item.permissions,
+          isSelf: !!item.isSelf,
+          isManaged: !!item.isManaged,
+          isDelegated: !!item.isDelegated,
+          totalAssets,
+          totalDebts,
+          netWorth,
+          holdingsCount,
+        };
+      })
+    );
 
-      consolidatedAssets += totalAssets;
-      consolidatedDebts += totalDebts;
-      consolidatedNetWorth += netWorth;
-
-      memberSummaries.push({
-        userId: u._id.toString(),
-        username: u.username,
-        fullName: u.fullName || u.username,
-        role: u.role,
-        relationship: item.relationship,
-        permissions: item.permissions,
-        isSelf: !!item.isSelf,
-        isManaged: !!item.isManaged,
-        isDelegated: !!item.isDelegated,
-        totalAssets,
-        totalDebts,
-        netWorth,
-        holdingsCount,
-      });
-    }
+    const consolidatedAssets = Number(
+      memberSummaries.reduce((sum, m) => sum + m.totalAssets, 0).toFixed(2)
+    );
+    const consolidatedDebts = Number(
+      memberSummaries.reduce((sum, m) => sum + m.totalDebts, 0).toFixed(2)
+    );
+    const consolidatedNetWorth = Number(
+      memberSummaries.reduce((sum, m) => sum + m.netWorth, 0).toFixed(2)
+    );
 
     res.json({
       success: true,

@@ -100,15 +100,15 @@ describe('Comprehensive Financial Report Service Unit Tests [FEAT-003]', () => {
     expect(report.expenditures.totalSpent).toBe(2500);
 
     const groceriesCat = report.expenditures.spendByCategory.find(c => c.category === 'Groceries');
-    const householdCat = report.expenditures.spendByCategory.find(c => c.category === 'Household');
     const uncategorizedCat = report.expenditures.spendByCategory.find(c => c.category === 'Uncategorized');
 
+    // AUD2-FUNC-008: Multi-category unsplit expense attributed once to primary category (no $unwind double-counting)
     expect(groceriesCat).toBeDefined();
     expect(groceriesCat.totalSpent).toBe(2000);
-    expect(householdCat).toBeDefined();
-    expect(householdCat.totalSpent).toBe(1200);
     expect(uncategorizedCat).toBeDefined();
     expect(uncategorizedCat.totalSpent).toBe(500);
+    const totalByCat = report.expenditures.spendByCategory.reduce((s, c) => s + c.totalSpent, 0);
+    expect(totalByCat).toBe(2500);
   });
 
   test('Test 3 (Investment Aggregation): verifies running average cost basis for equities & MF, gold net grams, and certificate principal', async () => {
@@ -206,7 +206,8 @@ describe('Comprehensive Financial Report Service Unit Tests [FEAT-003]', () => {
     expect(report.investments.equities.dividendIncome).toBe(250);
     expect(report.investments.mutualFunds.realizedGains).toBe(100);
     expect(report.investments.certificates.totalPrincipalHeld).toBe(100000);
-    expect(report.investments.certificates.estimatedAccruedInterest).toBe(25000);
+    // AUD2-FUNC-008: Pro-rata accrual over 364 elapsed days in 2025 (2025-01-01 -> 2025-12-31)
+    expect(report.investments.certificates.estimatedAccruedInterest).toBeCloseTo(24931.51, 2);
   });
 
   test('Test 4 (Assets & Valuation Aggregation): verifies currency valuation in piastres and real estate metrics', async () => {
@@ -388,10 +389,11 @@ describe('Comprehensive Financial Report Service Unit Tests [FEAT-003]', () => {
 
     const report = await generateComprehensiveReport(userId, { startYear: 2025, endYear: 2025 });
 
+    // AUD2-FUNC-008: Loans summary converted from raw piastres to EGP
     expect(report.loans).toBeDefined();
-    expect(report.loans.totalBorrowed).toBe(1500000);
-    expect(report.loans.totalRepaid).toBe(200000);
-    expect(report.loans.totalOutstanding).toBe(800000);
+    expect(report.loans.totalBorrowed).toBe(15000);
+    expect(report.loans.totalRepaid).toBe(2000);
+    expect(report.loans.totalOutstanding).toBe(8000);
     expect(report.loans.topDebtors).toHaveLength(1);
     expect(report.loans.topDebtors[0].personName).toBe('Test Borrower');
   });
@@ -563,12 +565,11 @@ describe('Comprehensive Financial Report Service Unit Tests [FEAT-003]', () => {
 
     const report = await generateComprehensiveReport(userId, { startYear: 2025, endYear: 2025 });
 
-    // Under Option A, manual 'T' record is preserved and aggregated into totalSpent (1200 + 3000 = 4200)
-    expect(report.expenditures.totalSpent).toBe(4200);
+    // AUD2-FUNC-008: Only transactionType 'W' counts toward living totalSpent (top-ups 'T' excluded)
+    expect(report.expenditures.totalSpent).toBe(3000);
 
     const giftSpend = report.expenditures.spendByCategory.find(c => c.category === 'Gifts & Donations');
-    expect(giftSpend).toBeDefined();
-    expect(giftSpend.totalSpent).toBe(1200);
+    expect(giftSpend).toBeUndefined();
 
     const diningSpend = report.expenditures.spendByCategory.find(c => c.category === 'Dining');
     expect(diningSpend).toBeDefined();

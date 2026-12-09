@@ -2,7 +2,7 @@
 const portfolioService = require('../utils/portfolioService');
 const marketPriceService = require('../utils/marketPriceService');
 const forexRevaluation = require('../utils/forexRevaluation');
-const Expenditure = require('../models/Expenditure');
+const netWorthService = require('./netWorthService');
 const Currency = require('../models/Currency');
 const ForexRateHistory = require('../models/ForexRateHistory');
 
@@ -16,30 +16,44 @@ const ForexRateHistory = require('../models/ForexRateHistory');
  * @returns {Promise<Object>} { current, timeline, currencyHoldings }
  */
 async function calculatePurchasingPower(userId, options = {}) {
-  // 1. Portfolio summary (invested capital and broker cash)
-  let portfolioSummary = { totalCurrentValue: 0, netBrokerCash: 0 };
+  // 1. Canonical Net Worth (AUD2-FUNC-002: eliminates liquid-cash double-counting & missing netBrokerCash)
+  let canonical = {
+    totalLiquidAssets: 0,
+    investedMarketValue: 0,
+    brokerCash: 0,
+    netWorth: 0,
+  };
   try {
-    portfolioSummary = await portfolioService.getPortfolioSummary(userId, {
+    canonical = await netWorthService.computeCanonicalNetWorth(userId, {
       forceRefresh: Boolean(options.forceRefresh),
     });
-  } catch (err) {
-    // If portfolio calculation fails or has no holdings, default to zero
+  } catch (_err) {
+    // Default to zero if holdings/DB unavailable
   }
 
-  // 2. Liquid bank & cash balances from latest active Expenditure
-  const latestExp = await Expenditure.findOne({ user: userId, deletedAt: null })
-    .sort({ date: -1, createdAt: -1 })
-    .lean();
+  let legacyNetWorth = Number((canonical.investedMarketValue + canonical.totalLiquidAssets).toFixed(2));
+  try {
+    const portfolioSummary = await portfolioService.getPortfolioSummary(userId, {
+      forceRefresh: Boolean(options.forceRefresh),
+    });
+    // Legacy formula without double-counting Cash holdings already inside totalCurrentValue
+    legacyNetWorth = Number(
+      (Number(portfolioSummary?.totalCurrentValue || 0) + Number(portfolioSummary?.netBrokerCash || 0)).toFixed(2)
+    );
+  } catch (_err) {
+    // fallback to canonical assets sum
+  }
 
-  const liquidBalances = latestExp?.runningBalancesInPiastres
-    ? ((latestExp.runningBalancesInPiastres.bank || 0) +
-       (latestExp.runningBalancesInPiastres.cash || 0) +
-       (latestExp.runningBalancesInPiastres.prepaid || 0)) / 100
-    : 0;
+  const useCanonical = netWorthService.isCanonicalNetWorthEnabled();
+  if (!useCanonical) {
+    await netWorthService.recordShadowComparison({
+      surface: 'purchasing_power',
+      legacyNetWorth,
+      canonicalNetWorth: canonical.netWorth,
+    });
+  }
 
-  const totalCurrentInvested = Number(portfolioSummary?.totalCurrentValue || 0);
-  const totalBrokerCash = Number(portfolioSummary?.netBrokerCash || 0);
-  const netWorthEgp = Number((totalCurrentInvested + totalBrokerCash + liquidBalances).toFixed(2));
+  const netWorthEgp = useCanonical ? canonical.netWorth : legacyNetWorth;
 
   // 3. Current 24K Gold Price per gram
   let price24k = 0;
@@ -52,7 +66,7 @@ async function calculatePurchasingPower(userId, options = {}) {
     price24k = Number(goldRes?.data?.['24'] || 0);
     goldPriceStatus = goldRes?.isStale ? 'stale' : 'live';
     goldPriceSource = goldRes?.source || 'market-price-service';
-  } catch (err) {
+  } catch (_err) {
     goldPriceStatus = 'stale';
   }
 
@@ -67,7 +81,7 @@ async function calculatePurchasingPower(userId, options = {}) {
     usdRate = Number(ratesMap['USD'] || 0);
     usdRateStatus = ratesRes?.isStale ? 'stale' : 'live';
     forexSource = ratesRes?.rateSource || 'CIB';
-  } catch (err) {
+  } catch (_err) {
     usdRateStatus = 'stale';
   }
 
