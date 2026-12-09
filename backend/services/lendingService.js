@@ -18,17 +18,27 @@ function normalizeMiddayUTC(date) {
 /**
  * Computes running balances for a list of transactions in chronological sequence.
  * Augments each row with `runningBalanceInPiastres`.
+ * Uses deterministic same-day tie-breaking (borrow before repay) so same-day
+ * disbursements and repayments never produce false negative intermediate balances (AUD2-FUNC-025).
  * @param {Array} transactions
  * @returns {Array}
  */
 function computeRunningBalance(transactions = []) {
   if (!transactions || transactions.length === 0) return [];
 
-  // Clone and sort chronologically (date ascending, then by _id/createdAt ascending)
+  const typePriority = (type) => (type === 'borrow' ? 0 : 1);
+
+  // Clone and sort chronologically (UTC calendar day ascending, borrow before repay on same day, then createdAt)
   const sorted = transactions.map((t) => (t.toObject ? t.toObject() : { ...t })).sort((a, b) => {
-    const timeA = new Date(a.date).getTime();
-    const timeB = new Date(b.date).getTime();
-    if (timeA !== timeB) return timeA - timeB;
+    const dateA = new Date(a.date);
+    const dateB = new Date(b.date);
+    const dayA = Number.isNaN(dateA.getTime()) ? '' : dateA.toISOString().slice(0, 10);
+    const dayB = Number.isNaN(dateB.getTime()) ? '' : dateB.toISOString().slice(0, 10);
+    if (dayA !== dayB) return dayA < dayB ? -1 : 1;
+
+    const prioDiff = typePriority(a.type) - typePriority(b.type);
+    if (prioDiff !== 0) return prioDiff;
+
     const createdA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
     const createdB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
     return createdA - createdB;
@@ -51,16 +61,18 @@ function computeRunningBalance(transactions = []) {
 
 /**
  * Validates adding a new transaction to a loan.
- * Rejects repayments that exceed the outstanding balance.
+ * Rejects repayments that exceed the outstanding balance or cause a negative
+ * intermediate running balance when backdated before a borrow (AUD2-FUNC-025).
  * @param {Object} loan
  * @param {Object} newTx
  */
 function validateNewTransaction(loan, newTx) {
   if (newTx.type === 'repay') {
+    const existing = Array.isArray(loan.transactions) ? loan.transactions : [];
     const currentBalance =
       loan.balanceInPiastres !== undefined
         ? loan.balanceInPiastres
-        : (loan.transactions || []).reduce((acc, t) => {
+        : existing.reduce((acc, t) => {
             return t.type === 'borrow' ? acc + t.amountInPiastres : acc - t.amountInPiastres;
           }, 0);
 
@@ -68,6 +80,18 @@ function validateNewTransaction(loan, newTx) {
       throw new BadRequestError(
         `Repayment amount (${newTx.amountInPiastres} piastres) exceeds outstanding loan balance (${currentBalance} piastres)`
       );
+    }
+
+    // Full chronological running-balance check when loan transactions & dates are available
+    if (existing.length > 0 && newTx.date) {
+      const evaluated = computeRunningBalance([...existing, newTx]);
+      for (const row of evaluated) {
+        if (row.runningBalanceInPiastres < 0) {
+          throw new BadRequestError(
+            'Repayment date precedes sufficient borrowed balance (intermediate running balance would become negative)'
+          );
+        }
+      }
     }
   }
 }

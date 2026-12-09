@@ -2,6 +2,7 @@
 
 /**
  * Converts an EGP amount to integer piastres (1 EGP = 100 piastres) to avoid floating-point errors.
+ * Uses sign-preserving magnitude-scaled epsilon rounding and rejects non-finite numbers (AUD2-FUNC-020).
  * @param {number|string|null|undefined} egpAmount
  * @returns {number} Integer amount in piastres
  */
@@ -10,8 +11,10 @@ const toPiastres = (egpAmount) => {
     return 0;
   }
   const num = Number(egpAmount);
-  if (isNaN(num)) return 0;
-  return Math.round(num * 100);
+  if (!Number.isFinite(num)) return 0;
+  const absScaled = Math.abs(num) * 100;
+  const rounded = Math.sign(num) * Math.round(absScaled + Number.EPSILON * Math.max(100, absScaled));
+  return rounded === 0 ? 0 : rounded;
 };
 
 /**
@@ -24,7 +27,7 @@ const fromPiastres = (piastres) => {
     return 0;
   }
   const num = Number(piastres);
-  if (isNaN(num)) return 0;
+  if (!Number.isFinite(num)) return 0;
   return Number((num / 100).toFixed(2));
 };
 

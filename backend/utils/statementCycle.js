@@ -1,18 +1,13 @@
 // backend/utils/statementCycle.js
+const { addMonthsClamped } = require('./interestAccrual');
 
 /**
- * Returns safe day of month clamped to the days in the given year/month (0-indexed month).
+ * Returns safe day of month clamped to the days in the given year/month (0-indexed month) in UTC (AUD2-FUNC-023).
  */
 const getClampedDate = (year, month, day) => {
-  const maxDays = new Date(year, month + 1, 0).getDate();
+  const maxDays = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const clampedDay = Math.min(Math.max(1, day), maxDays);
-  return new Date(year, month, clampedDay, 23, 59, 59, 999);
-};
-
-const getClampedStartDate = (year, month, day) => {
-  const maxDays = new Date(year, month + 1, 0).getDate();
-  const clampedDay = Math.min(Math.max(1, day), maxDays);
-  return new Date(year, month, clampedDay, 0, 0, 0, 0);
+  return new Date(Date.UTC(year, month, clampedDay, 23, 59, 59, 999));
 };
 
 /**
@@ -27,9 +22,9 @@ const getStatementPeriod = (card, asOfDate = new Date()) => {
   const closeDay = card.statementCloseDay || card.billingCycleDay || 25;
   const dueDay = card.paymentDueDay || 15;
 
-  const currentYear = target.getFullYear();
-  const currentMonth = target.getMonth();
-  const currentDate = target.getDate();
+  const currentYear = target.getUTCFullYear();
+  const currentMonth = target.getUTCMonth();
+  const currentDate = target.getUTCDate();
 
   let closeYear = currentYear;
   let closeMonth = currentMonth;
@@ -54,8 +49,7 @@ const getStatementPeriod = (card, asOfDate = new Date()) => {
     prevYear -= 1;
   }
   const prevClose = getClampedDate(prevYear, prevMonth, closeDay);
-  const startDate = new Date(prevClose.getTime() + 1); // 1 ms after prev close (beginning of next day)
-  startDate.setHours(0, 0, 0, 0);
+  const startDate = new Date(prevClose.getTime() + 1); // 1 ms after prev close (UTC 00:00:00.000 of next day)
 
   // Due date: typically due in the month following the close date on paymentDueDay
   let dueMonth = closeMonth + 1;
@@ -67,12 +61,12 @@ const getStatementPeriod = (card, asOfDate = new Date()) => {
   const dueDate = getClampedDate(dueYear, dueMonth, dueDay);
 
   const msPerDay = 1000 * 60 * 60 * 24;
-  const targetMidnight = new Date(target.getFullYear(), target.getMonth(), target.getDate());
-  const closeMidnight = new Date(closeDate.getFullYear(), closeDate.getMonth(), closeDate.getDate());
-  const dueMidnight = new Date(dueDate.getFullYear(), dueDate.getMonth(), dueDate.getDate());
+  const targetMidnight = Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate());
+  const closeMidnight = Date.UTC(closeDate.getUTCFullYear(), closeDate.getUTCMonth(), closeDate.getUTCDate());
+  const dueMidnight = Date.UTC(dueDate.getUTCFullYear(), dueDate.getUTCMonth(), dueDate.getUTCDate());
 
-  const daysUntilClose = Math.max(0, Math.round((closeMidnight.getTime() - targetMidnight.getTime()) / msPerDay));
-  const daysUntilDue = Math.round((dueMidnight.getTime() - targetMidnight.getTime()) / msPerDay);
+  const daysUntilClose = Math.max(0, Math.round((closeMidnight - targetMidnight) / msPerDay));
+  const daysUntilDue = Math.round((dueMidnight - targetMidnight) / msPerDay);
   const isOverdue = daysUntilDue < 0;
 
   return {
@@ -99,8 +93,7 @@ const getStatementCycles = (card, options = {}) => {
   const cycles = [];
 
   for (let i = 0; i < months; i++) {
-    const probeDate = new Date(asOf);
-    probeDate.setMonth(probeDate.getMonth() - i);
+    const probeDate = addMonthsClamped(asOf, -i);
     const period = getStatementPeriod(card, probeDate);
 
     // Avoid duplicates if probe dates fall in same cycle

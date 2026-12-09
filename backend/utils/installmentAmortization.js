@@ -1,4 +1,5 @@
 // backend/utils/installmentAmortization.js
+const { addMonthsClamped } = require('./interestAccrual');
 
 /**
  * Calculates exact amortization breakdown for a credit card installment transaction.
@@ -42,21 +43,27 @@ function calculateInstallmentSchedule(transaction) {
   const remainingPrincipalInPiastres = Math.max(0, totalInPiastres - paidInPiastres);
   const remainingPrincipal = Number((remainingPrincipalInPiastres / 100).toFixed(2));
 
-  // Term-based months paid:
-  const monthsPaid = monthlyInPiastres > 0
-    ? Math.min(totalMonths, Math.floor(paidInPiastres / monthlyInPiastres))
-    : 0;
+  // AUD2-FUNC-013: Walk cumulative schedule so Month 1 remainder piastres never cause off-by-one undercounts
+  let monthsPaid = 0;
+  let cumulativePiastres = 0;
+  for (const item of schedule) {
+    cumulativePiastres += item.amountInPiastres;
+    if (paidInPiastres >= cumulativePiastres && item.amountInPiastres > 0) {
+      monthsPaid++;
+    } else {
+      break;
+    }
+  }
   const remainingMonths = Math.max(0, totalMonths - monthsPaid);
 
   // Cycle payment status:
   const cyclePaidInPiastres = transaction.installmentDetails?.cyclePaidInPiastres ?? 0;
   const isCycleSatisfied = cyclePaidInPiastres >= monthlyInPiastres;
 
-  // Projected completion date
+  // Projected completion date (UTC clamped to prevent local TZ & month-end overflow)
   let projectedCompletionDate = null;
   if (transaction.date && remainingMonths > 0) {
-    const startDate = new Date(transaction.date);
-    projectedCompletionDate = new Date(startDate.getFullYear(), startDate.getMonth() + totalMonths, startDate.getDate());
+    projectedCompletionDate = addMonthsClamped(new Date(transaction.date), totalMonths);
   }
 
   return {

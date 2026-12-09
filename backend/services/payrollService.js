@@ -118,13 +118,15 @@ const resolveInsuranceConfig = async (targetYear, customIns = null) => {
 };
 
 /**
- * Computes prior YTD gross earnings for a user in a target year.
+ * Computes prior YTD gross earnings for a user in a target year, optionally bounded
+ * to paychecks strictly before a target cutoff date or YYYY-MM period (AUD2-FUNC-026).
  * @param {ObjectId|string} userId
  * @param {number} targetYear
  * @param {ObjectId|string} [excludePaycheckId]
+ * @param {Date|string|null} [cutoff] - Optional Date or YYYY-MM period string
  * @returns {Promise<number>}
  */
-const calculatePriorYtdGross = async (userId, targetYear, excludePaycheckId = null) => {
+const calculatePriorYtdGross = async (userId, targetYear, excludePaycheckId = null, cutoff = null) => {
   try {
     const yearStr = String(targetYear);
     const startOfYear = new Date(`${yearStr}-01-01T00:00:00.000Z`);
@@ -145,8 +147,39 @@ const calculatePriorYtdGross = async (userId, targetYear, excludePaycheckId = nu
       query._id = { $ne: excludePaycheckId };
     }
 
+    let cutoffDateObj = null;
+    let cutoffPeriodStr = null;
+    if (cutoff) {
+      if (typeof cutoff === 'string' && /^\d{4}-\d{2}$/.test(cutoff.trim())) {
+        cutoffPeriodStr = cutoff.trim();
+        // Start of target month in UTC so only earlier months are counted as "prior"
+        cutoffDateObj = new Date(`${cutoffPeriodStr}-01T00:00:00.000Z`);
+      } else {
+        const parsed = new Date(cutoff);
+        if (!Number.isNaN(parsed.getTime())) {
+          cutoffDateObj = parsed;
+        }
+      }
+    }
+
     const paychecks = await Paycheck.find(query);
     return paychecks.reduce((sum, p) => {
+      if (cutoffPeriodStr) {
+        const pPeriod = String(p.period || p.month || '').trim();
+        if (/^\d{4}-\d{2}$/.test(pPeriod) && pPeriod >= cutoffPeriodStr) {
+          return sum;
+        }
+      }
+      if (cutoffDateObj) {
+        const pDate = p.payDate || p.date;
+        if (pDate) {
+          const parsedPDate = new Date(pDate);
+          if (!Number.isNaN(parsedPDate.getTime()) && parsedPDate >= cutoffDateObj) {
+            return sum;
+          }
+        }
+      }
+
       const amt = Number(p.amount !== undefined && p.amount !== null ? p.amount : (p.netPay || 0)) || 0;
       const tax = Number(p.taxDeduction || p.taxDetails?.actualTax || p.taxDetails?.expectedTax || 0) || 0;
       const ins = Number(p.insuranceDeduction || p.insuranceDetails?.actualEmployeeShare || p.insuranceDetails?.expectedEmployeeShare || 0) || 0;
@@ -226,7 +259,8 @@ const calculatePaycheckPreview = async ({
 
   let effectivePriorYtd = priorYtdGross;
   if (effectivePriorYtd === undefined || effectivePriorYtd === 0) {
-    effectivePriorYtd = await calculatePriorYtdGross(userId, targetYear, options.paycheckId);
+    const cutoff = options.payDate || period || null;
+    effectivePriorYtd = await calculatePriorYtdGross(userId, targetYear, options.paycheckId, cutoff);
   }
 
   const preview = calculatePreview(components, resolvedTax, resolvedInsurance, {
@@ -235,8 +269,9 @@ const calculatePaycheckPreview = async ({
     unitRate: options.unitRate,
     priorYtdGross: effectivePriorYtd,
     includeTax: options.includeTax,
-    includeInsurance: options.includeInsurance !== false,
-    includeMartyrsFund: options.includeMartyrsFund !== false,
+    // AUD2-FUNC-011: Forward only explicit booleans so salaryCalculator's special-disbursement defaults apply
+    includeInsurance: typeof options.includeInsurance === 'boolean' ? options.includeInsurance : undefined,
+    includeMartyrsFund: typeof options.includeMartyrsFund === 'boolean' ? options.includeMartyrsFund : undefined,
   });
 
   return {
@@ -528,7 +563,7 @@ const deletePaycheck = async ({ userId, id, canModify = true }) => {
 
   const targetYear = extractYear(
     paycheck.period || paycheck.month,
-    paycheck.payDate ? new Date(paycheck.payDate).getFullYear() : null
+    paycheck.payDate ? new Date(paycheck.payDate).getUTCFullYear() : null
   );
 
   await executeInTransaction(async (session) => {

@@ -56,6 +56,15 @@ async function validateAvailableShares(userId, broker, stockCode, requestedSellS
       totalBought += Number(t.shares || 0);
     } else if (t.type === 'Dividend' && Number(t.shares || 0) > 0) {
       totalBought += Number(t.shares || 0);
+    } else if (t.type === 'Split') {
+      // AUD2-FUNC-001: Apply standalone non-dynamic Split trades once; skip wizard audit trades already applied dynamically
+      if (t.appliedDynamically !== true && t._skipSplitInCostBasis !== true) {
+        const ratio = Number(t.splitRatio || 1);
+        if (ratio > 0 && ratio !== 1) {
+          totalBought *= ratio;
+          totalSold *= ratio;
+        }
+      }
     } else if (t.type === 'Sell') {
       totalSold += Number(t.shares || 0);
     }

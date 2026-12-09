@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const Expenditure = require('../models/Expenditure');
 const User = require('../models/User');
 const { BadRequestError } = require('./errors');
-const { toPiastres } = require('./currencyUtils');
+const { toPiastres, fromPiastres } = require('./currencyUtils');
 const { logger } = require('./logger');
 
 /**
@@ -73,9 +73,15 @@ const calculateSignedDeltas = (tx) => {
     deltas.push({ account: acc, delta: -absValue, deltaInPiastres: -absPiastres });
   } else if (transactionType === 'na') {
     // Log / Inter-account transfer
-    if (fromAccount && toAccount && fromAccount !== toAccount) {
-      deltas.push({ account: normalizeAccount(fromAccount), delta: -absValue, deltaInPiastres: -absPiastres });
-      deltas.push({ account: normalizeAccount(toAccount), delta: absValue, deltaInPiastres: absPiastres });
+    if (fromAccount && toAccount) {
+      const normFrom = normalizeAccount(fromAccount);
+      const normTo = normalizeAccount(toAccount);
+      // AUD2-FUNC-022: Self-transfer produces zero net delta (never fall through to default +absValue credit)
+      if (normFrom === normTo) {
+        return deltas;
+      }
+      deltas.push({ account: normFrom, delta: -absValue, deltaInPiastres: -absPiastres });
+      deltas.push({ account: normTo, delta: absValue, deltaInPiastres: absPiastres });
     } else {
       let hasOp = false;
 
@@ -211,6 +217,8 @@ const propagateBalanceChange = async (
 
   const acc = normalizeAccount(account);
   const changePiastres = toPiastres(changeAmount);
+  // AUD2-FUNC-022: Derive float EGP delta directly from integer piastres to prevent float/piastre drift
+  const normalizedChange = fromPiastres(changePiastres);
   const targetDate = new Date(date);
   const query = { user: userId, deletedAt: null };
 
@@ -226,9 +234,9 @@ const propagateBalanceChange = async (
 
   const updateOp = {
     $inc: {
-      [`runningBalances.${acc}`]: changeAmount,
+      [`runningBalances.${acc}`]: normalizedChange,
       [`runningBalancesInPiastres.${acc}`]: changePiastres,
-      [acc]: changeAmount,
+      [acc]: normalizedChange,
       [`${acc}InPiastres`]: changePiastres,
     },
   };

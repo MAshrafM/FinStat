@@ -17,10 +17,10 @@ describe('Statement Cycle Utility (Unit Tests)', () => {
     const asOf = new Date('2026-10-10T12:00:00Z'); // before Oct 25
     const period = getStatementPeriod(card, asOf);
 
-    expect(period.closeDate.getDate()).toBe(25);
-    expect(period.closeDate.getMonth()).toBe(9); // Oct (0-indexed 9)
-    expect(period.dueDate.getDate()).toBe(15);
-    expect(period.dueDate.getMonth()).toBe(10); // Nov
+    expect(period.closeDate.getUTCDate()).toBe(25);
+    expect(period.closeDate.getUTCMonth()).toBe(9); // Oct (0-indexed 9)
+    expect(period.dueDate.getUTCDate()).toBe(15);
+    expect(period.dueDate.getUTCMonth()).toBe(10); // Nov
     expect(period.daysUntilClose).toBe(15);
     expect(period.isOverdue).toBe(false);
   });
@@ -29,10 +29,10 @@ describe('Statement Cycle Utility (Unit Tests)', () => {
     const asOf = new Date('2026-10-26T12:00:00Z'); // after Oct 25
     const period = getStatementPeriod(card, asOf);
 
-    expect(period.closeDate.getDate()).toBe(25);
-    expect(period.closeDate.getMonth()).toBe(10); // Nov
-    expect(period.dueDate.getDate()).toBe(15);
-    expect(period.dueDate.getMonth()).toBe(11); // Dec
+    expect(period.closeDate.getUTCDate()).toBe(25);
+    expect(period.closeDate.getUTCMonth()).toBe(10); // Nov
+    expect(period.dueDate.getUTCDate()).toBe(15);
+    expect(period.dueDate.getUTCMonth()).toBe(11); // Dec
   });
 
   it('should generate requested number of past statement cycles without duplicates', () => {
@@ -44,6 +44,6 @@ describe('Statement Cycle Utility (Unit Tests)', () => {
   it('should assign a transaction to the correct statement cycle', () => {
     const txDate = new Date('2026-09-28T00:00:00Z'); // falls in Oct 25 cycle
     const cycle = assignTransactionToCycle(card, txDate);
-    expect(cycle.closeDate.getMonth()).toBe(9); // Oct
+    expect(cycle.closeDate.getUTCMonth()).toBe(9); // Oct
   });
 });

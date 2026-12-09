@@ -3,6 +3,7 @@ const Expenditure = require('../models/Expenditure');
 const RecurringBill = require('../models/RecurringBill');
 const CategorizationRule = require('../models/CategorizationRule');
 const {
+  normalizeAccount,
   calculateSignedDeltas,
   calculatePreviousBalance,
   propagateBalanceChanges,
@@ -158,6 +159,15 @@ const listExpenditures = async ({ userId, query = {} }) => {
 const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify, onBeforeCommit = null }) => {
   if (!canModify) {
     throw new ForbiddenError('Viewers have read-only access');
+  }
+
+  // AUD2-FUNC-022: Reject self-transfers before entering transaction
+  if (
+    data.fromAccount &&
+    data.toAccount &&
+    normalizeAccount(data.fromAccount) === normalizeAccount(data.toAccount)
+  ) {
+    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
   }
 
   const currency = (data.currency || 'EGP').trim().toUpperCase();
@@ -709,6 +719,13 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
   const existingExpenditure = await Expenditure.findOne({ _id: id, user: userId, deletedAt: null });
   if (!existingExpenditure) {
     throw new NotFoundError('Expenditure not found');
+  }
+
+  // AUD2-FUNC-022: Reject self-transfers when effective fromAccount === toAccount
+  const effectiveFrom = data.fromAccount !== undefined ? data.fromAccount : existingExpenditure.fromAccount;
+  const effectiveTo = data.toAccount !== undefined ? data.toAccount : existingExpenditure.toAccount;
+  if (effectiveFrom && effectiveTo && normalizeAccount(effectiveFrom) === normalizeAccount(effectiveTo)) {
+    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
   }
 
   return executeInTransaction(async (session) => {
