@@ -64,7 +64,11 @@ BudgetSchema.set('autoIndex', false);
 
 BudgetSchema.index(
   { user: 1, category: 1, period: 1, year: 1, month: 1, quarter: 1 },
-  { unique: true, partialFilterExpression: { deletedAt: null } }
+  {
+    unique: true,
+    partialFilterExpression: { deletedAt: null },
+    name: 'user_1_category_1_period_1_year_1_month_1_quarter_1_unique_active',
+  }
 );
 BudgetSchema.index({ user: 1, deletedAt: 1 });
 

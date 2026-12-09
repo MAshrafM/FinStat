@@ -97,7 +97,7 @@ describe('Step 4B.1: [AUD-CORR-003] Certificate Month-Overflow Date Arithmetic',
       });
 
       // Trigger pre-save hook manually
-      await new Promise((resolve) => cert.schema.s.hooks.execPre('save', cert, resolve));
+      await cert.schema.s.hooks.execPre('save', cert, []);
       expect(cert.maturityDate.toISOString().slice(0, 10)).toBe('2025-02-28');
       expect(cert.maturityDateDerived).toBe(true);
     });
@@ -115,7 +115,7 @@ describe('Step 4B.1: [AUD-CORR-003] Certificate Month-Overflow Date Arithmetic',
         user: '507f1f77bcf86cd799439011',
       });
 
-      await new Promise((resolve) => cert.schema.s.hooks.execPre('save', cert, resolve));
+      await cert.schema.s.hooks.execPre('save', cert, []);
       expect(cert.maturityDate.toISOString().slice(0, 10)).toBe('2025-03-03');
       expect(cert.maturityDateDerived).toBe(false);
     });
