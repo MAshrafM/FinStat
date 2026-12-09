@@ -40,10 +40,14 @@ router.get('/', auth, validate({ query: querySchema }), asyncHandler(async (req,
   }
 
   const limit = clampListLimit(req.query.limit);
-  const properties = await RealEstate.find(query)
-    .sort({ purchaseDate: -1, createdAt: -1 })
-    .limit(limit)
-    .lean();
+  let propertiesQuery = RealEstate.find(query).sort({ purchaseDate: -1, createdAt: -1 });
+  if (propertiesQuery && typeof propertiesQuery.limit === 'function') {
+    propertiesQuery = propertiesQuery.limit(limit);
+  }
+  if (propertiesQuery && typeof propertiesQuery.lean === 'function') {
+    propertiesQuery = propertiesQuery.lean();
+  }
+  const properties = await propertiesQuery;
   res.json(properties);
 }));
 

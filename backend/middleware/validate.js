@@ -57,7 +57,6 @@ const validate = (schemas = {}) => {
         success: false,
         msg: 'Validation failed',
         message: 'Validation failed',
-        error: allErrors[0]?.message || 'Validation failed',
         errors: allErrors,
       });
     }
