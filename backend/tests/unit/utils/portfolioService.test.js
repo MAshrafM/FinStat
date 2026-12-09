@@ -112,13 +112,21 @@ describe('PortfolioService (Multi-Asset Aggregation & Caching)', () => {
         ]),
       });
 
-      MutualFundTrade.aggregate.mockResolvedValueOnce([
-        {
-          _id: { code: 'AZO', name: 'AZ-Opportunity MF' },
-          currentUnits: 200,
-          netInvested: 9000,
-        },
-      ]);
+      MutualFundTrade.find.mockReturnValue({
+        sort: jest.fn().mockResolvedValue([
+          {
+            _id: 'mf1',
+            date: new Date('2026-01-01'),
+            code: 'AZO',
+            name: 'AZ-Opportunity MF',
+            type: 'Buy',
+            units: 200,
+            price: 45,
+            totalValue: 9000,
+            fees: 0,
+          },
+        ]),
+      });
 
       Gold.aggregate.mockResolvedValueOnce([
         {
@@ -185,7 +193,7 @@ describe('PortfolioService (Multi-Asset Aggregation & Caching)', () => {
 
     it('should exclude expired certificates from active holdings', async () => {
       Trade.find.mockReturnValue({ sort: jest.fn().mockResolvedValue([]) });
-      MutualFundTrade.aggregate.mockResolvedValueOnce([]);
+      MutualFundTrade.find.mockReturnValue({ sort: jest.fn().mockResolvedValue([]) });
       Gold.aggregate.mockResolvedValueOnce([]);
       Currency.aggregate.mockResolvedValueOnce([]);
       RealEstate.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
@@ -212,7 +220,7 @@ describe('PortfolioService (Multi-Asset Aggregation & Caching)', () => {
 
     it('should include liquid bank, physical cash, and prepaid balances from Expenditure in holdings', async () => {
       Trade.find.mockReturnValue({ sort: jest.fn().mockResolvedValue([]) });
-      MutualFundTrade.aggregate.mockResolvedValueOnce([]);
+      MutualFundTrade.find.mockReturnValue({ sort: jest.fn().mockResolvedValue([]) });
       Gold.aggregate.mockResolvedValueOnce([]);
       Certificate.find.mockResolvedValueOnce([]);
       Currency.aggregate.mockResolvedValueOnce([]);
@@ -256,7 +264,10 @@ describe('PortfolioService (Multi-Asset Aggregation & Caching)', () => {
         sort: jest.fn().mockResolvedValue([]),
         select: jest.fn().mockResolvedValue([]),
       });
-      MutualFundTrade.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
+      MutualFundTrade.find.mockReturnValue({
+        sort: jest.fn().mockResolvedValue([]),
+        select: jest.fn().mockResolvedValue([]),
+      });
       Gold.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
       Currency.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
 

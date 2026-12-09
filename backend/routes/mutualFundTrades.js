@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const MutualFundTrade = require('../models/MutualFundTrade');
+const User = require('../models/User');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
@@ -10,10 +11,12 @@ const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError, BadRequestError } = require('../utils/errors');
 const {
   createExpenditureFromMfBuy,
+  createExpenditureFromMfSell,
   createExpenditureFromMfCoupon,
   reverseMfTradeExpenditure,
   syncMfTradeExpenditure,
 } = require('../utils/incomeBridge');
+const { calculateCostBasis } = require('../utils/costBasisEngine');
 const {
   createSchema,
   updateSchema,
@@ -118,6 +121,40 @@ async function validateAvailableMfUnits(userId, code, requestedUnits, excludeTra
   return netUnits >= Number(requestedUnits || 0);
 }
 
+/**
+ * Validates that updating a mutual fund trade (units, code, or type) leaves
+ * netUnits >= 0 across every affected fund code (AUD2-FUNC-006).
+ */
+async function validateMfUpdateUnits(userId, existing, { code, type, units }, session = null) {
+  const affectedCodes = new Set([existing.code, code].filter(Boolean));
+  for (const fundCode of affectedCodes) {
+    const query = MutualFundTrade.find({
+      user: userId,
+      code: fundCode,
+      deletedAt: null,
+    });
+    if (session) query.session(session);
+    const trades = await query;
+
+    let netUnits = 0;
+    for (const t of trades) {
+      if (t._id.toString() === existing._id.toString()) continue;
+      if (t.type === 'Buy') netUnits += Number(t.units || 0);
+      else if (t.type === 'Sell') netUnits -= Number(t.units || 0);
+    }
+
+    if (fundCode === code) {
+      if (type === 'Buy') netUnits += Number(units || 0);
+      else if (type === 'Sell') netUnits -= Number(units || 0);
+    }
+
+    if (netUnits < -1e-6) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // @route   POST api/mutual-funds
 // @desc    Create a new trade
 router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandler(async (req, res) => {
@@ -156,6 +193,13 @@ router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandl
         user: req.effectiveUserId,
         session,
       });
+    } else if (doc.type === 'Sell') {
+      await createExpenditureFromMfSell({
+        mfTrade: doc,
+        destinationAccount: validatedBody.destinationAccount,
+        user: req.effectiveUserId,
+        session,
+      });
     } else if (doc.type === 'Coupon') {
       await createExpenditureFromMfCoupon({
         mfTrade: doc,
@@ -177,62 +221,58 @@ router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandl
 }));
 
 // @route   GET api/mutual-funds/summary
-// @desc    Get a summary of mutual funds grouped by fund code
+// @desc    Get a summary of mutual funds grouped by fund code using costBasisEngine (AUD2-FUNC-006)
 router.get('/summary', auth, asyncHandler(async (req, res) => {
-  const summary = await MutualFundTrade.aggregate([
-    {
-      $match: { user: new mongoose.Types.ObjectId(req.effectiveUserId), deletedAt: null }
-    },
-    {
-      $group: {
-        _id: {
-          code: "$code",
-          name: "$name"
-        },
-        totalBuyValue: {
-          $sum: { $cond: [{ $eq: ["$type", "Buy"] }, "$totalValue", 0] }
-        },
-        totalSellValue: {
-          $sum: { $cond: [{ $eq: ["$type", "Sell"] }, "$totalValue", 0] }
-        },
-        totalUnitsBought: {
-          $sum: { $cond: [{ $eq: ["$type", "Buy"] }, "$units", 0] }
-        },
-        totalUnitsSold: {
-          $sum: { $cond: [{ $eq: ["$type", "Sell"] }, "$units", 0] }
-        },
-        totalCouponValue: {
-          $sum: { $cond: [{ $eq: ["$type", "Coupon"] }, "$totalValue", 0] }
-        }
-      }
-    },
-    {
-      $addFields: {
-        currentUnits: {
-          $subtract: ["$totalUnitsBought", "$totalUnitsSold"]
-        },
-        averagePrice: {
-          $cond: [
-            { $gt: ["$totalUnitsBought", 0] },
-            { $divide: ["$totalBuyValue", "$totalUnitsBought"] },
-            0
-          ]
-        }
-      }
-    },
-    {
-      $addFields: {
-        totalValue: {
-          $subtract: ["$totalBuyValue", "$totalSellValue"]
-        }
-      }
-    },
-    {
-      $sort: {
-        "_id.name": 1
-      }
-    }
+  const userObjectId = new mongoose.Types.ObjectId(req.effectiveUserId);
+  const [userDoc, rawTrades] = await Promise.all([
+    User.findById(userObjectId).select('costBasisMethod'),
+    MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }),
   ]);
+  const costBasisMethod = userDoc?.costBasisMethod || 'average';
+
+  const groupMap = new Map();
+  for (const t of rawTrades) {
+    const key = t.code;
+    if (!groupMap.has(key)) {
+      groupMap.set(key, { code: t.code, name: t.name, trades: [] });
+    }
+    groupMap.get(key).trades.push({
+      _id: t._id,
+      date: t.date,
+      type: t.type === 'Coupon' ? 'Dividend' : t.type,
+      shares: t.type === 'Coupon' ? 0 : Number(t.units || 0),
+      price: Number(t.price || 0),
+      totalValue: Number(t.totalValue || 0),
+      fees: Number(t.fees || 0),
+    });
+  }
+
+  const summary = [];
+  for (const group of groupMap.values()) {
+    const cost = calculateCostBasis(group.trades, costBasisMethod);
+    const averagePrice = cost.currentShares > 0
+      ? Number((cost.remainingCostBasis / cost.currentShares).toFixed(4))
+      : Number(cost.averageBuyPrice.toFixed(4));
+
+    summary.push({
+      _id: {
+        code: group.code,
+        name: group.name,
+      },
+      totalBuyValue: cost.totalBuyValue,
+      totalSellValue: cost.totalSellValue,
+      totalUnitsBought: cost.totalSharesBought,
+      totalUnitsSold: cost.totalSharesSold,
+      totalCouponValue: cost.totalDividendValue,
+      currentUnits: cost.currentShares,
+      averagePrice,
+      totalValue: cost.remainingCostBasis,
+      remainingCostBasis: cost.remainingCostBasis,
+      realizedPnL: cost.totalRealizedReturn,
+    });
+  }
+
+  summary.sort((a, b) => (a._id.name || '').localeCompare(b._id.name || ''));
   res.json(summary);
 }));
 
@@ -263,12 +303,21 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
     }
 
     const targetType = validatedBody.type ?? existing.type;
-    if (targetType === 'Sell') {
-      const targetCode = validatedBody.code ?? existing.code;
-      const targetUnits = validatedBody.units ?? existing.units;
-      const hasUnits = await validateAvailableMfUnits(req.effectiveUserId, targetCode, targetUnits, existing._id, session);
-      if (!hasUnits) {
-        throw new BadRequestError('Insufficient mutual fund units available to sell');
+    const targetCode = validatedBody.code ?? existing.code;
+    const targetUnits = validatedBody.units ?? existing.units;
+    if (
+      validatedBody.type !== undefined ||
+      validatedBody.code !== undefined ||
+      validatedBody.units !== undefined
+    ) {
+      const unitsValid = await validateMfUpdateUnits(
+        req.effectiveUserId,
+        existing,
+        { code: targetCode, type: targetType, units: targetUnits },
+        session
+      );
+      if (!unitsValid) {
+        throw new BadRequestError('Insufficient mutual fund units available for this update');
       }
     }
 
@@ -350,9 +399,22 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
     if (!doc) {
       throw new NotFoundError('Soft-deleted trade not found');
     }
+    if (doc.type === 'Sell') {
+      const hasUnits = await validateAvailableMfUnits(req.effectiveUserId, doc.code, doc.units, doc._id, session);
+      if (!hasUnits) {
+        throw new BadRequestError('Insufficient mutual fund units available to restore this Sell trade');
+      }
+    }
+    doc.linkedExpenditureId = null;
     await doc.restore(session);
     if (doc.type === 'Buy') {
       await createExpenditureFromMfBuy({
+        mfTrade: doc,
+        user: req.effectiveUserId,
+        session,
+      });
+    } else if (doc.type === 'Sell') {
+      await createExpenditureFromMfSell({
         mfTrade: doc,
         user: req.effectiveUserId,
         session,

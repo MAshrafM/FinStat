@@ -25,6 +25,7 @@ const {
   createExpenditureFromGoldPurchase,
   reverseIncomeExpenditure,
   syncGoldPurchaseExpenditure,
+  syncGoldSaleExpenditure,
 } = require('../utils/incomeBridge');
 
 // @route   GET api/golds
@@ -238,6 +239,14 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
 
     if (updated.status === 'sold' && !updated.linkedExpenditureId) {
       await createExpenditureFromGoldSale(updated, validatedBody.destinationAccount, req.effectiveUserId, session);
+    } else if (updated.status === 'sold' && updated.linkedExpenditureId) {
+      // AUD2-FUNC-004: Propagate sellingPrice/weight/date/account edits to linked sale expenditure
+      await syncGoldSaleExpenditure({
+        gold: updated,
+        updateData: validatedBody,
+        user: req.effectiveUserId,
+        session,
+      });
     } else if (updated.status === 'hold' && updated.linkedExpenditureId) {
       await reverseIncomeExpenditure(updated.linkedExpenditureId, req.effectiveUserId, session);
       updated.linkedExpenditureId = null;

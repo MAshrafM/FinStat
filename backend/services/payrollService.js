@@ -1,5 +1,6 @@
 // backend/services/payrollService.js
 const Paycheck = require('../models/Paycheck');
+const Expenditure = require('../models/Expenditure');
 require('../models/SalaryProfile'); // Register SalaryProfile schema for Paycheck.populate('salaryProfileId')
 const TaxBracket = require('../models/TaxBracket');
 const SocialInsurance = require('../models/SocialInsurance');
@@ -587,18 +588,56 @@ const restorePaycheck = async ({ userId, id, canModify = true }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  const paycheck = await Paycheck.findOne({
+  const existing = await Paycheck.findOne({
     _id: id,
     user: userId,
     deletedAt: { $ne: null },
   });
 
-  if (!paycheck) {
+  if (!existing) {
     throw new NotFoundError('Soft-deleted paycheck not found');
   }
 
-  await paycheck.restore();
-  return { msg: 'Paycheck restored successfully', paycheck };
+  // AUD2-FUNC-012: UTC-safe targetYear extraction matching deletePaycheck
+  const targetYear = extractYear(
+    existing.period || existing.month,
+    existing.payDate ? new Date(existing.payDate).getUTCFullYear() : new Date().getUTCFullYear()
+  );
+
+  const restoredPaycheck = await executeInTransaction(async (session) => {
+    const paycheck = await Paycheck.findOne({
+      _id: id,
+      user: userId,
+      deletedAt: { $ne: null },
+    }).session(session);
+
+    if (!paycheck) {
+      throw new NotFoundError('Soft-deleted paycheck not found');
+    }
+
+    let targetAccount = paycheck.destinationAccount ||
+      (paycheck.type === 'Cash' ? 'Cash' : (paycheck.type === 'Prepaid' ? 'Prepaid' : undefined));
+    if (!targetAccount && paycheck.linkedExpenditureId) {
+      const prevExp = await Expenditure.findOne({
+        _id: paycheck.linkedExpenditureId,
+        user: userId,
+        deletedAt: { $ne: null },
+      }).session(session);
+      if (prevExp?.paymentMethod) {
+        targetAccount = prevExp.paymentMethod;
+      }
+    }
+
+    paycheck.linkedExpenditureId = null;
+    await paycheck.restore(session);
+
+    await createExpenditureFromPaycheck(paycheck, targetAccount, userId, session);
+    await recalculateYearlyPaychecksChain(userId, targetYear, session);
+
+    return paycheck;
+  }, { userId });
+
+  return { msg: 'Paycheck restored successfully', paycheck: restoredPaycheck };
 };
 
 module.exports = {

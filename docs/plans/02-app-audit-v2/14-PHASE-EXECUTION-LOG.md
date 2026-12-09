@@ -4,6 +4,25 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-3b` — CRUD Bridges, Restore Flows & Mutual Funds
+
+- **Date**: 2026-12-09
+- **Branch**: `phase-a2-3b-bridges-restore-mf`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3b-bridges-restore-mf-plan.md`](./plans/A2-3b-bridges-restore-mf-plan.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge)
+
+### Scope Delivered (4 High/Critical Findings)
+1. **Transactional Bridge Sync & Direct-Edit Guard (`AUD2-FUNC-004`)**: Added `updateLinkedBridgeExpenditure()` in `incomeBridge.js`, upgraded all 6 `sync*Expenditure` functions + added `syncGoldSaleExpenditure` (wired into `golds.js` `PUT /:id`), and blocked direct user edits on bridge records in `ledgerService.updateExpenditure()`.
+2. **Mutual Fund `Sell` Bridge, Update Validation & Cost-Basis Parity (`AUD2-FUNC-006`)**: Added `createExpenditureFromMfSell()`, enforced `validateMfUpdateUnits()` on all `PUT /:id` `units`/`code`/`type` changes, migrated `/api/mutual-funds/summary` and `portfolioService.getAllHoldings()` onto `costBasisEngine.calculateCostBasis()`, and added MF realized gains to `portfolioService.getRealizedPnL()`.
+3. **Restore Flows & Certificate Interest Payout Cleanup (`AUD2-FUNC-012`)**: Upgraded `restorePaycheck` (transactional bank deposit recreation + yearly YTD chain recalculation), `restoreExpenditure` (recomputed restored row `runningBalances`), `DELETE /api/certificates/:id` (reverses all periodic `linkedCertificateId` interest payouts), and `POST /api/certificates/:id/restore` (restores periodic interest payouts chronologically via `restoreLinkedBridgeExpenditure()` preserving `payoutKey`, plus recreates purchase & withdrawal payouts).
+4. **Expenditure Split Re-Validation (`AUD2-FUNC-019`)**: Enforced `validateSplits()` in `ledgerService.updateExpenditure()` when `transactionValue` changes without passing updated `data.splits`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 9 touched and new backend `.js` files.
+- **Backend Jest (`--runInBand`, 8 suites)**: **8/8 passed, 100/100 tests passed** (`a2_3bBridgesRestoreMf`, `ledgerService`, `payrollService`, `portfolioService`, `mutualFundApi`, `paychecksApi`, `softDeleteRecoveryApi`, `assetLiquidationIDOR`).
+
+---
+
 ## Phase `A2-3a` — Core Financial Calculation & Utility Engines
 
 - **Date**: 2026-12-09

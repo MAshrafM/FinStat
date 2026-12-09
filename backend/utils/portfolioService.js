@@ -148,34 +148,35 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   }
 
   // ----------------------------------------------------
-  // 2. MUTUAL FUNDS
+  // 2. MUTUAL FUNDS (AUD2-FUNC-006: Cost-Basis Engine Parity)
   // ----------------------------------------------------
-  const mfSummary = await MutualFundTrade.aggregate([
-    { $match: { user: userObjectId, deletedAt: null } },
-    {
-      $group: {
-        _id: { code: '$code', name: '$name' },
-        totalBuyValue: { $sum: { $cond: [{ $eq: ['$type', 'Buy'] }, '$totalValue', 0] } },
-        totalCouponValue: { $sum: { $cond: [{ $eq: ['$type', 'Coupon'] }, '$totalValue', 0] } },
-        totalUnitsBought: { $sum: { $cond: [{ $eq: ['$type', 'Buy'] }, '$units', 0] } },
-        totalUnitsSold: { $sum: { $cond: [{ $eq: ['$type', 'Sell'] }, '$units', 0] } },
-      },
-    },
-    {
-      $addFields: {
-        currentUnits: { $subtract: ['$totalUnitsBought', '$totalUnitsSold'] },
-        netInvested: { $subtract: ['$totalBuyValue', '$totalCouponValue'] },
-      },
-    },
-    { $match: { currentUnits: { $gt: 0 } } },
-  ]);
+  const rawMfTrades = await MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 });
+  const mfGroupMap = new Map();
+  for (const t of rawMfTrades) {
+    if (!t.code) continue;
+    if (!mfGroupMap.has(t.code)) {
+      mfGroupMap.set(t.code, { code: t.code, name: t.name, trades: [] });
+    }
+    mfGroupMap.get(t.code).trades.push({
+      _id: t._id,
+      date: t.date,
+      type: t.type === 'Coupon' ? 'Dividend' : t.type,
+      shares: t.type === 'Coupon' ? 0 : Number(t.units || 0),
+      price: Number(t.price || 0),
+      totalValue: Number(t.totalValue || 0),
+      fees: Number(t.fees || 0),
+    });
+  }
 
-  for (const item of mfSummary) {
-    const fundName = item._id.name;
-    const code = item._id.code;
-    const units = item.currentUnits;
-    const netInvested = item.netInvested;
-    const avgBuyPrice = units > 0 ? netInvested / units : 0;
+  for (const group of mfGroupMap.values()) {
+    const costResult = calculateCostBasis(group.trades, costBasisMethod);
+    if (costResult.currentShares <= 0) continue;
+
+    const fundName = group.name;
+    const code = group.code;
+    const units = costResult.currentShares;
+    const totalCost = costResult.remainingCostBasis;
+    const avgBuyPrice = units > 0 ? totalCost / units : 0;
 
     let currentPrice = 0;
     let priceStatus = 'stale';
@@ -195,8 +196,8 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
     }
 
     const currentValue = units * currentPrice;
-    const unrealizedPnL = currentValue - netInvested;
-    const unrealizedPnLPercentage = netInvested > 0 ? (unrealizedPnL / netInvested) * 100 : 0;
+    const unrealizedPnL = currentValue - totalCost;
+    const unrealizedPnLPercentage = totalCost > 0 ? (unrealizedPnL / totalCost) * 100 : 0;
 
     holdings.push({
       id: `mf_${code}`,
@@ -208,11 +209,12 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
       unitLabel: 'Units',
       avgBuyPrice: Number(avgBuyPrice.toFixed(2)),
       currentPrice: Number(currentPrice.toFixed(2)),
-      totalCost: Number(netInvested.toFixed(2)),
+      totalCost: Number(totalCost.toFixed(2)),
       currentValue: Number(currentValue.toFixed(2)),
       unrealizedPnL: Number(unrealizedPnL.toFixed(2)),
       unrealizedPnLPercentage: Number(unrealizedPnLPercentage.toFixed(2)),
       priceStatus,
+      costBasisMethod,
       sourceUrl: '/mutual-funds/summary',
       updatedAt: new Date(fundPriceRes.timestamp),
     });
@@ -671,7 +673,34 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
       ? realEstateSold[0].totalSell - realEstateSold[0].totalPaid
       : 0;
 
-  return Number((stockRealizedPnL + goldRealizedPnL + realEstateRealizedPnL).toFixed(2));
+  // Mutual Fund realized P&L (sells + coupons via costBasisEngine, AUD2-FUNC-006)
+  const rawMfTrades = await MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 });
+  const mfGroupMap = new Map();
+  for (const t of rawMfTrades) {
+    if (!t.code) continue;
+    if (!mfGroupMap.has(t.code)) {
+      mfGroupMap.set(t.code, []);
+    }
+    mfGroupMap.get(t.code).push({
+      _id: t._id,
+      date: t.date,
+      type: t.type === 'Coupon' ? 'Dividend' : t.type,
+      shares: t.type === 'Coupon' ? 0 : Number(t.units || 0),
+      price: Number(t.price || 0),
+      totalValue: Number(t.totalValue || 0),
+      fees: Number(t.fees || 0),
+    });
+  }
+
+  let mfRealizedPnL = 0;
+  for (const mfTrades of mfGroupMap.values()) {
+    const costResult = calculateCostBasis(mfTrades, costBasisMethod);
+    if (costResult.totalSharesSold > 0 || costResult.totalDividendValue > 0) {
+      mfRealizedPnL += costResult.totalRealizedReturn;
+    }
+  }
+
+  return Number((stockRealizedPnL + mfRealizedPnL + goldRealizedPnL + realEstateRealizedPnL).toFixed(2));
 }
 
 /**
