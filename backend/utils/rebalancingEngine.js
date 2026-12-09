@@ -1,7 +1,6 @@
 // backend/utils/rebalancingEngine.js
-const { toPiastres, fromPiastres } = require('./currencyUtils');
+const { toPiastres } = require('./currencyUtils');
 const portfolioService = require('./portfolioService');
-const RebalancingTarget = require('../models/RebalancingTarget');
 
 const ASSET_TYPE_CATEGORIES = ['stocks', 'mutualFunds', 'gold', 'cash', 'certificates'];
 
@@ -66,27 +65,25 @@ async function getCurrentAllocation(userId, target = {}, { forceRefresh = false 
     }
   }
 
-  // Also include uninvested broker wallet cash if available
+  // AUD2-FUNC-009: Use actual uninvested broker wallet cash (not stockTopUps - marketValue)
   try {
-    const stockTopUps = await portfolioService.getStockNetTopUps(userId);
-    const stockInvested = categoryTotals.stocks;
-    const uninvestedCash = Math.max(0, stockTopUps - stockInvested);
-    categoryTotals.cash += uninvestedCash;
-  } catch (err) {
+    const uninvestedCash = await portfolioService.getNetBrokerCash(userId);
+    categoryTotals.cash += Math.max(0, Number(uninvestedCash) || 0);
+  } catch (_err) {
     // Non-fatal, proceed with holdings cash
   }
 
-  // Determine total portfolio value considering exclusion
+  // Determine active categories and total portfolio value considering realEstate inclusion
+  const activeCategories = excludeRealEstate
+    ? [...ASSET_TYPE_CATEGORIES]
+    : [...ASSET_TYPE_CATEGORIES, 'realEstate'];
+
   let totalPortfolioValue = 0;
-  for (const key of ASSET_TYPE_CATEGORIES) {
+  for (const key of activeCategories) {
     totalPortfolioValue += categoryTotals[key];
   }
 
-  if (!excludeRealEstate) {
-    totalPortfolioValue += categoryTotals.realEstate;
-  }
-
-  const allocations = ASSET_TYPE_CATEGORIES.map((cat) => {
+  const allocations = activeCategories.map((cat) => {
     const currentValue = Number(categoryTotals[cat].toFixed(2));
     const currentPercentage = totalPortfolioValue > 0
       ? Number(((currentValue / totalPortfolioValue) * 100).toFixed(2))

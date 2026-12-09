@@ -189,6 +189,9 @@ export const useDashboardData = () => {
     const stockCurrent = stockAmount + stockProfit;
 
     const bankBalance = safeNumber(safeObject(bankAccountData).bank);
+    const cashBalance = safeNumber(safeObject(bankAccountData).cash);
+    const prepaidBalance = safeNumber(safeObject(bankAccountData).prepaid);
+    const totalLiquidCash = bankBalance + cashBalance + prepaidBalance;
     const creditAvailable = safeNumber(safeObject(creditCardsSummary).totalAvailable);
     const creditOutstanding = safeNumber(safeObject(creditCardsSummary).totalOutstanding);
 
@@ -208,7 +211,7 @@ export const useDashboardData = () => {
       certAmount +
       mfAmount +
       stockAmount +
-      bankBalance +
+      totalLiquidCash +
       currencyTotalPrice +
       realEstateTotalPaid +
       lendingReceivables;
@@ -217,7 +220,7 @@ export const useDashboardData = () => {
       certAmount +
       mfValue +
       stockCurrent +
-      bankBalance +
+      totalLiquidCash +
       currencyCurrentValue +
       realEstateTotalCurrent +
       lendingReceivables;
@@ -257,6 +260,9 @@ export const useDashboardData = () => {
       stockCurrent,
       stockCAGR,
       bankBalance,
+      cashBalance,
+      prepaidBalance,
+      totalLiquidCash,
       creditAvailable,
       creditOutstanding,
       currencyTotalPrice,

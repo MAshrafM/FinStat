@@ -27,6 +27,7 @@ const envSchema = z.object({
   CLIENT_URL: z.string().optional(),
   ALLOWED_ORIGIN_PATTERNS: z.string().optional(),
   ENABLE_SOFT_DELETE_HOOKS: z.enum(['true', 'false']).optional(),
+  USE_CANONICAL_NET_WORTH: z.enum(['true', 'false']).optional(),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     const hasAllowedOrigins = Boolean(data.ALLOWED_ORIGINS && data.ALLOWED_ORIGINS.trim());

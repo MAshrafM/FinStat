@@ -6,6 +6,7 @@ const app = require('../../server');
 const User = require('../../models/User');
 const CreditCard = require('../../models/CreditCard');
 const CardTransaction = require('../../models/CardTransaction');
+const { getStatementPeriod } = require('../../utils/statementCycle');
 
 jest.setTimeout(60000);
 
@@ -48,14 +49,10 @@ describe('Step 4A.1: [AUD-CORR-001] Credit Card Statement Due & Interest Calcula
 
   it('should return numeric interestOnUnpaid and amountDueThisMonth instead of NaN when unpaidBeforeCycle > 0', async () => {
     const now = new Date();
-    const billingDay = card.billingCycleDay;
-    let cycleStart = new Date(now.getFullYear(), now.getMonth(), billingDay);
-    if (now.getDate() < billingDay) {
-      cycleStart.setMonth(cycleStart.getMonth() - 1);
-    }
+    const { startDate: cycleStart } = getStatementPeriod(card, now);
     // Prior cycle date (strictly before cycleStart)
     const priorDate = new Date(cycleStart.getTime() - 15 * 24 * 60 * 60 * 1000);
-    // Current cycle date (strictly inside [cycleStart, cycleEnd))
+    // Current cycle date (strictly inside [cycleStart, cycleEnd])
     const currentDate = new Date(cycleStart.getTime() + 24 * 60 * 60 * 1000);
 
     // 1. Previous unpaid transaction from prior cycle: 5,000 EGP
@@ -125,11 +122,7 @@ describe('Step 4A.1: [AUD-CORR-001] Credit Card Statement Due & Interest Calcula
 
   it('should evaluate amountDueThisMonth to exact net purchases when previous unpaid balance is zero', async () => {
     const now = new Date();
-    const billingDay = card.billingCycleDay;
-    let cycleStart = new Date(now.getFullYear(), now.getMonth(), billingDay);
-    if (now.getDate() < billingDay) {
-      cycleStart.setMonth(cycleStart.getMonth() - 1);
-    }
+    const { startDate: cycleStart } = getStatementPeriod(card, now);
     const currentDate = new Date(cycleStart.getTime() + 24 * 60 * 60 * 1000);
 
     // Charges 12,500.50 - Paid 5,000 - Refund 1,200 = 6,300.50

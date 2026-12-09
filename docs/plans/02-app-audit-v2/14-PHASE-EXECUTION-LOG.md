@@ -4,6 +4,28 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-3d` — Canonical Net Worth, Portfolio XIRR, Reports, Rebalancing, Family Rollup & Data Remediation
+
+- **Date**: 2026-12-09
+- **Branch**: `phase-a2-3d-networth-reports-remediation`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3d-networth-reports-remediation-plan.md`](./plans/A2-3d-networth-reports-remediation-plan.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge) — **Completes Phase `A2-3` (`A2-3a`–`A2-3d`)**
+
+### Scope Delivered (7 Verified Findings + Data Remediation Suite)
+1. **Canonical Net Worth & Shadow-Read Telemetry (`AUD2-FUNC-002`)**: Created `NetWorthShadowMetric.js` (zero raw balances/PII) and `netWorthService.js` gated by `USE_CANONICAL_NET_WORTH` (`envValidator.js`), wired across `portfolioService.js`, `comprehensiveReportService.js`, and `fxService.js`, plus Dashboard `cash`/`prepaid` inclusion in `useDashboardData.js`.
+2. **Portfolio XIRR, Net Top-Ups & Dividend Realized P&L (`AUD2-FUNC-007`, `AUD2-FUNC-017`)**: Excluded `assetType === 'Cash'` from XIRR/ROI terminal values, added certificate inflows to `getPortfolioCashFlows()`, returned `Math.max(0, net)` in `getStockNetTopUps()`, and included dividend-only stock positions in `getRealizedPnL()`.
+3. **Comprehensive Report & Budget Calculator Reuse (`AUD2-FUNC-008`, `AUD2-FUNC-018`)**: Filtered `transactionType: 'W'` + credit card purchases, honored `splits` without `$unwind` double-counting, used `totalValue` for dividends/coupons, signed `CardTransaction.type`, computed pro-rata certificate accrual via `interestAccrual.js`, converted `loans` piastres to EGP, and reused `budgetCalculator.calculateBudgetProgress()`.
+4. **Rebalancing & Family Rollup (`AUD2-FUNC-009`, `AUD2-BE-005`)**: Used `getNetBrokerCash()` and included `realEstate` in `allocations` when `excludeRealEstate === false`; parallelized `GET /api/users/family-rollup` with `Promise.all` sourcing `totalAssets`/`totalDebts`/`netWorth` directly from `netWorthService.computeCanonicalNetWorth()`.
+5. **Data Remediation & Rollback Script (`backend/scripts/remediateA2_3Data.js`)**: Delivered idempotent `--dry-run` / `--execute` / `--rollback` script with pre-mutation JSON snapshots and deterministic `{ date: 1, _id: 1 }` balance replay.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 13 touched and new backend `.js` files.
+- **Backend Jest (`--runInBand`, 10 suites)**: **10/10 passed, 43/43 tests passed** (`a2_3dNetWorthAndReports`, `dataRemediation`, `portfolioService`, `rebalancingEngine`, `comprehensiveReportService`, `budgetCalculator`, `mwrrCashFlowDoubleCounting`, `portfolioApi`, `reportsApi`, `rebalancingApi`).
+- **Frontend ESLint**: Passed with **0 errors** on `useDashboardData.js`.
+- **Frontend Jest (`src/pages/dashboard`, 8 suites)**: **8/8 passed, 60/60 tests passed**.
+
+---
+
 ## Phase `A2-3c` — Credit Cards Service, Payments, Cycles & Cascade Integrity
 
 - **Date**: 2026-12-09

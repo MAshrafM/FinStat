@@ -42,11 +42,11 @@ function needsCycleReset(transaction, cycleStart) {
  */
 function getTxPiastres(tx) {
   const totalInPiastres =
-    tx.amountInPiastres && tx.amountInPiastres > 0
+    tx.amountInPiastres !== undefined && tx.amountInPiastres !== null && tx.amountInPiastres !== 0
       ? tx.amountInPiastres
       : toPiastres(tx.amount || 0);
   const paidInPiastres =
-    tx.paidAmountInPiastres !== undefined && tx.paidAmountInPiastres !== null && tx.paidAmountInPiastres > 0
+    tx.paidAmountInPiastres !== undefined && tx.paidAmountInPiastres !== null && tx.paidAmountInPiastres !== 0
       ? tx.paidAmountInPiastres
       : toPiastres(tx.paidAmount || 0);
   return { totalInPiastres, paidInPiastres };
@@ -299,8 +299,11 @@ async function computeCardSummary(card, userId, now = new Date()) {
 
   for (const tx of activeTransactions) {
     const { totalInPiastres, paidInPiastres } = getTxPiastres(tx);
-    const remaining = Math.max(0, totalInPiastres - paidInPiastres);
-    if (remaining <= 0) continue;
+    // Preserve negative Purchase refund/adjustment rows (totalInPiastres < 0) so they net against cycle charges
+    const remaining = totalInPiastres < 0
+      ? totalInPiastres - paidInPiastres
+      : Math.max(0, totalInPiastres - paidInPiastres);
+    if (remaining === 0) continue;
 
     if (tx.type === 'Purchase') {
       purchaseBalanceInPiastres += remaining;
@@ -311,6 +314,7 @@ async function computeCardSummary(card, userId, now = new Date()) {
         unpaidBeforeCycleInPiastres += remaining;
       }
     } else if (tx.type === 'Installment') {
+      if (remaining <= 0) continue;
       installmentBalanceInPiastres += remaining;
       const monthlyInPiastres =
         tx.installmentDetails?.monthlyPrincipalInPiastres ||
@@ -322,6 +326,9 @@ async function computeCardSummary(card, userId, now = new Date()) {
       totalInstallmentDueInPiastres += Math.min(cycleRemaining, remaining);
     }
   }
+
+  purchaseBalanceInPiastres = Math.max(0, purchaseBalanceInPiastres);
+  unpaidBeforeCycleInPiastres = Math.max(0, unpaidBeforeCycleInPiastres);
 
   const outstandingBalanceInPiastres = purchaseBalanceInPiastres + installmentBalanceInPiastres;
   const purchaseBalance = fromPiastres(purchaseBalanceInPiastres);

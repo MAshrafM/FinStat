@@ -568,11 +568,27 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
     }
   }
 
-  // 4. Certificates
+  // 4. Certificates (AUD2-FUNC-007: include certificate interest payouts & withdrawal redemptions as inflows)
   const certs = await Certificate.find({ user: userObjectId, deletedAt: null }).select('startDate amount');
   for (const c of certs) {
     if (c.amount > 0 && c.startDate) {
       cashFlows.push({ amount: -Math.abs(c.amount), date: new Date(c.startDate) });
+    }
+  }
+  const certInflowQuery = Expenditure.find({
+    user: userObjectId,
+    linkedCertificateId: { $ne: null },
+    bridgeDirection: 'inflow',
+    deletedAt: null,
+  });
+  const certInflows = certInflowQuery && typeof certInflowQuery.select === 'function'
+    ? await certInflowQuery.select('date transactionValue')
+    : [];
+  const safeCertInflows = Array.isArray(certInflows) ? certInflows : [];
+  for (const exp of safeCertInflows) {
+    const val = Number(exp.transactionValue || 0);
+    if (val > 0 && exp.date) {
+      cashFlows.push({ amount: Math.abs(val), date: new Date(exp.date) });
     }
   }
 
@@ -636,7 +652,8 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
   let stockRealizedPnL = 0;
   for (const groupTrades of stockGroupMap.values()) {
     const costResult = calculateCostBasis(groupTrades, costBasisMethod);
-    if (costResult.totalSharesSold > 0) {
+    // AUD2-FUNC-017: Include dividend income even when zero shares have been sold
+    if (costResult.totalSharesSold > 0 || costResult.totalDividendValue > 0) {
       stockRealizedPnL += costResult.totalRealizedReturn;
     }
   }
@@ -720,8 +737,9 @@ async function getStockNetTopUps(effectiveUserId) {
   ]);
 
   if (tradeAgg && tradeAgg.length > 0) {
-    const net = tradeAgg[0].topUps - (tradeAgg[0].withdraws || 0);
-    return net > 0 ? net : (tradeAgg[0].topUps > 0 ? tradeAgg[0].topUps : 0);
+    const net = (tradeAgg[0].topUps || 0) - (tradeAgg[0].withdraws || 0);
+    // AUD2-FUNC-017: Never fall back to gross topUps when net <= 0
+    return Math.max(0, net);
   }
   return 0;
 }
@@ -854,11 +872,32 @@ async function getPortfolioSummary(effectiveUserId, { forceRefresh = false, cost
   const totalCurrentValue = allocationData.totalCurrentValue;
 
   const netBrokerCash = await getNetBrokerCash(effectiveUserId);
-  const totalTerminalValue = totalCurrentValue + netBrokerCash;
 
-  const roiData = calculateROI(totalInvested, totalCurrentValue, realizedPnL);
-  const cashFlows = await getPortfolioCashFlows(effectiveUserId, totalTerminalValue);
+  // AUD2-FUNC-007: Exclude salary Bank/Cash/Prepaid (assetType === 'Cash') from XIRR/ROI terminal value
+  const investedHoldings = holdings.filter((h) => h.assetType !== 'Cash');
+  const investedAllocation = calculateAssetAllocation(investedHoldings, { stockTopUps });
+  const investedTerminalValue = investedAllocation.totalCurrentValue + netBrokerCash;
+
+  const roiData = calculateROI(investedAllocation.totalInvested, investedAllocation.totalCurrentValue, realizedPnL);
+  const cashFlows = await getPortfolioCashFlows(effectiveUserId, investedTerminalValue);
   const xirrData = calculateXIRR(cashFlows);
+
+  // AUD2-FUNC-002: Compute canonical Net Worth and record shadow comparison when flag is false
+  const netWorthService = require('../services/netWorthService');
+  const canonicalData = await netWorthService.computeCanonicalNetWorth(effectiveUserId, {
+    forceRefresh,
+    holdings,
+    netBrokerCash,
+  });
+  const legacyNetWorth = Number((totalCurrentValue + netBrokerCash).toFixed(2));
+  const useCanonical = netWorthService.isCanonicalNetWorthEnabled();
+  if (!useCanonical) {
+    await netWorthService.recordShadowComparison({
+      surface: 'portfolio_summary',
+      legacyNetWorth,
+      canonicalNetWorth: canonicalData.netWorth,
+    });
+  }
 
   // Determine overall price health status
   const hasStale = holdings.some((h) => h.priceStatus === 'stale');
@@ -867,6 +906,9 @@ async function getPortfolioSummary(effectiveUserId, { forceRefresh = false, cost
   const summary = {
     totalInvested,
     totalCurrentValue,
+    netBrokerCash,
+    netWorth: useCanonical ? canonicalData.netWorth : legacyNetWorth,
+    canonicalNetWorth: canonicalData.netWorth,
     unrealizedPnL: roiData.unrealizedPnL,
     realizedPnL,
     totalPnL: roiData.totalGain,
