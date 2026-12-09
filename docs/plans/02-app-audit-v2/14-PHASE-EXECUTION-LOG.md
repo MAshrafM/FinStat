@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-4b` — Index Pruning, Piastre Backfill, N+1 Batching, Zod Hardening & Dashboard Summary API
+
+- **Date**: 2026-12-09
+- **Branch**: `phase-a2-4b-db-perf-piastres`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-4b-db-perf-piastres-dashboard-plan.md`](./plans/A2-4b-db-perf-piastres-dashboard-plan.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge)
+
+### Scope Delivered (10 Audit Findings + Consolidated Dashboard API)
+1. **Index Pruning, EXPLAIN Benchmark & Rollback (`AUD2-DB-007`, `AUD2-DB-013`, `AUD2-DB-021`)**: Pruned shadowed/redundant/low-cardinality indexes on `Expenditure`, `Loan`, and `Person`; converted 9 nullable `linked*Id` bridge indexes and `{ user, linkedRecurringBillId }` to partial indexes; added `backend/scripts/pruneAndBenchmarkIndexes.js` (`--explain`, `--prune`, `--rollback`, `IndexOptionsConflict`-safe ordering).
+2. **Integer-Piastre Dual-Write, Backfill & Legacy Import Sync (`AUD2-DB-008`)**: Created `backend/utils/piastreDualWrite.js` (`pre('save')` + `pre(['findOneAndUpdate', 'updateOne', 'updateMany'])`) across 8 models (`Budget`, `Expenditure` splits, `RecurringSuggestion`, `Paycheck`, `SalaryProfile`, `CardTransaction`, `SocialInsurance`, `TaxBracket`), `PiastreShadowMetric.js`, `backend/scripts/backfillA2_4bPiastres.js`, and `backupImporter.js` legacy import normalization.
+3. **N+1 Collapse, BulkWrite Loops, Bounded Lists & `.lean()` (`AUD2-DB-010..012`, `018`, `019`)**: Batched `creditCardService.computeAllCardSummaries()` + single-aggregation `/utilization`; `budgetCalculator.calculateBudgetsProgressBatch()` wired into `comprehensiveReportService.js`; `bulkWrite` refactors in `forexRevaluation.js`, `cardPaymentBridge.js`, `payrollService.js`, and `recurringDetector.js`; MongoDB `$lookup` + `$facet` pipeline in `GET /api/lending/persons`; `clampListLimit` caps on asset/card lists; `.lean()`/`.select()` projections on read-only paths.
+4. **Missing Zod Validation on 7 Endpoints (`AUD2-BE-006`)**: Wired Zod schemas across `creditCards.js` (`/summary/:cardId`, `/statement-cycles/:cardId` `months: 1..60`), `categories.js`, `lendingLoans.js`, `mutualFundTrades.js`, `socialInsurance.js`, `backup.js`, and `reports.js` (`reportSchemas.js` + `asyncHandler`).
+5. **Consolidated `GET /api/dashboard/summary`**: Added `backend/services/dashboardSummaryService.js` and `backend/routes/dashboard.js` mounted at `/api/dashboard` in `backend/server.js`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 48 touched and new backend `.js` files.
+- **Backend Jest (`--runInBand`, 21 targeted unit & integration suites)**: **21/21 suites passed** (`a2_4bIndexesAndPiastres`, `a2_4bBatchingValidationDashboard`, `indexPrepAndSync`, `lendingPersonsApi`, `lendingLoansApi`, `creditCardStatementDue`, `a2_3cCreditCardsIntegrity`, `a2_3dNetWorthAndReports`, `reportsApi`, `taxReportApi`, `mutualFundBatchPrice`, `backupExportImport`, `unboundedQueryProtection`, `portfolioApi`, `tradesApi`, `budgetCalculator`, `payrollService`, `forexRevaluation`, `recurringDetector`, `comprehensiveReportService`, `portfolioService`).
+
+---
+
 ## Phase `A2-3d` — Canonical Net Worth, Portfolio XIRR, Reports, Rebalancing, Family Rollup & Data Remediation
 
 - **Date**: 2026-12-09

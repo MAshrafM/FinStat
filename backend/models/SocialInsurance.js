@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 const softDeletePlugin = require('../utils/softDeletePlugin');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const SocialInsuranceSchema = new mongoose.Schema({
   country: {
@@ -28,9 +29,17 @@ const SocialInsuranceSchema = new mongoose.Schema({
     required: true, // e.g. 10000 or 12600 EGP
     default: 12600,
   },
+  maxInsurableIncomeInPiastres: {
+    type: Number,
+    default: 1260000,
+  },
   minInsurableIncome: {
     type: Number,
     default: 2000,
+  },
+  minInsurableIncomeInPiastres: {
+    type: Number,
+    default: 200000,
   },
   isActive: {
     type: Boolean,
@@ -65,6 +74,26 @@ SocialInsuranceSchema.virtual('individualShare').get(function () {
 
 SocialInsuranceSchema.virtual('burden').get(function () {
   return this.yearlyIncome * this.individualShare;
+});
+
+SocialInsuranceSchema.pre('save', function syncSocialInsurancePiastres() {
+  if (this.maxInsurableIncome !== undefined && this.maxInsurableIncome !== null) {
+    this.maxInsurableIncomeInPiastres = safeToPiastres(this.maxInsurableIncome);
+  }
+  if (this.minInsurableIncome !== undefined && this.minInsurableIncome !== null) {
+    this.minInsurableIncomeInPiastres = safeToPiastres(this.minInsurableIncome);
+  }
+  if (this.registeredIncome !== undefined && this.registeredIncome !== null) {
+    this.registeredIncomeInPiastres = safeToPiastres(this.registeredIncome);
+  }
+});
+
+attachPiastreUpdateMiddleware(SocialInsuranceSchema, {
+  scalarMappings: [
+    { source: 'maxInsurableIncome', target: 'maxInsurableIncomeInPiastres' },
+    { source: 'minInsurableIncome', target: 'minInsurableIncomeInPiastres' },
+    { source: 'registeredIncome', target: 'registeredIncomeInPiastres' },
+  ],
 });
 
 SocialInsuranceSchema.set('toJSON', { virtuals: true });

@@ -70,7 +70,7 @@ async function fetchLatestRates() {
         rateSource = 'fallback';
         isStale = true;
       }
-    } catch (e) {
+    } catch (_e) {
       // Ignore DB read failure during test mocks
     }
   }
@@ -157,9 +157,30 @@ async function revalueAllCurrencyHoldings(userId, { saveSnapshot = true } = {}) 
 
   const { rates, rateSource, isStale } = await fetchLatestRates();
 
+  const bulkOps = [];
   for (const holding of holdings) {
     revalueCurrencyHolding(holding, rates, { rateSource, isStale });
-    await holding.save();
+    bulkOps.push({
+      updateOne: {
+        filter: { _id: holding._id },
+        update: {
+          $set: {
+            currencyCode: holding.currencyCode,
+            purchaseRate: holding.purchaseRate,
+            currentRate: holding.currentRate,
+            currentValueInPiastres: holding.currentValueInPiastres,
+            unrealizedForexGainLossInPiastres: holding.unrealizedForexGainLossInPiastres,
+            lastRevaluationDate: holding.lastRevaluationDate,
+            rateSource: holding.rateSource,
+            isStale: holding.isStale,
+          },
+        },
+      },
+    });
+  }
+
+  if (bulkOps.length > 0) {
+    await Currency.bulkWrite(bulkOps);
   }
 
   if (saveSnapshot && Object.keys(rates).length > 0) {

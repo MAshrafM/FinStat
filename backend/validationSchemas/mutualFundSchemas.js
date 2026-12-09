@@ -58,10 +58,19 @@ const querySchema = paginationQuerySchema.extend({
   type: sanitizeQueryParam(z.string({ message: 'Type filter must be a string' }).trim().optional()),
 });
 
+const batchPricesSchema = z.object({
+  names: z
+    .array(z.string({ message: 'Each fund name must be a string' }))
+    .optional()
+    .default([]),
+  forceRefresh: z.boolean().optional().default(false),
+});
+
 module.exports = {
   createSchema,
   updateSchema,
   paramsSchema,
   querySchema,
+  batchPricesSchema,
 };
 

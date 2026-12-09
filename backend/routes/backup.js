@@ -2,16 +2,30 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
+const { z } = require('zod');
 
 const auth = require('../middleware/auth');
 const authorize = require('../middleware/authorize');
+const validate = require('../middleware/validate');
 const { blockDelegatedSession } = authorize;
 const asyncHandler = require('../utils/asyncHandler');
 const { BadRequestError, ForbiddenError } = require('../utils/errors');
 const { buildEjsonBackup, buildXlsxBackup } = require('../utils/backupExporter');
 const { importBackupBuffer } = require('../utils/backupImporter');
 const { logAudit } = require('../utils/auditLogger');
-const { getClientIp } = require('../utils/requestHelpers');
+const { getClientIp, getValidated } = require('../utils/requestHelpers');
+const { mongoIdSchema } = require('../validationSchemas/commonSchemas');
+
+const backupExportQuerySchema = z.object({
+  format: z.preprocess(
+    (val) => (typeof val === 'string' ? val.trim().toLowerCase() : val),
+    z.enum(['json', 'xlsx']).optional().default('json')
+  ),
+  userId: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    mongoIdSchema.optional()
+  ),
+});
 
 // 15 MB in-memory buffer limit for EJSON payloads
 const upload = multer({
@@ -45,9 +59,10 @@ router.get(
   auth,
   blockDelegatedSession,
   authorize(['admin']),
+  validate({ query: backupExportQuerySchema }),
   asyncHandler(async (req, res) => {
-    const format = (req.query.format || 'json').toLowerCase();
-    const userId = req.query.userId || null;
+    const { format, userId: validatedUserId } = getValidated(req, 'query');
+    const userId = validatedUserId || null;
     const dateStr = new Date().toISOString().split('T')[0];
 
     if (format === 'xlsx') {

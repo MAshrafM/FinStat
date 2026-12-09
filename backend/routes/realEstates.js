@@ -15,7 +15,7 @@ const {
   paramsSchema,
   querySchema,
 } = require('../validationSchemas/realEstateSchemas');
-const { getValidated, escapeRegex } = require('../utils/requestHelpers');
+const { getValidated, escapeRegex, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
 
@@ -39,7 +39,11 @@ router.get('/', auth, validate({ query: querySchema }), asyncHandler(async (req,
     ];
   }
 
-  const properties = await RealEstate.find(query).sort({ purchaseDate: -1, createdAt: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const properties = await RealEstate.find(query)
+    .sort({ purchaseDate: -1, createdAt: -1 })
+    .limit(limit)
+    .lean();
   res.json(properties);
 }));
 

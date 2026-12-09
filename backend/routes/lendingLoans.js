@@ -24,6 +24,7 @@ const {
   updateLoanSchema,
   addTransactionSchema,
   queryLoanSchema,
+  loanTransactionParamsSchema,
 } = require('../validationSchemas/lendingSchemas');
 
 // Helper to check write permissions
@@ -333,9 +334,10 @@ router.post(
 router.delete(
   '/loans/:id/transactions/:txId',
   auth,
+  validate({ params: loanTransactionParamsSchema }),
   asyncHandler(async (req, res) => {
     checkCanModify(req);
-    const { id, txId } = req.params;
+    const { id, txId } = getValidated(req, 'params');
 
     const loan = await Loan.findOne({
       _id: id,

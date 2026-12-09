@@ -90,12 +90,12 @@ const getAllTrades = async ({ userId, requestedLimit }) => {
  */
 const getPortfolioSummary = async ({ userId }) => {
   const userObjectId = new mongoose.Types.ObjectId(userId);
-  const userDoc = await User.findById(userObjectId).select('costBasisMethod');
+  const userDoc = await User.findById(userObjectId).select('costBasisMethod').lean();
   const costBasisMethod = userDoc?.costBasisMethod || 'average';
 
   const [corporateActions, rawTrades] = await Promise.all([
-    CorporateAction.find({ user: userObjectId, deletedAt: null }),
-    Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }),
+    CorporateAction.find({ user: userObjectId, deletedAt: null }).lean(),
+    Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }).lean(),
   ]);
 
   const adjustedTrades = applyCorporateActions(rawTrades, corporateActions);

@@ -209,6 +209,7 @@ const markPurchasesAsSettled = async (card, payment, userId, session = null) => 
   const unpaidExpenditures = await unpaidExpQuery;
 
   let remainingPaymentInPiastres = payment.amountInPiastres || toPiastres(payment.amount);
+  const bulkOps = [];
 
   for (const exp of unpaidExpenditures) {
     if (remainingPaymentInPiastres <= 0) break;
@@ -218,24 +219,48 @@ const markPurchasesAsSettled = async (card, payment, userId, session = null) => 
     const needed = totalValInPiastres - alreadySettled;
 
     if (needed <= 0) {
-      exp.settledFromBank = true;
-      await exp.save({ session });
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: exp._id },
+          update: { $set: { settledFromBank: true } },
+        },
+      });
       continue;
     }
 
     if (remainingPaymentInPiastres >= needed) {
-      exp.settledAmountInPiastres = totalValInPiastres;
-      exp.settledFromBank = true;
-      exp.settlementDate = paymentDate;
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: exp._id },
+          update: {
+            $set: {
+              settledAmountInPiastres: totalValInPiastres,
+              settledFromBank: true,
+              settlementDate: paymentDate,
+            },
+          },
+        },
+      });
       remainingPaymentInPiastres -= needed;
     } else {
-      exp.settledAmountInPiastres = alreadySettled + remainingPaymentInPiastres;
-      exp.settledFromBank = false;
-      exp.settlementDate = paymentDate;
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: exp._id },
+          update: {
+            $set: {
+              settledAmountInPiastres: alreadySettled + remainingPaymentInPiastres,
+              settledFromBank: false,
+              settlementDate: paymentDate,
+            },
+          },
+        },
+      });
       remainingPaymentInPiastres = 0;
     }
+  }
 
-    await exp.save({ session });
+  if (bulkOps.length > 0) {
+    await Expenditure.bulkWrite(bulkOps, session ? { session } : undefined);
   }
 };
 

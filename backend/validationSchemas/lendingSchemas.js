@@ -1,6 +1,6 @@
 // backend/validationSchemas/lendingSchemas.js
 const { z } = require('zod');
-const { mongoIdSchema, paginationQuerySchema } = require('./commonSchemas');
+const { mongoIdSchema } = require('./commonSchemas');
 
 const createPersonSchema = z
   .object({
@@ -68,6 +68,13 @@ const queryLoanSchema = z
   })
   .strict();
 
+const loanTransactionParamsSchema = z
+  .object({
+    id: mongoIdSchema,
+    txId: mongoIdSchema,
+  })
+  .strict();
+
 module.exports = {
   createPersonSchema,
   updatePersonSchema,
@@ -76,4 +83,5 @@ module.exports = {
   updateLoanSchema,
   addTransactionSchema,
   queryLoanSchema,
+  loanTransactionParamsSchema,
 };

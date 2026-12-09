@@ -22,10 +22,11 @@ const {
   payInFullSchema,
   partialPaymentSchema,
   cardIdParamsSchema,
+  statementCyclesQuerySchema,
   reconcileSchema,
   paramsSchema,
 } = require('../validationSchemas/creditCardSchemas');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const {
   createExpenditureFromCardTransaction,
@@ -46,6 +47,7 @@ const {
   restorePaymentAllocations,
   updateCardPayment,
   computeCardSummary,
+  computeAllCardSummaries,
 } = require('../services/creditCardService');
 
 // =============================================
@@ -225,7 +227,11 @@ router.get('/transactions/:cardId', auth, validate({ params: cardIdParamsSchema 
     throw new NotFoundError('Card not found');
   }
 
-  const transactions = await CardTransaction.find({ card: cardId, deletedAt: null }).sort({ date: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const transactions = await CardTransaction.find({ card: cardId, deletedAt: null })
+    .sort({ date: -1 })
+    .limit(limit)
+    .lean();
   res.json(transactions);
 }));
 
@@ -511,7 +517,11 @@ router.get('/payments/:cardId', auth, validate({ params: cardIdParamsSchema }), 
   if (!card) {
     throw new NotFoundError('Card not found');
   }
-  const payments = await CardPayment.find({ card: cardId, deletedAt: null }).sort({ date: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const payments = await CardPayment.find({ card: cardId, deletedAt: null })
+    .sort({ date: -1 })
+    .limit(limit)
+    .lean();
   res.json(payments);
 }));
 
@@ -709,11 +719,12 @@ router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }),
 // =============================================
 // --- Summary Routes ---
 // =============================================
-router.get('/summary/:cardId', auth, asyncHandler(async (req, res) => {
-  const cardId = new mongoose.Types.ObjectId(req.params.cardId);
+router.get('/summary/:cardId', auth, validate({ params: cardIdParamsSchema }), asyncHandler(async (req, res) => {
+  const { cardId: rawCardId } = getValidated(req, 'params');
+  const cardId = new mongoose.Types.ObjectId(rawCardId);
   const userId = new mongoose.Types.ObjectId(req.effectiveUserId);
 
-  const card = await CreditCard.findOne({ _id: cardId, user: userId, deletedAt: null });
+  const card = await CreditCard.findOne({ _id: cardId, user: userId, deletedAt: null }).lean();
   if (!card) throw new NotFoundError('Card not found');
 
   const summary = await computeCardSummary(card, userId);
@@ -722,7 +733,7 @@ router.get('/summary/:cardId', auth, asyncHandler(async (req, res) => {
 
 router.get('/overall-summary', auth, asyncHandler(async (req, res) => {
   const userId = new mongoose.Types.ObjectId(req.effectiveUserId);
-  const cards = await CreditCard.find({ user: userId, deletedAt: null });
+  const cards = await CreditCard.find({ user: userId, deletedAt: null }).lean();
   if (cards.length === 0) {
     return res.json({
       totalLimit: 0,
@@ -733,7 +744,7 @@ router.get('/overall-summary', auth, asyncHandler(async (req, res) => {
   }
 
   const now = new Date();
-  const summaries = await Promise.all(cards.map((card) => computeCardSummary(card, userId, now)));
+  const summaries = await computeAllCardSummaries(cards, userId, now);
 
   const totalLimit = Number(cards.reduce((sum, card) => sum + (card.limit || 0), 0).toFixed(2));
   const totalOutstanding = Number(summaries.reduce((sum, s) => sum + s.outstandingBalance, 0).toFixed(2));
@@ -751,14 +762,14 @@ router.get('/overall-summary', auth, asyncHandler(async (req, res) => {
 // =============================================
 // --- Phase 8: Statement Cycle Visualization ---
 // =============================================
-router.get('/statement-cycles/:cardId', auth, validate({ params: cardIdParamsSchema }), asyncHandler(async (req, res) => {
+router.get('/statement-cycles/:cardId', auth, validate({ params: cardIdParamsSchema, query: statementCyclesQuerySchema }), asyncHandler(async (req, res) => {
   const { cardId } = getValidated(req, 'params');
-  const card = await CreditCard.findOne({ _id: cardId, user: req.effectiveUserId, deletedAt: null });
+  const { months } = getValidated(req, 'query');
+  const card = await CreditCard.findOne({ _id: cardId, user: req.effectiveUserId, deletedAt: null }).lean();
   if (!card) {
     throw new NotFoundError('Card not found');
   }
 
-  const months = parseInt(req.query.months, 10) || 6;
   const cycles = getStatementCycles(card, { months });
   const currentPeriod = getStatementPeriod(card);
 
@@ -810,26 +821,31 @@ router.get('/utilization', auth, asyncHandler(async (req, res) => {
     });
   }
 
-  const cardBalances = [];
-  for (const card of cards) {
-    const pRes = await CardTransaction.aggregate([
-      { $match: { card: card._id, user: userId, type: 'Purchase', status: { $in: ['Due', 'Partial'] }, deletedAt: null } },
-      { $group: { _id: null, total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } } } }
-    ]);
-    const purchaseBal = pRes.length > 0 ? pRes[0].total : 0;
+  // Phase A2-4b (AUD2-DB-010): Single batched aggregation across all user cards instead of 2*N queries
+  const cardIds = cards.map((c) => c._id);
+  const aggBalances = await CardTransaction.aggregate([
+    {
+      $match: {
+        card: { $in: cardIds },
+        user: userId,
+        type: { $in: ['Purchase', 'Installment'] },
+        status: { $in: ['Due', 'Partial'] },
+        deletedAt: null,
+      },
+    },
+    {
+      $group: {
+        _id: '$card',
+        total: { $sum: { $subtract: ['$amount', { $ifNull: ['$paidAmount', 0] }] } },
+      },
+    },
+  ]);
 
-    const iRes = await CardTransaction.aggregate([
-      { $match: { card: card._id, user: userId, type: 'Installment', status: { $in: ['Due', 'Partial'] }, deletedAt: null } },
-      { $group: { _id: null, total: { $sum: { $subtract: ["$amount", { $ifNull: ["$paidAmount", 0] }] } } } }
-    ]);
-    const installBal = iRes.length > 0 ? iRes[0].total : 0;
-    const outstanding = purchaseBal + installBal;
-
-    cardBalances.push({
-      card,
-      balance: outstanding,
-    });
-  }
+  const balanceMap = new Map(aggBalances.map((row) => [row._id.toString(), Math.max(0, row.total || 0)]));
+  const cardBalances = cards.map((card) => ({
+    card,
+    balance: balanceMap.get(card._id.toString()) || 0,
+  }));
 
   const portfolio = checkPortfolioUtilization(cardBalances);
   res.json(portfolio);

@@ -1,5 +1,6 @@
 // backend/models/TaxBracket.js
 const mongoose = require('mongoose');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const BracketLevelSchema = new mongoose.Schema({
   level: { type: Number },
@@ -25,6 +26,10 @@ const TaxBracketSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  personalExemptionInPiastres: {
+    type: Number,
+    default: 0,
+  },
   isActive: {
     type: Boolean,
     default: true,
@@ -35,6 +40,42 @@ const TaxBracketSchema = new mongoose.Schema({
   },
 }, {
   timestamps: true,
+});
+
+TaxBracketSchema.pre('save', function syncTaxBracketPiastres() {
+  if (this.personalExemption !== undefined && this.personalExemption !== null) {
+    this.personalExemptionInPiastres = safeToPiastres(this.personalExemption);
+  }
+  if (Array.isArray(this.brackets)) {
+    for (const b of this.brackets) {
+      if (!b) continue;
+      if (b.from !== undefined && b.from !== null) {
+        b.fromInPiastres = safeToPiastres(b.from);
+      }
+      if (b.to !== undefined && b.to !== null) {
+        b.toInPiastres = safeToPiastres(b.to);
+      }
+    }
+  }
+});
+
+attachPiastreUpdateMiddleware(TaxBracketSchema, {
+  scalarMappings: [{ source: 'personalExemption', target: 'personalExemptionInPiastres' }],
+  arrayTransforms: [
+    {
+      arrayPath: 'brackets',
+      transform: (brackets) =>
+        brackets.map((b) =>
+          b && typeof b === 'object'
+            ? {
+                ...b,
+                ...(b.from !== undefined ? { fromInPiastres: safeToPiastres(b.from) } : {}),
+                ...(b.to !== undefined ? { toInPiastres: safeToPiastres(b.to) } : {}),
+              }
+            : b
+        ),
+    },
+  ],
 });
 
 TaxBracketSchema.index({ country: 1, year: 1 }, { unique: true });

@@ -1,6 +1,7 @@
 // backend/utils/recurringDetector.js
 const Expenditure = require('../models/Expenditure');
 const RecurringSuggestion = require('../models/RecurringSuggestion');
+const { toPiastres } = require('./currencyUtils');
 
 /**
  * Calculates the median of an array of numbers.
@@ -71,6 +72,7 @@ async function detectRecurring(userId) {
   }
 
   const detectedSuggestions = [];
+  const candidates = [];
 
   for (const [, group] of groups.entries()) {
     const { items, rawDescription, category } = group;
@@ -140,59 +142,99 @@ async function detectRecurring(userId) {
     const detectedTo = items[items.length - 1].date;
     const representativeAmount = Math.round(avgAmount * 100) / 100;
 
-    // Atomically upsert suggestion while preserving accepted/rejected status
-    const filter = {
-      user: userId,
-      description: rawDescription,
-      deletedAt: null,
-    };
-    const updatePayload = {
-      $set: {
-        category,
-        amount: representativeAmount,
-        frequency,
-        confidenceScore,
-        detectedFrom,
-        detectedTo,
-      },
-      $setOnInsert: {
-        user: userId,
-        description: rawDescription,
-        isAccepted: false,
-        isRejected: false,
-      },
-    };
+    candidates.push({
+      rawDescription,
+      category,
+      representativeAmount,
+      amountInPiastres: toPiastres(representativeAmount),
+      frequency,
+      confidenceScore,
+      detectedFrom,
+      detectedTo,
+    });
+  }
 
-    let suggestion = await RecurringSuggestion.findOne(filter);
-    if (suggestion && (suggestion.isRejected || suggestion.isAccepted)) {
+  if (candidates.length === 0) {
+    return detectedSuggestions;
+  }
+
+  // Phase A2-4b (AUD2-DB-012): Single pre-fetch + batched bulkWrite upserts
+  const candidateDescriptions = candidates.map((c) => c.rawDescription);
+  const existingDocs = await RecurringSuggestion.find({
+    user: userId,
+    description: { $in: candidateDescriptions },
+    deletedAt: null,
+  })
+    .select('description isAccepted isRejected')
+    .lean();
+
+  const existingByDesc = new Map(existingDocs.map((d) => [d.description, d]));
+  const bulkOps = [];
+  const pendingDescriptions = [];
+
+  for (const c of candidates) {
+    const existing = existingByDesc.get(c.rawDescription);
+    if (existing && (existing.isRejected || existing.isAccepted)) {
       continue;
     }
 
-    try {
-      suggestion = await RecurringSuggestion.findOneAndUpdate(
-        { ...filter, isAccepted: false, isRejected: false },
-        updatePayload,
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-      );
-      if (suggestion) {
-        detectedSuggestions.push(suggestion);
-      }
-    } catch (err) {
-      if (err.code === 11000 || err.codeName === 'DuplicateKey' || (err.message && err.message.includes('E11000'))) {
-        // Concurrent worker inserted first; update only if still pending
-        suggestion = await RecurringSuggestion.findOneAndUpdate(
-          { ...filter, isAccepted: false, isRejected: false },
-          { $set: updatePayload.$set },
-          { new: true }
-        );
-        if (suggestion) {
-          detectedSuggestions.push(suggestion);
-        }
-      } else {
-        throw err;
-      }
+    pendingDescriptions.push(c.rawDescription);
+    bulkOps.push({
+      updateOne: {
+        filter: {
+          user: userId,
+          description: c.rawDescription,
+          deletedAt: null,
+          isAccepted: false,
+          isRejected: false,
+        },
+        update: {
+          $set: {
+            category: c.category,
+            amount: c.representativeAmount,
+            amountInPiastres: c.amountInPiastres,
+            frequency: c.frequency,
+            confidenceScore: c.confidenceScore,
+            detectedFrom: c.detectedFrom,
+            detectedTo: c.detectedTo,
+          },
+          $setOnInsert: {
+            user: userId,
+            description: c.rawDescription,
+            isAccepted: false,
+            isRejected: false,
+          },
+        },
+        upsert: true,
+      },
+    });
+  }
+
+  if (bulkOps.length === 0) {
+    return detectedSuggestions;
+  }
+
+  try {
+    await RecurringSuggestion.bulkWrite(bulkOps, { ordered: false });
+  } catch (err) {
+    // Ignore duplicate key races on concurrent workers; update non-accepted/non-rejected docs on retry
+    const isOnlyDupKey =
+      err.code === 11000 ||
+      err.codeName === 'DuplicateKey' ||
+      (Array.isArray(err.writeErrors) && err.writeErrors.every((we) => we.code === 11000));
+    if (!isOnlyDupKey) {
+      throw err;
     }
   }
+
+  const saved = await RecurringSuggestion.find({
+    user: userId,
+    description: { $in: pendingDescriptions },
+    isAccepted: false,
+    isRejected: false,
+    deletedAt: null,
+  });
+  detectedSuggestions.push(...saved);
 
   return detectedSuggestions;
 }

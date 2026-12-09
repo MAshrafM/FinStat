@@ -13,7 +13,7 @@ const RealEstate = require('../models/RealEstate');
 const Budget = require('../models/Budget');
 const DebtPayoffPlan = require('../models/DebtPayoffPlan');
 const CategorizationRule = require('../models/CategorizationRule');
-const { calculateBudgetProgress } = require('../utils/budgetCalculator');
+const { calculateBudgetsProgressBatch } = require('../utils/budgetCalculator');
 const { calculateAccruedInterest } = require('../utils/interestAccrual');
 const { fromPiastres } = require('../utils/currencyUtils');
 const lendingService = require('./lendingService');
@@ -420,23 +420,24 @@ async function generateComprehensiveReport(userId, options = {}) {
   }).sort({ category: 1 }).lean();
 
   const categoryBudgetMap = {};
+  // AUD2-DB-011 & AUD2-FUNC-018: Batched single-query budget evaluation (honors splits & bridge exclusions)
+  const budgetProgressList = await calculateBudgetsProgressBatch(userObjectId, budgets);
 
-  for (const b of budgets) {
-    // AUD2-FUNC-018: Reuse canonical budgetCalculator.calculateBudgetProgress (honors splits & bridge exclusions)
-    const progress = await calculateBudgetProgress(userObjectId, b);
+  for (const progress of budgetProgressList) {
     const actual = Number(progress?.spentAmount) || 0;
-    const rawBudget = Number(b.amount) || 0;
+    const rawBudget = Number(progress?.budgetedAmount) || 0;
+    const category = progress.category;
 
-    if (!categoryBudgetMap[b.category]) {
-      categoryBudgetMap[b.category] = {
-        category: b.category,
+    if (!categoryBudgetMap[category]) {
+      categoryBudgetMap[category] = {
+        category,
         budgetedAmount: 0,
         actualSpent: 0,
       };
     }
 
-    categoryBudgetMap[b.category].budgetedAmount += rawBudget;
-    categoryBudgetMap[b.category].actualSpent += actual;
+    categoryBudgetMap[category].budgetedAmount += rawBudget;
+    categoryBudgetMap[category].actualSpent += actual;
   }
 
   const budgetUtilization = Object.values(categoryBudgetMap).map(c => {

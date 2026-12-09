@@ -30,5 +30,22 @@ const escapeRegex = (str) => {
  */
 const getClientIp = (req) => req?.ip || req?.socket?.remoteAddress || 'unknown';
 
-module.exports = { getValidated, escapeRegex, getClientIp };
+/**
+ * Clamps a list `limit` query parameter safely into [1, maxLimit], falling back to `defaultLimit`
+ * when omitted, non-numeric, or <= 0 (Phase A2-4b: AUD2-DB-018).
+ *
+ * @param {string|number|undefined} rawLimit
+ * @param {number} [defaultLimit=500]
+ * @param {number} [maxLimit=1000]
+ * @returns {number}
+ */
+const clampListLimit = (rawLimit, defaultLimit = 500, maxLimit = 1000) => {
+  const parsed = Number.parseInt(rawLimit, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return defaultLimit;
+  }
+  return Math.max(1, Math.min(parsed, maxLimit));
+};
+
+module.exports = { getValidated, escapeRegex, getClientIp, clampListLimit };
 

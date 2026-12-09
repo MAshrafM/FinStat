@@ -37,32 +37,17 @@ function getDateRange(period, year, month, quarter) {
 }
 
 /**
- * Calculates spending and progress against a specific Budget document.
- * @param {string | import('mongoose').Types.ObjectId} userId
- * @param {object} budget
- * @returns {Promise<object>}
+ * Pure helper evaluating a single budget against a pre-fetched list of withdrawal expenditures.
  */
-async function calculateBudgetProgress(userId, budget) {
-  const { startDate, endDate } = getDateRange(
-    budget.period,
-    budget.year,
-    budget.month,
-    budget.quarter
-  );
-
-  const expenditures = await Expenditure.find({
-    user: userId,
-    deletedAt: null,
-    transactionType: 'W', // Withdrawals/Expenses
-    date: {
-      $gte: startDate,
-      $lte: endDate,
-    },
-  }).lean();
-
+function evaluateBudgetAgainstExpenditures(budget, expenditures, startDate, endDate) {
   let spentAmount = 0;
+  const startMs = startDate.getTime();
+  const endMs = endDate.getTime();
 
   for (const exp of expenditures) {
+    const expMs = new Date(exp.date).getTime();
+    if (expMs < startMs || expMs > endMs) continue;
+
     if (exp.splits && Array.isArray(exp.splits) && exp.splits.length > 0) {
       // Split transaction: aggregate only matching splits
       for (const split of exp.splits) {
@@ -114,6 +99,75 @@ async function calculateBudgetProgress(userId, budget) {
 }
 
 /**
+ * Calculates spending and progress against a specific Budget document.
+ * @param {string | import('mongoose').Types.ObjectId} userId
+ * @param {object} budget
+ * @returns {Promise<object>}
+ */
+async function calculateBudgetProgress(userId, budget) {
+  const { startDate, endDate } = getDateRange(
+    budget.period,
+    budget.year,
+    budget.month,
+    budget.quarter
+  );
+
+  const expenditures = await Expenditure.find({
+    user: userId,
+    deletedAt: null,
+    transactionType: 'W', // Withdrawals/Expenses
+    date: {
+      $gte: startDate,
+      $lte: endDate,
+    },
+  })
+    .select('date transactionValue categories splits')
+    .lean();
+
+  return evaluateBudgetAgainstExpenditures(budget, expenditures, startDate, endDate);
+}
+
+/**
+ * Batched O(1)-query budget progress evaluation for an arbitrary list of budgets (Phase A2-4b: AUD2-DB-011).
+ * Fetches expenditures once across the union [minStart, maxEnd] span and evaluates each budget in memory.
+ * @param {string | import('mongoose').Types.ObjectId} userId
+ * @param {Array<object>} budgets
+ * @returns {Promise<Array<object>>}
+ */
+async function calculateBudgetsProgressBatch(userId, budgets) {
+  if (!Array.isArray(budgets) || budgets.length === 0) {
+    return [];
+  }
+
+  const ranges = budgets.map((b) => getDateRange(b.period, b.year, b.month, b.quarter));
+  let minStartMs = ranges[0].startDate.getTime();
+  let maxEndMs = ranges[0].endDate.getTime();
+
+  for (let i = 1; i < ranges.length; i += 1) {
+    const s = ranges[i].startDate.getTime();
+    const e = ranges[i].endDate.getTime();
+    if (s < minStartMs) minStartMs = s;
+    if (e > maxEndMs) maxEndMs = e;
+  }
+
+  const expenditures = await Expenditure.find({
+    user: userId,
+    deletedAt: null,
+    transactionType: 'W',
+    date: {
+      $gte: new Date(minStartMs),
+      $lte: new Date(maxEndMs),
+    },
+  })
+    .select('date transactionValue categories splits')
+    .lean();
+
+  return budgets.map((budget, idx) =>
+    evaluateBudgetAgainstExpenditures(budget, expenditures, ranges[idx].startDate, ranges[idx].endDate)
+  );
+}
+
+/**
  * Calculates budget progress for all active budgets of a user matching optional period filters.
  * @param {string | import('mongoose').Types.ObjectId} userId
  * @param {object} [filters]
@@ -129,18 +183,12 @@ async function calculateAllBudgetsProgress(userId, filters = {}) {
   if (filters.category) query.category = filters.category;
 
   const budgets = await Budget.find(query).sort({ category: 1 }).lean();
-  const results = [];
-
-  for (const budget of budgets) {
-    const progress = await calculateBudgetProgress(userId, budget);
-    results.push(progress);
-  }
-
-  return results;
+  return calculateBudgetsProgressBatch(userId, budgets);
 }
 
 module.exports = {
   getDateRange,
   calculateBudgetProgress,
+  calculateBudgetsProgressBatch,
   calculateAllBudgetsProgress,
 };

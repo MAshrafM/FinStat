@@ -2,16 +2,26 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const asyncHandler = require('../utils/asyncHandler');
+const { getValidated } = require('../utils/requestHelpers');
+const {
+  comprehensiveReportQuerySchema,
+  taxSummaryQuerySchema,
+} = require('../validationSchemas/reportSchemas');
 const { generateComprehensiveReport } = require('../services/comprehensiveReportService');
 const { generateTaxSummaryReport } = require('../services/taxSummaryReportService');
 
 // @route   GET /api/reports/comprehensive
 // @desc    Generate consolidated multi-module financial report for date range
 // @access  Private
-router.get('/comprehensive', auth, async (req, res) => {
-  try {
+router.get(
+  '/comprehensive',
+  auth,
+  validate({ query: comprehensiveReportQuerySchema }),
+  asyncHandler(async (req, res) => {
     const userId = req.effectiveUserId || req.user.id;
-    const { startYear, endYear } = req.query;
+    const { startYear, endYear } = getValidated(req, 'query');
 
     const report = await generateComprehensiveReport(userId, {
       startYear,
@@ -19,33 +29,40 @@ router.get('/comprehensive', auth, async (req, res) => {
     });
 
     res.json(report);
-  } catch (err) {
-    if (err.statusCode) {
-      return res.status(err.statusCode).json({ error: err.message });
-    }
-    console.error('Error generating comprehensive financial report:', err);
-    res.status(500).json({ error: 'Server error generating comprehensive report' });
-  }
-});
+  })
+);
 
 // @route   GET /api/reports/tax-summary
 // @desc    Generate annual statutory Egyptian tax summary report
 // @access  Private
-router.get('/tax-summary', auth, async (req, res) => {
-  try {
+router.get(
+  '/tax-summary',
+  auth,
+  validate({ query: taxSummaryQuerySchema }),
+  asyncHandler(async (req, res) => {
     const userId = req.effectiveUserId || req.user.id;
-    const { year } = req.query;
+    const { year } = getValidated(req, 'query');
 
     const taxReport = await generateTaxSummaryReport(userId, year);
 
     res.json(taxReport);
-  } catch (err) {
-    if (err.statusCode) {
-      return res.status(err.statusCode).json({ error: err.message });
-    }
-    console.error('Error generating statutory tax summary report:', err);
-    res.status(500).json({ error: 'Server error generating statutory tax report' });
+  })
+);
+
+// Preserve legacy `error` field alongside standard error envelope for report validation/service errors
+router.use((err, req, res, next) => {
+  if (err && err.statusCode && err.statusCode < 500) {
+    const firstErrMsg = Array.isArray(err.errors) && err.errors[0]?.message ? err.errors[0].message : err.message;
+    return res.status(err.statusCode).json({
+      success: false,
+      error: firstErrMsg,
+      message: err.message,
+      msg: err.message,
+      errors: err.errors || [{ field: 'general', message: err.message }],
+      statusCode: err.statusCode,
+    });
   }
+  return next(err);
 });
 
 module.exports = router;

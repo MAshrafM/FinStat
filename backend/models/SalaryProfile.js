@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 const softDeletePlugin = require('../utils/softDeletePlugin');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const SalaryComponentSchema = new mongoose.Schema({
   name: {
@@ -17,6 +18,10 @@ const SalaryComponentSchema = new mongoose.Schema({
   value: {
     type: Number,
     required: true,
+    default: 0,
+  },
+  valueInPiastres: {
+    type: Number,
     default: 0,
   },
   calculationBasis: {
@@ -119,6 +124,29 @@ const SalaryProfileSchema = new mongoose.Schema({
   salaryHistory: [SalaryDetailSchema],
 }, {
   timestamps: true,
+});
+
+SalaryProfileSchema.pre('save', function syncSalaryProfilePiastres() {
+  if (Array.isArray(this.components)) {
+    for (const comp of this.components) {
+      if (!comp) continue;
+      comp.valueInPiastres = comp.type === 'percentage' ? 0 : safeToPiastres(comp.value);
+    }
+  }
+});
+
+attachPiastreUpdateMiddleware(SalaryProfileSchema, {
+  arrayTransforms: [
+    {
+      arrayPath: 'components',
+      transform: (components) =>
+        components.map((c) =>
+          c && typeof c === 'object'
+            ? { ...c, valueInPiastres: c.type === 'percentage' ? 0 : safeToPiastres(c.value) }
+            : c
+        ),
+    },
+  ],
 });
 
 SalaryProfileSchema.plugin(softDeletePlugin);
