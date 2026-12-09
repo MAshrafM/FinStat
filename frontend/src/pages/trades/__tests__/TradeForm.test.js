@@ -108,6 +108,9 @@ describe('TradeForm', () => {
         stockCode: 'ABUK.CA',
         shares: 10,
         price: 100,
+      }),
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
       })
     );
   });

@@ -181,17 +181,22 @@ describe('Phase 8C — CertificateForm & Add/Edit Pages', () => {
 
     fireEvent.submit(container.querySelector('form'));
 
-    expect(onFormSubmit).toHaveBeenCalledWith({
-      name: 'Platinum 24M',
-      period: 24,
-      amount: 50000.5,
-      interest: 18.5,
-      payoutInterval: 'quarterly',
-      startDate: '2025-07-15',
-      lastPayoutDate: new Date('2025-10-15').toISOString(),
-      sourceAccount: 'Cash',
-      autoReinvest: true,
-    });
+    expect(onFormSubmit).toHaveBeenCalledWith(
+      {
+        name: 'Platinum 24M',
+        period: 24,
+        amount: 50000.5,
+        interest: 18.5,
+        payoutInterval: 'quarterly',
+        startDate: '2025-07-15',
+        lastPayoutDate: new Date('2025-10-15').toISOString(),
+        sourceAccount: 'Cash',
+        autoReinvest: true,
+      },
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+      })
+    );
   });
 
   it('6. AddCertificatePage submits payload to createCertificate and navigates to /certificates', async () => {

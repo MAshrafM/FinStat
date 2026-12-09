@@ -15,7 +15,7 @@ const {
   syncBrokerTradeExpenditure,
 } = require('../utils/incomeBridge');
 const { toPiastres } = require('../utils/currencyUtils');
-const { executeInTransaction } = require('../utils/ledgerHelpers');
+const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
 const { escapeRegex } = require('../utils/requestHelpers');
 const {
   BadRequestError,
@@ -347,7 +347,7 @@ const updateTrade = async ({ userId, id, data, canModify }) => {
   }
 
   const updatedTrade = await executeInTransaction(async (session) => {
-    let trade = await Trade.findOne({ _id: id, user: userId, deletedAt: null }).session(session);
+    let trade = await withSession(Trade.findOne({ _id: id, user: userId, deletedAt: null }), session);
     if (!trade) {
       throw new NotFoundError('Trade not found');
     }
@@ -418,7 +418,7 @@ const deleteTrade = async ({ userId, id, canModify }) => {
   }
 
   await executeInTransaction(async (session) => {
-    const trade = await Trade.findOne({ _id: id, user: userId, deletedAt: null }).session(session);
+    const trade = await withSession(Trade.findOne({ _id: id, user: userId, deletedAt: null }), session);
     if (!trade) {
       throw new NotFoundError('Trade not found');
     }
@@ -448,7 +448,7 @@ const restoreTrade = async ({ userId, id, canModify }) => {
   }
 
   const trade = await executeInTransaction(async (session) => {
-    const doc = await Trade.findOne({ _id: id, user: userId, deletedAt: { $ne: null } }).session(session);
+    const doc = await withSession(Trade.findOne({ _id: id, user: userId, deletedAt: { $ne: null } }), session);
     if (!doc) {
       throw new NotFoundError('Soft-deleted trade not found');
     }

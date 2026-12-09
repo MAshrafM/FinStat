@@ -22,6 +22,10 @@ jest.mock('../../middleware/auth', () => (req, res, next) => {
 jest.mock('../../models/Certificate');
 jest.mock('../../models/Gold');
 jest.mock('../../models/Trade');
+jest.mock('../../utils/ledgerHelpers', () => ({
+  ...jest.requireActual('../../utils/ledgerHelpers'),
+  executeInTransaction: jest.fn(async (workFn) => workFn(null)),
+}));
 jest.mock('../../utils/incomeBridge', () => ({
   createExpenditureFromCertificatePayout: jest.fn().mockResolvedValue(null),
   createExpenditureFromGoldSale: jest.fn().mockResolvedValue(null),

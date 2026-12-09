@@ -16,7 +16,7 @@ const {
 } = require('../validationSchemas/goldSchemas');
 const { getValidated } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
-const { executeInTransaction } = require('../utils/ledgerHelpers');
+const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
 const fxService = require('../services/fxService');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
@@ -214,7 +214,7 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const validatedBody = getValidated(req, 'body');
 
   const log = await executeInTransaction(async (session) => {
-    const existing = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const existing = await withSession(Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!existing) {
       throw new NotFoundError('Gold log not found');
     }
@@ -269,7 +269,7 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
   const { id } = getValidated(req, 'params');
 
   await executeInTransaction(async (session) => {
-    const log = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const log = await withSession(Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!log) {
       throw new NotFoundError('Gold log not found');
     }
@@ -297,7 +297,7 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
   const { id } = getValidated(req, 'params');
 
   const log = await executeInTransaction(async (session) => {
-    const doc = await Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }).session(session);
+    const doc = await withSession(Gold.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }), session);
     if (!doc) {
       throw new NotFoundError('Soft-deleted gold log not found');
     }

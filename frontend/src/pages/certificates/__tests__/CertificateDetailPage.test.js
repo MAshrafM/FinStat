@@ -377,7 +377,12 @@ describe('Phase 8C — CertificateDetailPage', () => {
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
-      expect(certificateService.deleteCertificate).toHaveBeenCalledWith('cert-1');
+      expect(certificateService.deleteCertificate).toHaveBeenCalledWith(
+        'cert-1',
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+        })
+      );
     });
     expect(await screen.findByTestId('cert-list-route')).toBeInTheDocument();
   });

@@ -46,11 +46,10 @@ const AccountDelegationSchema = new mongoose.Schema(
 AccountDelegationSchema.index({ delegator: 1, delegate: 1 }, { unique: true });
 
 // Self-delegation loop guard
-AccountDelegationSchema.pre('save', function (next) {
+AccountDelegationSchema.pre('save', function () {
   if (this.delegator && this.delegate && this.delegator.toString() === this.delegate.toString()) {
-    return next(new Error('Self-delegation is not allowed'));
+    throw new Error('Self-delegation is not allowed');
   }
-  next();
 });
 
 module.exports = mongoose.model('AccountDelegation', AccountDelegationSchema);

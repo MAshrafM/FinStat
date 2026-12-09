@@ -7,7 +7,7 @@ const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError, BadRequestError, ConflictError } = require('../utils/errors');
-const { executeInTransaction } = require('../utils/ledgerHelpers');
+const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
 const {
   createSchema,
   updateSchema,
@@ -331,7 +331,7 @@ router.post('/:id/withdraw', auth, validate({ params: paramsSchema, body: withdr
   const validatedBody = getValidated(req, 'body');
 
   const responseBody = await executeInTransaction(async (session) => {
-    const doc = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const doc = await withSession(Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!doc) {
       throw new NotFoundError('Certificate not found');
     }
@@ -385,7 +385,7 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
   const validatedBody = getValidated(req, 'body');
 
   const certificate = await executeInTransaction(async (session) => {
-    const existing = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const existing = await withSession(Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!existing) {
       throw new NotFoundError('Certificate not found');
     }
@@ -435,7 +435,7 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
   const { id } = getValidated(req, 'params');
 
   await executeInTransaction(async (session) => {
-    const certificate = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const certificate = await withSession(Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!certificate) {
       throw new NotFoundError('Certificate not found');
     }
@@ -461,7 +461,7 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
   const { id } = getValidated(req, 'params');
 
   const certificate = await executeInTransaction(async (session) => {
-    const doc = await Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }).session(session);
+    const doc = await withSession(Certificate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: { $ne: null } }), session);
     if (!doc) {
       throw new NotFoundError('Soft-deleted certificate not found');
     }

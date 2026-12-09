@@ -323,7 +323,7 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     }
 
     if (trade.type === 'Buy') {
-      const hasRemaining = await validateAvailableMfUnits(req.effectiveUserId, trade.code, trade.units, trade._id, session);
+      const hasRemaining = await validateAvailableMfUnits(req.effectiveUserId, trade.code, 0, trade._id, session);
       if (!hasRemaining) {
         throw new BadRequestError('Cannot delete Buy trade: subsequent sell transactions depend on these units');
       }

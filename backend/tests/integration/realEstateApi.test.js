@@ -13,6 +13,10 @@ const RealEstate = require('../../models/RealEstate');
 const realEstateRouter = require('../../routes/realEstates');
 
 jest.mock('../../models/RealEstate');
+jest.mock('../../utils/ledgerHelpers', () => ({
+  ...jest.requireActual('../../utils/ledgerHelpers'),
+  executeInTransaction: jest.fn(async (workFn) => workFn(null)),
+}));
 jest.mock('../../utils/portfolioService', () => ({
   invalidatePortfolioCache: jest.fn(),
 }));

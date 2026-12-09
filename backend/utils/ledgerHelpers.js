@@ -333,6 +333,9 @@ const executeInTransaction = async (workFn, options = {}) => {
   }
 };
 
+const withSession = (query, session) =>
+  query && typeof query.session === 'function' ? query.session(session) : query;
+
 module.exports = {
   normalizeAccount,
   mapAccountFields,
@@ -343,4 +346,5 @@ module.exports = {
   propagateBalanceChanges,
   acquireUserLedgerLock,
   executeInTransaction,
+  withSession,
 };

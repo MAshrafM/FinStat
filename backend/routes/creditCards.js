@@ -35,7 +35,7 @@ const {
 const { getStatementPeriod, getStatementCycles } = require('../utils/statementCycle');
 const { checkPortfolioUtilization } = require('../utils/utilizationMonitor');
 const { reconcileCycle } = require('../utils/reconciliationEngine');
-const { executeInTransaction } = require('../utils/ledgerHelpers');
+const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
 
 // =============================================
 // --- Credit Card Management (The Cards Themselves) ---
@@ -268,7 +268,7 @@ router.put('/transactions/:id', auth, validate({ params: paramsSchema, body: upd
   }
 
   const updatedTransaction = await executeInTransaction(async (session) => {
-    const txDoc = await CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const txDoc = await withSession(CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!txDoc) {
       throw new NotFoundError('Transaction not found');
     }
@@ -309,7 +309,7 @@ router.delete('/transactions/:id', auth, validate({ params: paramsSchema }), asy
   const { id } = getValidated(req, 'params');
 
   await executeInTransaction(async (session) => {
-    const transaction = await CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const transaction = await withSession(CardTransaction.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!transaction) throw new NotFoundError('Transaction not found');
 
     await unlinkExpenditure(transaction, req.effectiveUserId, session);
@@ -506,7 +506,7 @@ router.delete('/payments/:id', auth, validate({ params: paramsSchema }), asyncHa
   const { id } = getValidated(req, 'params');
 
   await executeInTransaction(async (session) => {
-    const payment = await CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const payment = await withSession(CardPayment.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null }), session);
     if (!payment) throw new NotFoundError('Payment log not found');
 
     await unlinkExpenditure(payment, req.effectiveUserId, session);
@@ -534,12 +534,12 @@ router.post('/payments/full', auth, validate({ body: payInFullSchema }), idempot
   const { transactionId, paymentSource, createExpenditure } = getValidated(req, 'body');
 
   const payment = await executeInTransaction(async (session) => {
-    const transaction = await CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const transaction = await withSession(CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }), session);
     if (!transaction) {
       throw new NotFoundError('Transaction not found');
     }
 
-    const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const card = await withSession(CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }), session);
     if (!card) throw new NotFoundError('Card not found');
 
     const lastBillingDate = getCardLastBillingDate(card);
@@ -615,12 +615,12 @@ router.post('/payments/partial', auth, validate({ body: partialPaymentSchema }),
   const paymentAmount = Number(amount);
 
   const payment = await executeInTransaction(async (session) => {
-    const transaction = await CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const transaction = await withSession(CardTransaction.findOne({ _id: transactionId, user: req.effectiveUserId, deletedAt: null }), session);
     if (!transaction) {
       throw new NotFoundError('Transaction not found');
     }
 
-    const card = await CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }).session(session);
+    const card = await withSession(CreditCard.findOne({ _id: transaction.card, user: req.effectiveUserId, deletedAt: null }), session);
     if (!card) throw new NotFoundError('Card not found');
 
     const paymentDoc = new CardPayment({

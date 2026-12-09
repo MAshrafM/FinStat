@@ -74,7 +74,7 @@ const CurrencySchema = new mongoose.Schema({
   timestamps: true,
 });
 
-CurrencySchema.pre('save', function (next) {
+CurrencySchema.pre('save', function () {
   if (!this.currencyCode && this.name) {
     const trimmed = this.name.trim();
     const { currencyMap } = require('../utils/currencyMapHelper');
@@ -83,7 +83,6 @@ CurrencySchema.pre('save', function (next) {
   if ((!this.purchaseRate || this.purchaseRate === 0) && this.amount > 0 && this.price) {
     this.purchaseRate = Number((this.price / this.amount).toFixed(4));
   }
-  next();
 });
 
 CurrencySchema.plugin(softDeletePlugin);

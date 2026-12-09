@@ -6,7 +6,6 @@ const mongoose = require('mongoose');
 const RealEstate = require('../../models/RealEstate');
 const CreditCard = require('../../models/CreditCard');
 const CardTransaction = require('../../models/CardTransaction');
-const CardPayment = require('../../models/CardPayment');
 const errorHandler = require('../../middleware/errorHandler');
 
 const userAId = '507f1f77bcf86cd799439001';
@@ -27,6 +26,10 @@ jest.mock('../../models/CardTransaction');
 jest.mock('../../models/CardPayment');
 jest.mock('../../utils/portfolioService', () => ({
   invalidatePortfolioCache: jest.fn(),
+}));
+jest.mock('../../utils/ledgerHelpers', () => ({
+  ...jest.requireActual('../../utils/ledgerHelpers'),
+  executeInTransaction: jest.fn(async (workFn) => workFn(null)),
 }));
 jest.mock('../../utils/cardPaymentBridge', () => ({
   createExpenditureFromCardTransaction: jest.fn().mockResolvedValue(true),

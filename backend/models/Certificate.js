@@ -90,13 +90,12 @@ const CertificateSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-CertificateSchema.pre('save', function (next) {
+CertificateSchema.pre('save', function () {
   if (!this.maturityDate && this.startDate && this.period) {
     const { addMonthsClamped } = require('../utils/interestAccrual');
     this.maturityDate = addMonthsClamped(this.startDate, Number(this.period));
     this.maturityDateDerived = true;
   }
-  next();
 });
 
 CertificateSchema.plugin(softDeletePlugin);

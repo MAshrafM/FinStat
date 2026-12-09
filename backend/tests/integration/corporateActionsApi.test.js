@@ -23,6 +23,10 @@ jest.mock('../../models/CorporateAction', () => {
   return MockCorporateAction;
 });
 jest.mock('../../models/Trade');
+jest.mock('../../utils/ledgerHelpers', () => ({
+  ...jest.requireActual('../../utils/ledgerHelpers'),
+  executeInTransaction: jest.fn(async (workFn) => workFn(null)),
+}));
 jest.mock('../../utils/portfolioService');
 
 const CorporateAction = require('../../models/CorporateAction');
