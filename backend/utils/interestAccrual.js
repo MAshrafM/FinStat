@@ -22,10 +22,20 @@ function calculateAccruedInterest(certificate, asOfDate = new Date()) {
   const rawRef = certificate.lastPayoutDate || certificate.startDate || certificate.issueDate || currentDate;
   const referenceDate = new Date(rawRef);
 
-  // If certificate status is withdrawn and withdrawalDate exists, cap accrual calculation to withdrawalDate
-  const calculationDate = (certificate.status === 'withdrawn' && certificate.withdrawalDate)
-    ? new Date(certificate.withdrawalDate)
-    : currentDate;
+  // AUD2-FUNC-016: Cap accrual calculation at the earliest of asOfDate, withdrawalDate (if withdrawn), and maturityDate
+  let calculationDate = currentDate;
+  if (certificate.status === 'withdrawn' && certificate.withdrawalDate) {
+    const wd = new Date(certificate.withdrawalDate);
+    if (!Number.isNaN(wd.getTime()) && wd < calculationDate) {
+      calculationDate = wd;
+    }
+  }
+  if (certificate.maturityDate) {
+    const md = new Date(certificate.maturityDate);
+    if (!Number.isNaN(md.getTime()) && md < calculationDate) {
+      calculationDate = md;
+    }
+  }
 
   const diffMs = calculationDate.getTime() - referenceDate.getTime();
   const daysElapsed = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
@@ -202,8 +212,6 @@ function generateAccrualTrajectory(certificate, asOfDate = new Date()) {
     } else {
       if (!reachedToday) {
         // Connect the bridge point so lines touch seamlessly
-        const todayElapsedDays = Math.max(0, Math.floor((now - start) / (1000 * 60 * 60 * 24)));
-        const bridgeVal = Number((principal * dailyRate * todayElapsedDays).toFixed(2));
         if (actualSeries.length > 0) {
           projectedSeries[actualSeries.length - 1] = actualSeries[actualSeries.length - 1];
         }

@@ -124,6 +124,19 @@ const createSchema = z.preprocess(
         });
       }
     }
+
+    // AUD2-FUNC-022: Reject self-transfers at HTTP validation boundary
+    if (
+      data.fromAccount &&
+      data.toAccount &&
+      data.fromAccount.trim().toLowerCase() === data.toAccount.trim().toLowerCase()
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['toAccount'],
+        message: 'Self-transfers (fromAccount and toAccount being the same) are not allowed',
+      });
+    }
   })
 );
 
@@ -205,6 +218,19 @@ const updateSchema = z
           message: `Sum of split amounts (${sum.toFixed(2)}) must equal transaction value (${data.transactionValue.toFixed(2)})`,
         });
       }
+    }
+
+    // AUD2-FUNC-022: Reject self-transfers at HTTP validation boundary
+    if (
+      data.fromAccount &&
+      data.toAccount &&
+      data.fromAccount.trim().toLowerCase() === data.toAccount.trim().toLowerCase()
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['toAccount'],
+        message: 'Self-transfers (fromAccount and toAccount being the same) are not allowed',
+      });
     }
   });
 

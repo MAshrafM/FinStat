@@ -34,6 +34,10 @@ const TradeSchema = new mongoose.Schema({
     type: Number,
     default: null,
   },
+  appliedDynamically: {
+    type: Boolean,
+    default: false,
+  },
   price: { // Price per share (EGP)
     type: Number,
     default: 0,

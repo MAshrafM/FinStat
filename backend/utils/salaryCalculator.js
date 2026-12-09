@@ -209,12 +209,15 @@ function calculatePreview(components = [], taxConfig = {}, insuranceConfig = {},
   const taxModel = options.taxModel || (isRegular && hasStatutoryExemption ? 'progressive' : 'cumulative');
 
   // Income Tax Calculation (Law 175/2023 Statutory Progressive Model for Regular Paychecks)
+  // AUD2-FUNC-003: Pass taxableIncome (excluding isTaxable: false allowances) for income tax
+  // while keeping options.grossSalary for the 0.05% Martyrs Fund.
   const taxResult = calculateTax(
-    grossSalary,
+    taxableIncome,
     taxConfig.brackets || [],
     taxConfig.personalExemption || 0,
     {
       grossSalary,
+      taxableIncome,
       priorYtdGross,
       includeTax,
       includeMartyrsFund,

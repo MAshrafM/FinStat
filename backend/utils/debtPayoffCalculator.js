@@ -1,4 +1,5 @@
 // backend/utils/debtPayoffCalculator.js
+const { addMonthsClamped } = require('./interestAccrual');
 
 const MAX_SIMULATION_MONTHS = 360; // 30 years ceiling to avoid infinite loops
 
@@ -35,6 +36,8 @@ const simulateDebtPayoff = (initialCards, monthlyBudgetInPiastres, sortFn) => {
       totalInterestPaidInPiastres: 0,
       monthsToPayoff: 0,
       projectedPayoffDate: new Date(),
+      unpayable: false,
+      remainingBalanceInPiastres: 0,
     };
   }
 
@@ -89,14 +92,17 @@ const simulateDebtPayoff = (initialCards, monthlyBudgetInPiastres, sortFn) => {
     }
   }
 
-  const projectedPayoffDate = new Date();
-  projectedPayoffDate.setMonth(projectedPayoffDate.getMonth() + month);
+  const remainingBalanceInPiastres = cards.reduce((sum, c) => sum + c.balance, 0);
+  const unpayable = remainingBalanceInPiastres > 0;
+  const projectedPayoffDate = unpayable ? null : addMonthsClamped(new Date(), month);
 
   return {
     schedule,
     totalInterestPaidInPiastres: totalInterest,
     monthsToPayoff: month,
     projectedPayoffDate,
+    unpayable,
+    remainingBalanceInPiastres,
   };
 };
 
@@ -161,14 +167,17 @@ const calculateMinimumOnly = (initialCards) => {
     }
   }
 
-  const projectedPayoffDate = new Date();
-  projectedPayoffDate.setMonth(projectedPayoffDate.getMonth() + month);
+  const remainingBalanceInPiastres = cards.reduce((sum, c) => sum + c.balance, 0);
+  const unpayable = remainingBalanceInPiastres > 0;
+  const projectedPayoffDate = unpayable ? null : addMonthsClamped(new Date(), month);
 
   return {
     schedule,
     totalInterestPaidInPiastres: totalInterest,
     monthsToPayoff: month,
     projectedPayoffDate,
+    unpayable,
+    remainingBalanceInPiastres,
   };
 };
 

@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-3a` — Core Financial Calculation & Utility Engines
+
+- **Date**: 2026-12-09
+- **Branch**: `phase-a2-3a-core-calculations`
+- **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3a-core-calculations-and-engines-plan.md`](./plans/A2-3a-core-calculations-and-engines-plan.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge)
+
+### Scope Delivered (13 Verified Findings)
+1. **Stock Splits & Cost Basis (`AUD2-FUNC-001`, `AUD2-FUNC-010`)**: Added `Trade.appliedDynamically`, deduplicated wizard `Split` audit trades in `corporateActionEngine.js` & `costBasisEngine.js`, aligned standalone `Split` handling in `tradeValidator.js`, and unified `'average'` `remainingCostBasis` to sum `activeLots`.
+2. **Payroll, Tax & Social Insurance (`AUD2-FUNC-003`, `AUD2-FUNC-011`, `AUD2-FUNC-021`, `AUD2-FUNC-026`)**: Exempted `isTaxable: false` components from income tax while keeping Martyrs Fund & `cumulativeYtdGross` on full gross, preserved special-disbursement `false` defaults in `payrollService.js`, fixed `null`/`""` insurance share rate coercion in `insuranceCalculator.js`, switched `deletePaycheck` year to UTC, and bounded `calculatePriorYtdGross` chronologically.
+3. **Currency, Dates, Accrual & Ledger Helpers (`AUD2-FUNC-013`, `AUD2-FUNC-016`, `AUD2-FUNC-020`, `AUD2-FUNC-022`, `AUD2-FUNC-023`)**: Magnitude-scaled epsilon rounding & `Number.isFinite()` in `currencyUtils.js`; `maturityDate` cap in `interestAccrual.js`; cumulative `monthsPaid` & UTC clamped completion date in `installmentAmortization.js`; pure UTC clamped cycles in `statementCycle.js`; self-transfer rejection in `expenditureSchemas.js`, `ledgerService.js`, and `ledgerHelpers.js` plus piastre-derived float `$inc`.
+4. **Debt Payoff & Lending Validation (`AUD2-FUNC-024`, `AUD2-FUNC-025`)**: Respected `minimumPaymentFixed` + active installment principals in `debtPayoff.js`, added `unpayable`/`remainingBalanceInPiastres` in `debtPayoffCalculator.js`, and enforced chronological running-balance validation with deterministic same-day `borrow`-before-`repay` tie-breaking in `lendingService.js`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 20 changed and new backend `.js` files.
+- **Backend Jest Unit Suites (`--runInBand`, 18 suites)**: **18/18 passed, 165/165 tests passed** (including new `tests/unit/a2_3aCoreCalculations.test.js`).
+- **Backend Jest Integration Suites (`--runInBand`, 4 suites)**: **4/4 passed, 50/50 tests passed** (`corporateActionsApi`, `debtPayoffOptimization`, `lendingLoansApi`, `paychecksApi`).
+
+---
+
 ## Phase `A2-4a` — DB Serverless Resilience & Non-Breaking Index Prep (Pre-`A2-3`)
 
 - **Date**: 2026-12-08

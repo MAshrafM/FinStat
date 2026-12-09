@@ -74,18 +74,45 @@ router.post('/calculate', auth, validate({ body: calculatePayoffSchema }), async
         total: {
           $sum: { $subtract: ['$amount', { $ifNull: ['$paidAmount', 0] }] },
         },
+        installmentMonthlyPrincipal: {
+          $sum: {
+            $cond: [
+              { $eq: ['$type', 'Installment'] },
+              {
+                $ifNull: [
+                  '$installmentDetails.monthlyPrincipal',
+                  {
+                    $cond: [
+                      { $gt: [{ $ifNull: ['$installmentDetails.months', 0] }, 0] },
+                      { $divide: ['$amount', '$installmentDetails.months'] },
+                      0,
+                    ],
+                  },
+                ],
+              },
+              0,
+            ],
+          },
+        },
       },
     },
   ]);
 
-  const balanceMap = new Map(cardBalances.map((b) => [b._id.toString(), b.total]));
+  const balanceMap = new Map(cardBalances.map((b) => [b._id.toString(), b]));
 
   const cardsPayload = [];
   for (const card of userCards) {
-    const balance = balanceMap.get(card._id.toString()) || 0;
+    const agg = balanceMap.get(card._id.toString());
+    const balance = agg ? agg.total : 0;
+    const installmentMonthly = agg ? (agg.installmentMonthlyPrincipal || 0) : 0;
     if (balance > 0) {
       const minPercent = (card.minimumPaymentPercent || 5) / 100;
-      const minPayment = Math.max(balance * minPercent, 50); // min 50 EGP floor
+      const fixedFloor = Number(card.minimumPaymentFixed) > 0 ? Number(card.minimumPaymentFixed) : 50;
+      // AUD2-FUNC-024: Respect card.minimumPaymentFixed and active installment monthly principals
+      const minPayment = Math.min(
+        balance,
+        Math.max(balance * minPercent, fixedFloor) + installmentMonthly
+      );
 
       cardsPayload.push({
         cardId: card._id,

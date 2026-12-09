@@ -7,8 +7,20 @@
  * @param {Object} insuranceConfig - Config object containing { employeeShare, employerShare, minInsurableIncome, maxInsurableIncome }
  * @returns {Object} { insurableIncome, cappedInsurableIncome, employeeContribution, employerContribution, employeeShareRate, employerShareRate }
  */
+/**
+ * Parses a share rate, falling back when null/undefined/empty/non-finite
+ * while preserving explicit 0 (AUD2-FUNC-021).
+ */
+function parseShareRate(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 function calculateInsurance(monthlyInsurableIncome = 0, insuranceConfig = {}) {
   const rawIncome = Math.max(0, Number(monthlyInsurableIncome) || 0);
+  const rawEmpShare = parseShareRate(insuranceConfig.employeeShare, 11);
+  const rawEmprShare = parseShareRate(insuranceConfig.employerShare, 18.75);
 
   if (rawIncome === 0) {
     return {
@@ -16,8 +28,8 @@ function calculateInsurance(monthlyInsurableIncome = 0, insuranceConfig = {}) {
       cappedInsurableIncome: 0,
       employeeContribution: 0,
       employerContribution: 0,
-      employeeShareRate: Number(insuranceConfig.employeeShare) || 11,
-      employerShareRate: Number(insuranceConfig.employerShare) || 18.75,
+      employeeShareRate: rawEmpShare,
+      employerShareRate: rawEmprShare,
     };
   }
 
@@ -36,13 +48,6 @@ function calculateInsurance(monthlyInsurableIncome = 0, insuranceConfig = {}) {
   if (maxCap > 0 && capped > maxCap) {
     capped = maxCap;
   }
-
-  const rawEmpShare = Number(insuranceConfig.employeeShare) !== undefined && !isNaN(insuranceConfig.employeeShare)
-    ? Number(insuranceConfig.employeeShare)
-    : 11;
-  const rawEmprShare = Number(insuranceConfig.employerShare) !== undefined && !isNaN(insuranceConfig.employerShare)
-    ? Number(insuranceConfig.employerShare)
-    : 18.75;
 
   const empFraction = rawEmpShare > 1 ? rawEmpShare / 100 : rawEmpShare;
   const emprFraction = rawEmprShare > 1 ? rawEmprShare / 100 : rawEmprShare;

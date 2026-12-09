@@ -1,5 +1,4 @@
 // backend/utils/costBasisEngine.js
-const { toPiastres, fromPiastres } = require('./currencyUtils');
 
 /**
  * Calculates Cost of Goods Sold (COGS), Realized Gain, and Cost Basis for an array of trades.
@@ -184,6 +183,9 @@ function calculateCostBasis(trades = [], method = 'average') {
         });
       }
     } else if (type === 'Split') {
+      if (trade.appliedDynamically === true || trade._skipSplitInCostBasis === true) {
+        continue;
+      }
       const ratio = Number(trade.splitRatio || 1);
       if (ratio > 0 && ratio !== 1) {
         totalSharesBought = totalSharesBought * ratio;
@@ -220,16 +222,12 @@ function calculateCostBasis(trades = [], method = 'average') {
     ? totalBuyValue / totalEligibleShares
     : 0;
 
-  // Remaining cost basis calculation
-  let remainingCostBasis = 0;
-  if (normalizedMethod === 'average') {
-    remainingCostBasis = currentShares * averageBuyPrice;
-  } else {
-    remainingCostBasis = activeLots.reduce(
-      (sum, lot) => sum + (lot.remainingShares || 0) * (lot.price || 0),
-      0
-    );
-  }
+  // Remaining cost basis calculation (AUD2-FUNC-010: sum activeLots across all methods
+  // so 'average' handles bonus shares and full-exit/re-entry cycles accurately)
+  const remainingCostBasis = activeLots.reduce(
+    (sum, lot) => sum + (lot.remainingShares || 0) * (lot.price || 0),
+    0
+  );
 
   const tradingPL = totalSellValue - totalCogs;
   const totalRealizedReturn = tradingPL + totalDividendValue;

@@ -82,6 +82,25 @@ function applyCorporateActions(trades = [], corporateActions = []) {
       const tradeBroker = trade.broker;
       const tradeDate = new Date(trade.date);
 
+      // AUD2-FUNC-001: Mark matching wizard-generated Split audit trades so costBasisEngine
+      // does not apply the same split a second time (preventing ratio^2 share inflation).
+      if (
+        trade.type === 'Split' &&
+        type === 'split' &&
+        tradeStock === actionStock &&
+        tradeBroker === actionBroker
+      ) {
+        const sameDay =
+          !Number.isNaN(tradeDate.getTime()) &&
+          !Number.isNaN(actionEffectiveDate.getTime()) &&
+          tradeDate.toISOString().slice(0, 10) === actionEffectiveDate.toISOString().slice(0, 10);
+        const sameRatio = Math.abs(Number(trade.splitRatio || 0) - ratio) < 1e-6;
+        if (trade.appliedDynamically === true || (sameDay && sameRatio)) {
+          trade._skipSplitInCostBasis = true;
+        }
+        continue;
+      }
+
       // Match stock, broker, and verify that the trade occurred BEFORE the corporate action effective date
       if (
         tradeStock === actionStock &&
@@ -173,6 +192,7 @@ async function createSplitWizard(userId, {
       totalValue: 0,
       totalValueInPiastres: 0,
       splitRatio: Number(ratio),
+      appliedDynamically: true,
       iteration,
     });
 
@@ -185,7 +205,7 @@ async function createSplitWizard(userId, {
     if (typeof invalidatePortfolioCache === 'function') {
       invalidatePortfolioCache(userId);
     }
-  } catch (err) {
+  } catch (_err) {
     // ignore
   }
 

@@ -123,6 +123,8 @@ function calculateTax(
   personalExemption = 0,
   options = {}
 ) {
+  // AUD2-FUNC-003: Separate taxableIncome (progressive/cumulative income tax) from grossSalary (0.05% Martyrs Fund & YTD gross)
+  const currentTaxable = Math.max(0, Number(options.taxableIncome ?? monthlyTaxableOrGross) || 0);
   const currentGross = Math.max(0, Number(options.grossSalary ?? monthlyTaxableOrGross) || 0);
   const priorYtdGross = Math.max(0, Number(options.priorYtdGross) || 0);
   const cumulativeYtdGross = priorYtdGross + currentGross;
@@ -135,7 +137,7 @@ function calculateTax(
     : 0;
   const annualMartyrsFund = Math.round(monthlyMartyrsFund * 12 * 100) / 100;
 
-  if (currentGross === 0 || !Array.isArray(taxBrackets) || taxBrackets.length === 0) {
+  if (currentTaxable === 0 || !Array.isArray(taxBrackets) || taxBrackets.length === 0) {
     return {
       monthlyTax: 0,
       annualTax: 0,
@@ -157,12 +159,12 @@ function calculateTax(
     (options.taxModel !== 'cumulative' && (options.annualInsuranceContribution !== undefined || personalExemption > 0));
 
   if (useProgressive) {
-    const annualGross = currentGross * 12;
+    const annualTaxable = currentTaxable * 12;
     const annualSI = Math.max(0, Number(options.annualInsuranceContribution) || 0);
     const exemption = Math.max(0, Number(personalExemption) || 0);
 
-    // Statutory deduction order: Annual Gross - Annual SI - Personal Exemption
-    const netTaxableBase = Math.max(0, annualGross - annualSI - exemption);
+    // Statutory deduction order: Annual Taxable Income - Annual SI - Personal Exemption
+    const netTaxableBase = Math.max(0, annualTaxable - annualSI - exemption);
 
     let progressiveResult = {
       annualTax: 0,
@@ -228,7 +230,7 @@ function calculateTax(
   const rawRate = (includeTax && matchedBracket) ? matchedBracket.rate : 0;
   const rateFraction = rawRate > 1 ? rawRate / 100 : rawRate;
 
-  const monthlyTax = includeTax ? Math.round(currentGross * rateFraction * 100) / 100 : 0;
+  const monthlyTax = includeTax ? Math.round(currentTaxable * rateFraction * 100) / 100 : 0;
   const annualTax = includeTax ? Math.round(cumulativeYtdGross * rateFraction * 100) / 100 : 0;
 
   const bracketDescription = matchedBracket?.to === Infinity
@@ -242,7 +244,7 @@ function calculateTax(
       from: matchedBracket?.from || 0,
       to: matchedBracket?.to || Infinity,
       rate: rawRate,
-      taxableAmount: currentGross,
+      taxableAmount: currentTaxable,
       tax: monthlyTax,
       cumulativeYtdGross,
       priorYtdGross,
