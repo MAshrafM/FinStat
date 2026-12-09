@@ -10,9 +10,18 @@ jest.mock('react-router-dom', () => {
   return require('../../../../node_modules/react-router/dist/development/index.js');
 }, { virtual: true });
 
-// Mock react-chartjs-2 to prevent canvas errors in jsdom
+// Mock react-chartjs-2 to prevent canvas errors in jsdom and expose dataset values for assertions
 jest.mock('react-chartjs-2', () => ({
-  Bar: () => <div data-testid="bar-chart">Bar Chart</div>,
+  Bar: ({ data, 'aria-label': ariaLabel }) => (
+    <div
+      data-testid="bar-chart"
+      aria-label={ariaLabel}
+      data-labels={JSON.stringify(data?.labels || [])}
+      data-values={JSON.stringify(data?.datasets?.[0]?.data || [])}
+    >
+      Bar Chart
+    </div>
+  ),
   Pie: () => <div data-testid="pie-chart">Pie Chart</div>,
 }));
 
@@ -124,5 +133,71 @@ describe('Step 6A.3: [SIMP-002] PayrollAnalyticsPage Unit Tests', () => {
     await waitFor(() => {
       expect(screen.getByText(/29,000/i)).toBeInTheDocument();
     });
+  });
+
+  test('7. supports modern V2 paychecks (period, payDate, netPay) without Calendar Year Unknown and populates Nov 2026 income', async () => {
+    const modernPaychecks = [
+      { _id: 'm1', period: '2026-11', payDate: '2026-11-28T00:00:00.000Z', netPay: 18500 },
+      { _id: 'm2', period: 'October 2026', payDate: '2026-10-28T00:00:00.000Z', netPay: 16500 },
+      { _id: 'm3', payDate: '2025-11-28T00:00:00.000Z', netPayInPiastres: 1500000 },
+    ];
+    getPaychecks.mockResolvedValue(modernPaychecks);
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Calendar Year 2026/i)).toBeInTheDocument();
+      expect(screen.getByText(/Calendar Year 2025/i)).toBeInTheDocument();
+    });
+
+    // No "Calendar Year Unknown" card should be rendered
+    expect(screen.queryByText(/Calendar Year Unknown/i)).not.toBeInTheDocument();
+
+    // Grand total: 18500 + 16500 + 15000 = 50000
+    expect(screen.getByText(/50,000/)).toBeInTheDocument();
+
+    // Verify 2026 Bar chart has exact Oct (16500) and Nov (18500) values
+    const chart2026 = screen.getByLabelText('Monthly income bar chart for Calendar Year 2026');
+    const labels = JSON.parse(chart2026.getAttribute('data-labels'));
+    const values = JSON.parse(chart2026.getAttribute('data-values'));
+    expect(values[labels.indexOf('2026-10')]).toBe(16500);
+    expect(values[labels.indexOf('2026-11')]).toBe(18500);
+
+    // Switch to Fiscal Year and confirm FY 2026-2027 includes Oct + Nov 2026 (35,000)
+    fireEvent.click(screen.getByRole('button', { name: /Fiscal Year/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/FY 2026-2027/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/FY 2025-2026/i).length).toBeGreaterThan(0);
+    });
+    const fyChart = screen.getByLabelText('Monthly income bar chart for FY 2026-2027');
+    const fyLabels = JSON.parse(fyChart.getAttribute('data-labels'));
+    const fyValues = JSON.parse(fyChart.getAttribute('data-values'));
+    expect(fyValues[fyLabels.indexOf('2026-11')]).toBe(18500);
+  });
+
+  test('8. handles mixed legacy (netPay: 0, amount) + modern paychecks and renders 0.00% YoY growth as neutral', async () => {
+    const mixedPaychecks = [
+      { _id: 'x1', period: '2026-05', netPay: 12000 },
+      { _id: 'x2', month: '2025-05', netPay: 0, amount: 12000 },
+    ];
+    getPaychecks.mockResolvedValue(mixedPaychecks);
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Calendar Year 2026/i)).toBeInTheDocument();
+      expect(screen.getByText(/Calendar Year 2025/i)).toBeInTheDocument();
+    });
+
+    // Grand total: 12000 + 12000 = 24000
+    expect(screen.getByText(/24,000/)).toBeInTheDocument();
+
+    // 0.00% YoY change should render inside a neutral badge (not negative)
+    const neutralBadge = screen.getByText(
+      (_, element) =>
+        element?.tagName === 'SPAN' &&
+        element.classList.contains('fs-delta') &&
+        element.textContent.includes('0.00%')
+    );
+    expect(neutralBadge).toHaveClass('fs-delta--neutral');
+    expect(neutralBadge).not.toHaveClass('fs-delta--negative');
   });
 });

@@ -15,6 +15,7 @@ import {
 } from 'chart.js';
 import { formatCurrency } from '../utils/formatters';
 import { getChartPalette, useChartTheme, withAlpha } from '../styles/chartTheme';
+import { getPaycheckYearMonth, getPaycheckNetAmount } from '../utils/payrollAnalyticsHelpers';
 import './AnalysisCard.css';
 
 // Register the components Chart.js needs
@@ -32,13 +33,14 @@ ChartJS.register(
 
 const AnalysisCard = ({ title, paychecks, monthLabels }) => {
   const chartRef = useRef(null);
-  // Calculate total sum of paychecks for the period
-  const total = paychecks.reduce((sum, p) => sum + (p.amount || 0), 0);
+  // Calculate total sum of paychecks for the period (supports both modern netPay and legacy amount)
+  const total = paychecks.reduce((sum, p) => sum + getPaycheckNetAmount(p), 0);
 
-  // Group paychecks by month (e.g., "2024-01")
+  // Group paychecks by canonical YYYY-MM (supports period, month, and payDate fallback)
   const monthlySums = paychecks.reduce((acc, p) => {
-    if (p.month) {
-      acc[p.month] = (acc[p.month] || 0) + (p.amount || 0);
+    const ym = getPaycheckYearMonth(p);
+    if (ym) {
+      acc[ym] = (acc[ym] || 0) + getPaycheckNetAmount(p);
     }
     return acc;
   }, {});

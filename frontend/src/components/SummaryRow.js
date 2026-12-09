@@ -5,10 +5,13 @@ import { FaArrowUp, FaArrowDown, FaMinus } from 'react-icons/fa';
 import './SummaryRow.css';
 
 const SummaryRow = ({ grandTotal, grandTotalTitle, periodDetails, periodTitle }) => {
-  // Calculate rate of change across periods
+  // Calculate rate of change across periods (skip 'Unknown' buckets)
   const detailsWithRateOfChange = periodDetails.map((currentPeriod, index) => {
+    if (currentPeriod.key === 'Unknown') {
+      return { ...currentPeriod, change: null };
+    }
     const previousPeriod = periodDetails[index + 1]; // Assumes details are sorted descending
-    if (!previousPeriod || !previousPeriod.value || previousPeriod.value === 0) {
+    if (!previousPeriod || previousPeriod.key === 'Unknown' || !previousPeriod.value || previousPeriod.value === 0) {
       return { ...currentPeriod, change: null };
     }
     const change = ((currentPeriod.value - previousPeriod.value) / previousPeriod.value) * 100;
@@ -23,13 +26,21 @@ const SummaryRow = ({ grandTotal, grandTotalTitle, periodDetails, periodTitle })
         </span>
       );
     }
-    const isPositive = Number(change) > 0;
+    const numericChange = Number(change);
+    if (numericChange === 0) {
+      return (
+        <span className="fs-delta fs-delta--neutral change-neutral">
+          <FaMinus size={10} /> <span className="fs-delta-value fs-num">0.00%</span>
+        </span>
+      );
+    }
+    const isPositive = numericChange > 0;
     const Icon = isPositive ? FaArrowUp : FaArrowDown;
     const deltaClass = isPositive ? 'fs-delta--positive change-positive' : 'fs-delta--negative change-negative';
 
     return (
       <span className={`fs-delta ${deltaClass}`}>
-        <Icon size={10} /> <span className="fs-delta-value fs-num">{Math.abs(change)}%</span>
+        <Icon size={10} /> <span className="fs-delta-value fs-num">{Math.abs(numericChange).toFixed(2)}%</span>
       </span>
     );
   };

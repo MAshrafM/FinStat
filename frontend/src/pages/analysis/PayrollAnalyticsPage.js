@@ -5,6 +5,11 @@ import { getPaychecks } from '../../services/paycheckService';
 import SummaryRow from '../../components/SummaryRow';
 import AnalysisCard from '../../components/AnalysisCard';
 import { Loading } from '../../components/ui';
+import {
+  getPaycheckYearMonth,
+  getPaycheckNetAmount,
+  getFiscalYearLabel,
+} from '../../utils/payrollAnalyticsHelpers';
 import './PayrollAnalyticsPage.css';
 
 const PayrollAnalyticsPage = () => {
@@ -61,19 +66,25 @@ const PayrollAnalyticsPage = () => {
     }
 
     const yearlyData = paychecks.reduce((acc, p) => {
-      const year = p.month ? p.month.substring(0, 4) : 'Unknown';
+      const ym = getPaycheckYearMonth(p);
+      const year = ym ? ym.substring(0, 4) : 'Unknown';
       (acc[year] = acc[year] || []).push(p);
       return acc;
     }, {});
 
-    const years = Object.keys(yearlyData).sort((a, b) => b.localeCompare(a));
+    // Sort numeric years descending; place 'Unknown' (if any dateless legacy row exists) last
+    const years = Object.keys(yearlyData).sort((a, b) => {
+      if (a === 'Unknown') return 1;
+      if (b === 'Unknown') return -1;
+      return Number(b) - Number(a);
+    });
     const grandTotal = years.reduce(
-      (sum, year) => sum + yearlyData[year].reduce((s, p) => s + (p.amount || 0), 0),
+      (sum, year) => sum + yearlyData[year].reduce((s, p) => s + getPaycheckNetAmount(p), 0),
       0
     );
     const periodDetails = years.map((year) => ({
       key: year,
-      value: yearlyData[year].reduce((s, p) => s + (p.amount || 0), 0),
+      value: yearlyData[year].reduce((s, p) => s + getPaycheckNetAmount(p), 0),
     }));
 
     return { years, yearlyData, grandTotal, periodDetails };
@@ -86,26 +97,21 @@ const PayrollAnalyticsPage = () => {
     }
 
     const fiscalYearlyData = paychecks.reduce((acc, p) => {
-      if (!p.month) return acc;
-      const date = new Date(p.month + '-02');
-      const month = date.getMonth(); // 0 = Jan, 6 = July
-      let fiscalYear = date.getFullYear();
-      if (month < 6) {
-        fiscalYear--;
-      }
-      const fiscalYearLabel = `FY ${fiscalYear}-${fiscalYear + 1}`;
+      const ym = getPaycheckYearMonth(p);
+      const fiscalYearLabel = getFiscalYearLabel(ym);
+      if (!fiscalYearLabel) return acc;
       (acc[fiscalYearLabel] = acc[fiscalYearLabel] || []).push(p);
       return acc;
     }, {});
 
     const fiscalYears = Object.keys(fiscalYearlyData).sort().reverse();
     const grandTotal = fiscalYears.reduce(
-      (sum, fy) => sum + fiscalYearlyData[fy].reduce((s, p) => s + (p.amount || 0), 0),
+      (sum, fy) => sum + fiscalYearlyData[fy].reduce((s, p) => s + getPaycheckNetAmount(p), 0),
       0
     );
     const periodDetails = fiscalYears.map((fy) => ({
       key: fy,
-      value: fiscalYearlyData[fy].reduce((s, p) => s + (p.amount || 0), 0),
+      value: fiscalYearlyData[fy].reduce((s, p) => s + getPaycheckNetAmount(p), 0),
     }));
 
     return { fiscalYears, fiscalYearlyData, grandTotal, periodDetails };
