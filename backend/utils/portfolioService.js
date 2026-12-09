@@ -13,6 +13,7 @@ const CorporateAction = require('../models/CorporateAction');
 const { calculateCostBasis } = require('./costBasisEngine');
 const { applyCorporateActions } = require('./corporateActionEngine');
 const { to24kEquivalentGrams } = require('./goldStandardizer');
+const { fromPiastres } = require('./currencyUtils');
 const marketPriceService = require('./marketPriceService');
 const { calculateXIRR, calculateROI } = require('./performanceCalculator');
 const { currencyMap } = require('./currencyMapHelper');
@@ -434,9 +435,16 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   // ----------------------------------------------------
   const latestExpenditure = await Expenditure.findOne({ user: userObjectId, deletedAt: null }).sort({ date: -1, _id: -1 });
   if (latestExpenditure) {
-    const liquidBank = Number(latestExpenditure.runningBalances?.bank ?? latestExpenditure.bank ?? 0);
-    const liquidCash = Number(latestExpenditure.runningBalances?.cash ?? latestExpenditure.cash ?? 0);
-    const liquidPrepaid = Number(latestExpenditure.runningBalances?.prepaid ?? latestExpenditure.prepaid ?? 0);
+    const readLiquidEgp = (key) => {
+      const piastres = latestExpenditure.runningBalancesInPiastres?.[key];
+      if (piastres !== undefined && piastres !== null && piastres !== 0) {
+        return fromPiastres(piastres);
+      }
+      return Number(latestExpenditure.runningBalances?.[key] ?? latestExpenditure[key] ?? 0);
+    };
+    const liquidBank = readLiquidEgp('bank');
+    const liquidCash = readLiquidEgp('cash');
+    const liquidPrepaid = readLiquidEgp('prepaid');
     const expDate = latestExpenditure.updatedAt || latestExpenditure.date || new Date();
 
     if (liquidBank > 0) {
