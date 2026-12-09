@@ -17,7 +17,7 @@ const {
   paramsSchema,
   listQuerySchema,
 } = require('../validationSchemas/certificateSchemas');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
 const {
@@ -96,7 +96,8 @@ router.get('/', auth, validate({ query: listQuerySchema }), asyncHandler(async (
     query.status = filterStatus;
   }
 
-  const certificates = await Certificate.find(query).sort({ startDate: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const certificates = await Certificate.find(query).sort({ startDate: -1 }).limit(limit);
   let enrichedList = certificates.map(enrichCertificate);
 
   // If filtered by virtual or derived status

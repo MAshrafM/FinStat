@@ -106,6 +106,7 @@ app.use('/api/jobs', require('./routes/jobs'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/lending/persons', require('./routes/lendingPersons'));
 app.use('/api/lending', require('./routes/lendingLoans'));
+app.use('/api/dashboard', require('./routes/dashboard'));
 
 
 let serverInstance = null;

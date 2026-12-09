@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 const softDeletePlugin = require('../utils/softDeletePlugin');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const PaycheckComponentSchema = new mongoose.Schema({
   name: {
@@ -12,6 +13,10 @@ const PaycheckComponentSchema = new mongoose.Schema({
   value: {
     type: Number,
     required: true,
+  },
+  valueInPiastres: {
+    type: Number,
+    default: 0,
   },
   category: {
     type: String,
@@ -116,17 +121,25 @@ const PaycheckSchema = new mongoose.Schema({
   // Calculated vs Actual Tax & Insurance Details
   taxDetails: {
     taxableIncome: { type: Number, default: 0 },
+    taxableIncomeInPiastres: { type: Number, default: 0 },
     expectedTax: { type: Number, default: 0 },
+    expectedTaxInPiastres: { type: Number, default: 0 },
     actualTax: { type: Number, default: 0 },
+    actualTaxInPiastres: { type: Number, default: 0 },
     taxBracketApplied: { type: String, default: '' },
     trancheDescription: { type: String, default: '' },
   },
   insuranceDetails: {
     insurableIncome: { type: Number, default: 0 },
+    insurableIncomeInPiastres: { type: Number, default: 0 },
     expectedEmployeeShare: { type: Number, default: 0 },
+    expectedEmployeeShareInPiastres: { type: Number, default: 0 },
     actualEmployeeShare: { type: Number, default: 0 },
+    actualEmployeeShareInPiastres: { type: Number, default: 0 },
     expectedEmployerShare: { type: Number, default: 0 },
+    expectedEmployerShareInPiastres: { type: Number, default: 0 },
     actualEmployerShare: { type: Number, default: 0 },
+    actualEmployerShareInPiastres: { type: Number, default: 0 },
   },
   martyrsFund: {
     type: Number,
@@ -165,7 +178,15 @@ const PaycheckSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  priorYtdGrossInPiastres: {
+    type: Number,
+    default: 0,
+  },
   cumulativeYtdGross: {
+    type: Number,
+    default: 0,
+  },
+  cumulativeYtdGrossInPiastres: {
     type: Number,
     default: 0,
   },
@@ -325,6 +346,98 @@ PaycheckSchema.virtual('taxDeductionInPiastres')
     if (!this.taxDetails) this.taxDetails = {};
     this.taxDetails.actualTax = typeof val === 'number' ? val / 100 : 0;
   });
+
+PaycheckSchema.pre('save', function syncPaycheckPiastres() {
+  if (Array.isArray(this.components)) {
+    for (const comp of this.components) {
+      if (comp && comp.value !== undefined && comp.value !== null) {
+        comp.valueInPiastres = safeToPiastres(comp.value);
+      }
+    }
+  }
+  if (this.taxDetails) {
+    if (this.taxDetails.taxableIncome !== undefined) {
+      this.taxDetails.taxableIncomeInPiastres = safeToPiastres(this.taxDetails.taxableIncome);
+    }
+    if (this.taxDetails.expectedTax !== undefined) {
+      this.taxDetails.expectedTaxInPiastres = safeToPiastres(this.taxDetails.expectedTax);
+    }
+    if (this.taxDetails.actualTax !== undefined) {
+      this.taxDetails.actualTaxInPiastres = safeToPiastres(this.taxDetails.actualTax);
+    }
+  }
+  if (this.insuranceDetails) {
+    if (this.insuranceDetails.insurableIncome !== undefined) {
+      this.insuranceDetails.insurableIncomeInPiastres = safeToPiastres(this.insuranceDetails.insurableIncome);
+    }
+    if (this.insuranceDetails.expectedEmployeeShare !== undefined) {
+      this.insuranceDetails.expectedEmployeeShareInPiastres = safeToPiastres(this.insuranceDetails.expectedEmployeeShare);
+    }
+    if (this.insuranceDetails.actualEmployeeShare !== undefined) {
+      this.insuranceDetails.actualEmployeeShareInPiastres = safeToPiastres(this.insuranceDetails.actualEmployeeShare);
+    }
+    if (this.insuranceDetails.expectedEmployerShare !== undefined) {
+      this.insuranceDetails.expectedEmployerShareInPiastres = safeToPiastres(this.insuranceDetails.expectedEmployerShare);
+    }
+    if (this.insuranceDetails.actualEmployerShare !== undefined) {
+      this.insuranceDetails.actualEmployerShareInPiastres = safeToPiastres(this.insuranceDetails.actualEmployerShare);
+    }
+  }
+  if (this.martyrsFund !== undefined && this.martyrsFund !== null) {
+    this.martyrsFundInPiastres = safeToPiastres(this.martyrsFund);
+  }
+  if (this.priorYtdGross !== undefined && this.priorYtdGross !== null) {
+    this.priorYtdGrossInPiastres = safeToPiastres(this.priorYtdGross);
+  }
+  if (this.cumulativeYtdGross !== undefined && this.cumulativeYtdGross !== null) {
+    this.cumulativeYtdGrossInPiastres = safeToPiastres(this.cumulativeYtdGross);
+  }
+});
+
+attachPiastreUpdateMiddleware(PaycheckSchema, {
+  scalarMappings: [
+    { source: 'martyrsFund', target: 'martyrsFundInPiastres' },
+    { source: 'priorYtdGross', target: 'priorYtdGrossInPiastres' },
+    { source: 'cumulativeYtdGross', target: 'cumulativeYtdGrossInPiastres' },
+    { source: 'taxDetails.taxableIncome', target: 'taxDetails.taxableIncomeInPiastres' },
+    { source: 'taxDetails.expectedTax', target: 'taxDetails.expectedTaxInPiastres' },
+    { source: 'taxDetails.actualTax', target: 'taxDetails.actualTaxInPiastres' },
+    { source: 'insuranceDetails.insurableIncome', target: 'insuranceDetails.insurableIncomeInPiastres' },
+    { source: 'insuranceDetails.expectedEmployeeShare', target: 'insuranceDetails.expectedEmployeeShareInPiastres' },
+    { source: 'insuranceDetails.actualEmployeeShare', target: 'insuranceDetails.actualEmployeeShareInPiastres' },
+    { source: 'insuranceDetails.expectedEmployerShare', target: 'insuranceDetails.expectedEmployerShareInPiastres' },
+    { source: 'insuranceDetails.actualEmployerShare', target: 'insuranceDetails.actualEmployerShareInPiastres' },
+  ],
+  arrayTransforms: [
+    {
+      arrayPath: 'components',
+      transform: (components) =>
+        components.map((c) => (c && typeof c === 'object' ? { ...c, valueInPiastres: safeToPiastres(c.value) } : c)),
+    },
+  ],
+  objectTransforms: [
+    {
+      objectPath: 'taxDetails',
+      transform: (td) => ({
+        ...td,
+        ...(td.taxableIncome !== undefined ? { taxableIncomeInPiastres: safeToPiastres(td.taxableIncome) } : {}),
+        ...(td.expectedTax !== undefined ? { expectedTaxInPiastres: safeToPiastres(td.expectedTax) } : {}),
+        ...(td.actualTax !== undefined ? { actualTaxInPiastres: safeToPiastres(td.actualTax) } : {}),
+      }),
+    },
+    {
+      objectPath: 'insuranceDetails',
+      transform: (ins) => ({
+        ...ins,
+        ...(ins.insurableIncome !== undefined ? { insurableIncomeInPiastres: safeToPiastres(ins.insurableIncome) } : {}),
+        ...(ins.expectedEmployeeShare !== undefined ? { expectedEmployeeShareInPiastres: safeToPiastres(ins.expectedEmployeeShare) } : {}),
+        ...(ins.actualEmployeeShare !== undefined ? { actualEmployeeShareInPiastres: safeToPiastres(ins.actualEmployeeShare) } : {}),
+        ...(ins.expectedEmployerShare !== undefined ? { expectedEmployerShareInPiastres: safeToPiastres(ins.expectedEmployerShare) } : {}),
+        ...(ins.actualEmployerShare !== undefined ? { actualEmployerShareInPiastres: safeToPiastres(ins.actualEmployerShare) } : {}),
+      }),
+    },
+  ],
+});
 
 PaycheckSchema.plugin(softDeletePlugin);
 

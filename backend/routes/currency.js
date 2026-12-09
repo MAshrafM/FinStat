@@ -14,7 +14,7 @@ const {
   updateSchema,
   paramsSchema,
 } = require('../validationSchemas/currencySchemas');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { executeInTransaction } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
@@ -67,7 +67,10 @@ function enrichCurrencyHolding(currencyDoc) {
 // @route   GET api/currency
 // @desc    Get all active currencies with valuations and health indicators
 router.get('/', auth, asyncHandler(async (req, res) => {
-  const currencies = await Currency.find({ user: req.effectiveUserId, deletedAt: null }).sort({ date: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const currencies = await Currency.find({ user: req.effectiveUserId, deletedAt: null })
+    .sort({ date: -1 })
+    .limit(limit);
   const enriched = currencies.map(enrichCurrencyHolding);
   res.json(enriched);
 }));

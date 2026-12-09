@@ -1,6 +1,7 @@
 // backend/routes/lendingPersons.js
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Person = require('../models/Person');
 const Loan = require('../models/Loan');
 const { getPersonAggregate } = require('../services/lendingService');
@@ -69,84 +70,135 @@ router.get(
   validate({ query: queryPersonSchema }),
   asyncHandler(async (req, res) => {
     const { page, limit, sortBy, sortOrder, search } = getValidated(req, 'query');
-    const filter = { user: req.effectiveUserId, deletedAt: null };
+    const userObjectId = new mongoose.Types.ObjectId(req.effectiveUserId);
+    const matchFilter = { user: userObjectId, deletedAt: null };
 
     if (search) {
-      filter.name = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      matchFilter.name = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     }
 
-    // Two-query pattern: fetch persons, then fetch and aggregate their loans in memory
-    const persons = await Person.find(filter).lean();
-    const personIds = persons.map((p) => p._id);
-
-    const loans = await Loan.find({
-      user: req.effectiveUserId,
-      person: { $in: personIds },
-      deletedAt: null,
-    })
-      .select('person status transactions')
-      .lean();
-
-    const loansByPerson = new Map();
-    for (const loan of loans) {
-      const pid = loan.person.toString();
-      if (!loansByPerson.has(pid)) {
-        loansByPerson.set(pid, []);
-      }
-      loansByPerson.get(pid).push(loan);
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    let sortStage;
+    if (sortBy === 'totalOwed') {
+      sortStage = { totalOwedInPiastres: dir, _id: 1 };
+    } else if (sortBy === 'createdAt') {
+      sortStage = { createdAt: dir, _id: 1 };
+    } else {
+      sortStage = { _sortName: dir, _id: 1 };
     }
 
-    const joined = persons.map((p) => {
-      const pLoans = loansByPerson.get(p._id.toString()) || [];
-      let totalOwedInPiastres = 0;
-      let activeCount = 0;
-
-      for (const l of pLoans) {
-        if (l.status === 'Active') {
-          const borrowed = (l.transactions || [])
-            .filter((t) => t.type === 'borrow')
-            .reduce((sum, t) => sum + (t.amountInPiastres || 0), 0);
-          const repaid = (l.transactions || [])
-            .filter((t) => t.type === 'repay')
-            .reduce((sum, t) => sum + (t.amountInPiastres || 0), 0);
-          const balance = borrowed - repaid;
-          if (balance > 0) {
-            totalOwedInPiastres += balance;
-            activeCount += 1;
-          }
-        }
-      }
-
-      return {
-        ...p,
-        totalOwedInPiastres,
-        loanCount: pLoans.length,
-        activeLoanCount: activeCount,
-      };
-    });
-
-    // Sort joined result
-    joined.sort((a, b) => {
-      let valA, valB;
-      if (sortBy === 'totalOwed') {
-        valA = a.totalOwedInPiastres;
-        valB = b.totalOwedInPiastres;
-      } else if (sortBy === 'createdAt') {
-        valA = new Date(a.createdAt).getTime();
-        valB = new Date(b.createdAt).getTime();
-      } else {
-        valA = a.name.toLowerCase();
-        valB = b.name.toLowerCase();
-      }
-
-      if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-      if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-      return 0;
-    });
-
-    const total = joined.length;
     const skip = (page - 1) * limit;
-    const paginated = joined.slice(skip, skip + limit);
+
+    // Phase A2-4b (AUD2-DB-018): Single $lookup + $facet aggregation so pagination runs in MongoDB
+    const [aggResult] = await Person.aggregate([
+      { $match: matchFilter },
+      {
+        $lookup: {
+          from: Loan.collection.name,
+          let: { personId: '$_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: { $eq: ['$person', '$$personId'] },
+                user: userObjectId,
+                deletedAt: null,
+              },
+            },
+            {
+              $project: {
+                status: 1,
+                balanceInPiastres: {
+                  $subtract: [
+                    {
+                      $sum: {
+                        $map: {
+                          input: {
+                            $filter: {
+                              input: { $ifNull: ['$transactions', []] },
+                              as: 't',
+                              cond: { $eq: ['$$t.type', 'borrow'] },
+                            },
+                          },
+                          as: 'b',
+                          in: { $ifNull: ['$$b.amountInPiastres', 0] },
+                        },
+                      },
+                    },
+                    {
+                      $sum: {
+                        $map: {
+                          input: {
+                            $filter: {
+                              input: { $ifNull: ['$transactions', []] },
+                              as: 't',
+                              cond: { $eq: ['$$t.type', 'repay'] },
+                            },
+                          },
+                          as: 'r',
+                          in: { $ifNull: ['$$r.amountInPiastres', 0] },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+          as: '_loans',
+        },
+      },
+      {
+        $addFields: {
+          loanCount: { $size: '$_loans' },
+          activeLoanCount: {
+            $size: {
+              $filter: {
+                input: '$_loans',
+                as: 'l',
+                cond: {
+                  $and: [
+                    { $eq: ['$$l.status', 'Active'] },
+                    { $gt: ['$$l.balanceInPiastres', 0] },
+                  ],
+                },
+              },
+            },
+          },
+          totalOwedInPiastres: {
+            $sum: {
+              $map: {
+                input: {
+                  $filter: {
+                    input: '$_loans',
+                    as: 'l',
+                    cond: {
+                      $and: [
+                        { $eq: ['$$l.status', 'Active'] },
+                        { $gt: ['$$l.balanceInPiastres', 0] },
+                      ],
+                    },
+                  },
+                },
+                as: 'al',
+                in: '$$al.balanceInPiastres',
+              },
+            },
+          },
+          _sortName: { $toLower: '$name' },
+        },
+      },
+      { $sort: sortStage },
+      { $project: { _loans: 0, _sortName: 0 } },
+      {
+        $facet: {
+          metadata: [{ $count: 'total' }],
+          data: [{ $skip: skip }, { $limit: limit }],
+        },
+      },
+    ]);
+
+    const total = aggResult?.metadata?.[0]?.total || 0;
+    const paginated = aggResult?.data || [];
 
     res.status(200).json({
       success: true,

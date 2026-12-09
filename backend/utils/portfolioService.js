@@ -22,6 +22,9 @@ const { currencyMap } = require('./currencyMapHelper');
 const userPortfolioCache = new Map();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
+// Phase A2-4b (AUD2-DB-019): Safely execute Mongoose queries with .lean() while remaining compatible with unit test mocks
+const runLean = (query) => (query && typeof query.lean === 'function' ? query.lean() : query);
+
 /**
  * Invalidate portfolio cache for a specific user or all users
  */
@@ -84,11 +87,11 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   // ----------------------------------------------------
   // 1. STOCKS (Equities) - with Cost-Basis & Corporate Actions Engine
   // ----------------------------------------------------
-  const userDoc = await User.findById(userObjectId).select('costBasisMethod');
+  const userDoc = await runLean(User.findById(userObjectId).select('costBasisMethod'));
   const costBasisMethod = methodOverride || userDoc?.costBasisMethod || 'average';
 
-  const corporateActions = await CorporateAction.find({ user: userObjectId, deletedAt: null });
-  const rawTrades = await Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 });
+  const corporateActions = await runLean(CorporateAction.find({ user: userObjectId, deletedAt: null }));
+  const rawTrades = await runLean(Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const adjustedTrades = typeof applyCorporateActions === 'function'
     ? applyCorporateActions(rawTrades, corporateActions)
     : rawTrades;
@@ -151,7 +154,7 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   // ----------------------------------------------------
   // 2. MUTUAL FUNDS (AUD2-FUNC-006: Cost-Basis Engine Parity)
   // ----------------------------------------------------
-  const rawMfTrades = await MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 });
+  const rawMfTrades = await runLean(MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const mfGroupMap = new Map();
   for (const t of rawMfTrades) {
     if (!t.code) continue;
@@ -286,7 +289,7 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   // ----------------------------------------------------
   // 4. BANK CERTIFICATES
   // ----------------------------------------------------
-  const certificates = await Certificate.find({ user: userObjectId, deletedAt: null });
+  const certificates = await runLean(Certificate.find({ user: userObjectId, deletedAt: null }));
   const safeCertificates = Array.isArray(certificates) ? certificates : [];
   const now = new Date();
 
@@ -397,7 +400,7 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   // ----------------------------------------------------
   // 6. REAL ESTATE (Manual Valuation Model)
   // ----------------------------------------------------
-  const properties = await RealEstate.find({ user: userObjectId, deletedAt: null, status: 'Owned' });
+  const properties = await runLean(RealEstate.find({ user: userObjectId, deletedAt: null, status: 'Owned' }));
   const safeProperties = Array.isArray(properties) ? properties : [];
 
   for (const prop of safeProperties) {
@@ -433,7 +436,7 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   // ----------------------------------------------------
   // 7. LIQUID CASH & BANK BALANCES (Expenditure Ledger)
   // ----------------------------------------------------
-  const latestExpenditure = await Expenditure.findOne({ user: userObjectId, deletedAt: null }).sort({ date: -1, _id: -1 });
+  const latestExpenditure = await runLean(Expenditure.findOne({ user: userObjectId, deletedAt: null }).sort({ date: -1, _id: -1 }));
   if (latestExpenditure) {
     const readLiquidEgp = (key) => {
       const piastres = latestExpenditure.runningBalancesInPiastres?.[key];
@@ -523,7 +526,7 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
   const cashFlows = [];
 
   // 1. Trades - Option C: External vs Internal Broker Boundary
-  const trades = await Trade.find({ user: userObjectId, deletedAt: null }).select('broker date type totalValue totalValueInPiastres');
+  const trades = await runLean(Trade.find({ user: userObjectId, deletedAt: null }).select('broker date type totalValue totalValueInPiastres'));
 
   // Identify brokers with TopUp or Withdraw records
   const brokersWithTopUp = new Set();
@@ -555,7 +558,7 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
   }
 
   // 2. Mutual Funds
-  const mfTrades = await MutualFundTrade.find({ user: userObjectId, deletedAt: null }).select('date type totalValue');
+  const mfTrades = await runLean(MutualFundTrade.find({ user: userObjectId, deletedAt: null }).select('date type totalValue'));
   for (const mf of mfTrades) {
     if (mf.type === 'Buy') {
       cashFlows.push({ amount: -Math.abs(mf.totalValue), date: new Date(mf.date) });
@@ -565,7 +568,7 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
   }
 
   // 3. Gold
-  const goldLogs = await Gold.find({ user: userObjectId, deletedAt: null }).select('date paid sellingPrice sellingDate status weight');
+  const goldLogs = await runLean(Gold.find({ user: userObjectId, deletedAt: null }).select('date paid sellingPrice sellingDate status weight'));
   for (const g of goldLogs) {
     if (g.paid > 0) {
       cashFlows.push({ amount: -Math.abs(g.paid), date: new Date(g.date) });
@@ -577,7 +580,7 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
   }
 
   // 4. Certificates (AUD2-FUNC-007: include certificate interest payouts & withdrawal redemptions as inflows)
-  const certs = await Certificate.find({ user: userObjectId, deletedAt: null }).select('startDate amount');
+  const certs = await runLean(Certificate.find({ user: userObjectId, deletedAt: null }).select('startDate amount'));
   for (const c of certs) {
     if (c.amount > 0 && c.startDate) {
       cashFlows.push({ amount: -Math.abs(c.amount), date: new Date(c.startDate) });
@@ -601,7 +604,7 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
   }
 
   // 5. Currency
-  const currencies = await Currency.find({ user: userObjectId, deletedAt: null }).select('date price');
+  const currencies = await runLean(Currency.find({ user: userObjectId, deletedAt: null }).select('date price'));
   const safeCurrencies = Array.isArray(currencies) ? currencies : [];
   for (const cur of safeCurrencies) {
     if (cur.price > 0 && cur.date) {
@@ -610,7 +613,7 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
   }
 
   // 6. Real Estate
-  const realEstates = await RealEstate.find({ user: userObjectId, deletedAt: null }).select('purchaseDate purchasePrice sellingPrice sellingDate status');
+  const realEstates = await runLean(RealEstate.find({ user: userObjectId, deletedAt: null }).select('purchaseDate purchasePrice sellingPrice sellingDate status'));
   const safeRealEstates = Array.isArray(realEstates) ? realEstates : [];
   for (const re of safeRealEstates) {
     if (re.purchasePrice > 0 && re.purchaseDate) {
@@ -639,11 +642,11 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
   const userObjectId = new mongoose.Types.ObjectId(effectiveUserId);
 
   // Closed & partially sold stock positions (evaluated using user's costBasisMethod)
-  const userDoc = await User.findById(userObjectId).select('costBasisMethod');
+  const userDoc = await runLean(User.findById(userObjectId).select('costBasisMethod'));
   const costBasisMethod = methodOverride || userDoc?.costBasisMethod || 'average';
 
-  const corporateActions = await CorporateAction.find({ user: userObjectId, deletedAt: null });
-  const rawTrades = await Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 });
+  const corporateActions = await runLean(CorporateAction.find({ user: userObjectId, deletedAt: null }));
+  const rawTrades = await runLean(Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const adjustedTrades = applyCorporateActions(rawTrades, corporateActions);
 
   const stockGroupMap = new Map();
@@ -699,7 +702,7 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
       : 0;
 
   // Mutual Fund realized P&L (sells + coupons via costBasisEngine, AUD2-FUNC-006)
-  const rawMfTrades = await MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 });
+  const rawMfTrades = await runLean(MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const mfGroupMap = new Map();
   for (const t of rawMfTrades) {
     if (!t.code) continue;
@@ -758,7 +761,7 @@ async function getStockNetTopUps(effectiveUserId) {
  */
 async function getNetBrokerCash(effectiveUserId) {
   const userObjectId = new mongoose.Types.ObjectId(effectiveUserId);
-  const trades = await Trade.find({ user: userObjectId, deletedAt: null }).select('broker type totalValue');
+  const trades = await runLean(Trade.find({ user: userObjectId, deletedAt: null }).select('broker type totalValue'));
 
   const brokerTotals = {};
   for (const t of trades) {

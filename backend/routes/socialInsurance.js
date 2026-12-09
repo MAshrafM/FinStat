@@ -6,7 +6,7 @@ const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
 const { NotFoundError, ForbiddenError } = require('../utils/errors');
-const { createSchema } = require('../validationSchemas/insuranceSchemas');
+const { createSchema, yearParamSchema } = require('../validationSchemas/insuranceSchemas');
 const { getValidated } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 
@@ -41,11 +41,12 @@ router.post('/', auth, validate({ body: createSchema }), asyncHandler(async (req
 
 // @route   DELETE api/social-insurance/:year
 // @desc    Soft delete a social insurance record by year
-router.delete('/:year', auth, asyncHandler(async (req, res) => {
+router.delete('/:year', auth, validate({ params: yearParamSchema }), asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
-  const record = await SocialInsurance.findOne({ year: Number(req.params.year), user: req.effectiveUserId, deletedAt: null });
+  const { year } = getValidated(req, 'params');
+  const record = await SocialInsurance.findOne({ year, user: req.effectiveUserId, deletedAt: null });
   if (!record) {
     throw new NotFoundError('Social insurance record not found');
   }
@@ -55,11 +56,12 @@ router.delete('/:year', auth, asyncHandler(async (req, res) => {
 
 // @route   POST api/social-insurance/:year/restore
 // @desc    Restore a soft-deleted social insurance record
-router.post('/:year/restore', auth, asyncHandler(async (req, res) => {
+router.post('/:year/restore', auth, validate({ params: yearParamSchema }), asyncHandler(async (req, res) => {
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
-  const record = await SocialInsurance.findOne({ year: Number(req.params.year), user: req.effectiveUserId, deletedAt: { $ne: null } });
+  const { year } = getValidated(req, 'params');
+  const record = await SocialInsurance.findOne({ year, user: req.effectiveUserId, deletedAt: { $ne: null } });
   if (!record) {
     throw new NotFoundError('Soft-deleted social insurance record not found');
   }

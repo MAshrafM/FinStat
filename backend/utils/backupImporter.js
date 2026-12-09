@@ -3,6 +3,111 @@ const mongoose = require('mongoose');
 const { EJSON } = require('bson');
 const { BadRequestError } = require('./errors');
 const { COLLECTIONS_TO_EXPORT, BLOCKED_COLLECTIONS, sanitizeBackupUserDoc } = require('./backupExporter');
+const { safeToPiastres } = require('./piastreDualWrite');
+
+/**
+ * Phase A2-4b (AUD2-DB-008):
+ * Computes missing integer `*InPiastres` fields on legacy backup documents before insertion.
+ */
+function normalizeBackupDocPiastres(collName, doc) {
+  if (!doc || typeof doc !== 'object') return doc;
+  const out = { ...doc };
+
+  const fillIfMissing = (obj, sourceKey, targetKey) => {
+    if (obj[sourceKey] !== undefined && obj[sourceKey] !== null && (obj[targetKey] === undefined || obj[targetKey] === null)) {
+      obj[targetKey] = safeToPiastres(obj[sourceKey]);
+    }
+  };
+
+  switch (collName) {
+    case 'budgets':
+    case 'recurringsuggestions':
+      fillIfMissing(out, 'amount', 'amountInPiastres');
+      break;
+    case 'expenditures':
+      fillIfMissing(out, 'transactionValue', 'transactionValueInPiastres');
+      if (Array.isArray(out.splits)) {
+        out.splits = out.splits.map((s) => {
+          if (!s || typeof s !== 'object') return s;
+          const next = { ...s };
+          fillIfMissing(next, 'amount', 'amountInPiastres');
+          return next;
+        });
+      }
+      break;
+    case 'paychecks':
+      fillIfMissing(out, 'grossSalary', 'grossSalaryInPiastres');
+      fillIfMissing(out, 'netPay', 'netPayInPiastres');
+      fillIfMissing(out, 'martyrsFund', 'martyrsFundInPiastres');
+      fillIfMissing(out, 'priorYtdGross', 'priorYtdGrossInPiastres');
+      fillIfMissing(out, 'cumulativeYtdGross', 'cumulativeYtdGrossInPiastres');
+      if (Array.isArray(out.components)) {
+        out.components = out.components.map((c) => {
+          if (!c || typeof c !== 'object') return c;
+          const next = { ...c };
+          fillIfMissing(next, 'value', 'valueInPiastres');
+          return next;
+        });
+      }
+      if (out.taxDetails && typeof out.taxDetails === 'object') {
+        out.taxDetails = { ...out.taxDetails };
+        fillIfMissing(out.taxDetails, 'taxableIncome', 'taxableIncomeInPiastres');
+        fillIfMissing(out.taxDetails, 'expectedTax', 'expectedTaxInPiastres');
+        fillIfMissing(out.taxDetails, 'actualTax', 'actualTaxInPiastres');
+      }
+      if (out.insuranceDetails && typeof out.insuranceDetails === 'object') {
+        out.insuranceDetails = { ...out.insuranceDetails };
+        fillIfMissing(out.insuranceDetails, 'insurableIncome', 'insurableIncomeInPiastres');
+        fillIfMissing(out.insuranceDetails, 'expectedEmployeeShare', 'expectedEmployeeShareInPiastres');
+        fillIfMissing(out.insuranceDetails, 'actualEmployeeShare', 'actualEmployeeShareInPiastres');
+        fillIfMissing(out.insuranceDetails, 'expectedEmployerShare', 'expectedEmployerShareInPiastres');
+        fillIfMissing(out.insuranceDetails, 'actualEmployerShare', 'actualEmployerShareInPiastres');
+      }
+      break;
+    case 'salaryprofiles':
+      if (Array.isArray(out.components)) {
+        out.components = out.components.map((c) => {
+          if (!c || typeof c !== 'object') return c;
+          const next = { ...c };
+          if (next.valueInPiastres === undefined || next.valueInPiastres === null) {
+            next.valueInPiastres = next.type === 'percentage' ? 0 : safeToPiastres(next.value);
+          }
+          return next;
+        });
+      }
+      break;
+    case 'cardtransactions':
+      fillIfMissing(out, 'amount', 'amountInPiastres');
+      fillIfMissing(out, 'paidAmount', 'paidAmountInPiastres');
+      if (out.installmentDetails && typeof out.installmentDetails === 'object') {
+        out.installmentDetails = { ...out.installmentDetails };
+        fillIfMissing(out.installmentDetails, 'monthlyPrincipal', 'monthlyPrincipalInPiastres');
+        fillIfMissing(out.installmentDetails, 'interest', 'interestInPiastres');
+      }
+      break;
+    case 'socialinsurances':
+      fillIfMissing(out, 'maxInsurableIncome', 'maxInsurableIncomeInPiastres');
+      fillIfMissing(out, 'minInsurableIncome', 'minInsurableIncomeInPiastres');
+      fillIfMissing(out, 'registeredIncome', 'registeredIncomeInPiastres');
+      break;
+    case 'taxbrackets':
+      fillIfMissing(out, 'personalExemption', 'personalExemptionInPiastres');
+      if (Array.isArray(out.brackets)) {
+        out.brackets = out.brackets.map((b) => {
+          if (!b || typeof b !== 'object') return b;
+          const next = { ...b };
+          fillIfMissing(next, 'from', 'fromInPiastres');
+          fillIfMissing(next, 'to', 'toInPiastres');
+          return next;
+        });
+      }
+      break;
+    default:
+      break;
+  }
+
+  return out;
+}
 
 /**
  * Detects whether the current MongoDB deployment supports multi-document transactions
@@ -105,7 +210,10 @@ function normalizeAndValidateCollections(parsedData, allowUsers = false) {
       );
     }
 
-    normalizedData[key] = key === 'users' ? docs.map(sanitizeBackupUserDoc) : docs;
+    normalizedData[key] =
+      key === 'users'
+        ? docs.map(sanitizeBackupUserDoc)
+        : docs.map((d) => normalizeBackupDocPiastres(key, d));
   }
 
   // Option C: if allowUsers is not explicitly true, omit users collection
@@ -262,6 +370,7 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
 module.exports = {
   detectTransactionSupport,
   parseAndValidateBackupBuffer,
+  normalizeBackupDocPiastres,
   normalizeAndValidateCollections,
   importBackupBuffer,
 };

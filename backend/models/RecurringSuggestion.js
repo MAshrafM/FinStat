@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 const softDeletePlugin = require('../utils/softDeletePlugin');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const RecurringSuggestionSchema = new mongoose.Schema(
   {
@@ -24,6 +25,10 @@ const RecurringSuggestionSchema = new mongoose.Schema(
     amount: {
       type: Number,
       required: true,
+    },
+    amountInPiastres: {
+      type: Number,
+      default: 0,
     },
     frequency: {
       type: String,
@@ -57,6 +62,16 @@ const RecurringSuggestionSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+RecurringSuggestionSchema.pre('save', function syncSuggestionPiastres() {
+  if (this.amount !== undefined && this.amount !== null) {
+    this.amountInPiastres = safeToPiastres(this.amount);
+  }
+});
+
+attachPiastreUpdateMiddleware(RecurringSuggestionSchema, {
+  scalarMappings: [{ source: 'amount', target: 'amountInPiastres' }],
+});
 
 RecurringSuggestionSchema.plugin(softDeletePlugin);
 

@@ -22,8 +22,9 @@ const {
   updateSchema,
   paramsSchema,
   querySchema,
+  batchPricesSchema,
 } = require('../validationSchemas/mutualFundSchemas');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { executeInTransaction } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
@@ -58,7 +59,11 @@ router.get('/code/:code', auth, asyncHandler(async (req, res) => {
 }));
 
 router.get('/all', auth, asyncHandler(async (req, res) => {
-  const trades = await MutualFundTrade.find({ user: req.effectiveUserId, deletedAt: null }).sort({ date: -1, createdAt: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const trades = await MutualFundTrade.find({ user: req.effectiveUserId, deletedAt: null })
+    .sort({ date: -1, createdAt: -1 })
+    .limit(limit)
+    .lean();
   res.json(trades);
 }));
 
@@ -73,9 +78,9 @@ router.get('/last-price', auth, asyncHandler(async (req, res) => {
 
 // @route   POST api/mutual-funds/batch-prices
 // @desc    Get latest prices for multiple mutual funds in a single round-trip (max 50)
-router.post('/batch-prices', auth, asyncHandler(async (req, res) => {
-  const { names, forceRefresh = false } = req.body || {};
-  if (!Array.isArray(names) || names.length === 0) {
+router.post('/batch-prices', auth, validate({ body: batchPricesSchema }), asyncHandler(async (req, res) => {
+  const { names, forceRefresh = false } = getValidated(req, 'body');
+  if (names.length === 0) {
     return res.json({ prices: [] });
   }
 

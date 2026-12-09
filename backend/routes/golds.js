@@ -14,7 +14,7 @@ const {
   paramsSchema,
   querySchema,
 } = require('../validationSchemas/goldSchemas');
-const { getValidated } = require('../utils/requestHelpers');
+const { getValidated, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
 const marketPriceService = require('../utils/marketPriceService');
@@ -47,7 +47,7 @@ router.get('/', auth, validate({ query: querySchema }), asyncHandler(async (req,
     sortOptions.createdAt = -1;
   }
 
-  const logs = await Gold.find(query).sort(sortOptions).skip(skip).limit(limit);
+  const logs = await Gold.find(query).sort(sortOptions).skip(skip).limit(limit).lean();
   const total = await Gold.countDocuments(query);
   res.json({
     data: logs,
@@ -59,7 +59,11 @@ router.get('/', auth, validate({ query: querySchema }), asyncHandler(async (req,
 // @route   GET api/golds/all
 // @desc    Get all gold logs (without pagination)
 router.get('/all', auth, asyncHandler(async (req, res) => {
-  const logs = await Gold.find({ user: req.effectiveUserId, deletedAt: null }).sort({ date: -1, createdAt: -1 });
+  const limit = clampListLimit(req.query.limit);
+  const logs = await Gold.find({ user: req.effectiveUserId, deletedAt: null })
+    .sort({ date: -1, createdAt: -1 })
+    .limit(limit)
+    .lean();
   res.json(logs);
 }));
 

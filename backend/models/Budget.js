@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 const softDeletePlugin = require('../utils/softDeletePlugin');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const BudgetSchema = new mongoose.Schema(
   {
@@ -41,6 +42,10 @@ const BudgetSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    amountInPiastres: {
+      type: Number,
+      default: 0,
+    },
     alertThreshold: {
       type: Number,
       min: 0,
@@ -56,6 +61,16 @@ const BudgetSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+BudgetSchema.pre('save', function syncBudgetPiastres() {
+  if (this.amount !== undefined && this.amount !== null) {
+    this.amountInPiastres = safeToPiastres(this.amount);
+  }
+});
+
+attachPiastreUpdateMiddleware(BudgetSchema, {
+  scalarMappings: [{ source: 'amount', target: 'amountInPiastres' }],
+});
 
 BudgetSchema.plugin(softDeletePlugin);
 

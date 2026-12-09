@@ -8,7 +8,6 @@ const PersonSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      index: true,
     },
     name: {
       type: String,
@@ -21,11 +20,6 @@ const PersonSchema = new mongoose.Schema(
       trim: true,
       maxlength: [500, 'Note cannot exceed 500 characters'],
       default: '',
-    },
-    deletedAt: {
-      type: Date,
-      default: null,
-      index: true,
     },
   },
   {

@@ -9,6 +9,7 @@ const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
 const { getValidated, escapeRegex } = require('../utils/requestHelpers');
+const { paramsIdSchema } = require('../validationSchemas/commonSchemas');
 const {
   BadRequestError,
   NotFoundError,
@@ -111,9 +112,11 @@ router.delete(
   '/:id',
   auth,
   authorize(['admin', 'manager']),
+  validate({ params: paramsIdSchema }),
   asyncHandler(async (req, res) => {
+    const { id } = getValidated(req, 'params');
     const category = await Category.findOne({
-      _id: req.params.id,
+      _id: id,
       deletedAt: null,
     });
 

@@ -224,17 +224,40 @@ const recalculateYearlyPaychecksChain = async (userId, year, session = null) => 
   const paychecks = await q;
 
   let runningYtd = 0;
+  const bulkOps = [];
   for (const pc of paychecks) {
     const gross = Number(pc.grossSalary !== undefined && pc.grossSalary !== null ? pc.grossSalary : (pc.grossAmount || 0));
     const priorYtdGross = runningYtd;
     const cumulativeYtdGross = priorYtdGross + gross;
     runningYtd = cumulativeYtdGross;
 
-    if (pc.priorYtdGross !== priorYtdGross || pc.cumulativeYtdGross !== cumulativeYtdGross) {
-      pc.priorYtdGross = priorYtdGross;
-      pc.cumulativeYtdGross = cumulativeYtdGross;
-      await pc.save(session ? { session } : undefined);
+    const priorYtdGrossInPiastres = toPiastres(priorYtdGross);
+    const cumulativeYtdGrossInPiastres = toPiastres(cumulativeYtdGross);
+
+    if (
+      pc.priorYtdGross !== priorYtdGross ||
+      pc.cumulativeYtdGross !== cumulativeYtdGross ||
+      pc.priorYtdGrossInPiastres !== priorYtdGrossInPiastres ||
+      pc.cumulativeYtdGrossInPiastres !== cumulativeYtdGrossInPiastres
+    ) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: pc._id },
+          update: {
+            $set: {
+              priorYtdGross,
+              priorYtdGrossInPiastres,
+              cumulativeYtdGross,
+              cumulativeYtdGrossInPiastres,
+            },
+          },
+        },
+      });
     }
+  }
+
+  if (bulkOps.length > 0) {
+    await Paycheck.bulkWrite(bulkOps, session ? { session } : undefined);
   }
 };
 

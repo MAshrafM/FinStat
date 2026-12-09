@@ -278,18 +278,10 @@ async function updateCardPayment({ paymentId, userId, updateData, session = null
 }
 
 /**
- * Computes unified UTC statement summary for a single CreditCard (AUD2-FUNC-014).
- * Shared by both GET /summary/:cardId and GET /overall-summary so numbers never diverge.
+ * Pure computation of unified UTC statement summary for a single CreditCard from its active transactions.
  */
-async function computeCardSummary(card, userId, now = new Date()) {
+function computeCardSummaryFromTransactions(card, activeTransactions, now = new Date()) {
   const { cycleStart, cycleEnd, dueDate } = getCardCycleBoundary(card, now);
-
-  const activeTransactions = await CardTransaction.find({
-    card: card._id,
-    user: userId,
-    status: { $in: ['Due', 'Partial'] },
-    deletedAt: null,
-  }).lean();
 
   let purchaseBalanceInPiastres = 0;
   let installmentBalanceInPiastres = 0;
@@ -371,6 +363,53 @@ async function computeCardSummary(card, userId, now = new Date()) {
   };
 }
 
+/**
+ * Computes unified UTC statement summary for a single CreditCard (AUD2-FUNC-014).
+ * Shared by both GET /summary/:cardId and GET /overall-summary so numbers never diverge.
+ */
+async function computeCardSummary(card, userId, now = new Date()) {
+  const activeTransactions = await CardTransaction.find({
+    card: card._id,
+    user: userId,
+    status: { $in: ['Due', 'Partial'] },
+    deletedAt: null,
+  })
+    .select('card type date amount amountInPiastres paidAmount paidAmountInPiastres installmentDetails status')
+    .lean();
+
+  return computeCardSummaryFromTransactions(card, activeTransactions, now);
+}
+
+/**
+ * Batched O(1) query version of computeCardSummary for multiple cards (Phase A2-4b: AUD2-DB-010).
+ */
+async function computeAllCardSummaries(cards, userId, now = new Date()) {
+  if (!Array.isArray(cards) || cards.length === 0) {
+    return [];
+  }
+
+  const cardIds = cards.map((c) => c._id);
+  const allActiveTx = await CardTransaction.find({
+    card: { $in: cardIds },
+    user: userId,
+    status: { $in: ['Due', 'Partial'] },
+    deletedAt: null,
+  })
+    .select('card type date amount amountInPiastres paidAmount paidAmountInPiastres installmentDetails status')
+    .lean();
+
+  const txByCard = new Map();
+  for (const tx of allActiveTx) {
+    const key = tx.card.toString();
+    if (!txByCard.has(key)) txByCard.set(key, []);
+    txByCard.get(key).push(tx);
+  }
+
+  return cards.map((card) =>
+    computeCardSummaryFromTransactions(card, txByCard.get(card._id.toString()) || [], now)
+  );
+}
+
 module.exports = {
   getCardCycleBoundary,
   needsCycleReset,
@@ -381,4 +420,5 @@ module.exports = {
   restorePaymentAllocations,
   updateCardPayment,
   computeCardSummary,
+  computeAllCardSummaries,
 };

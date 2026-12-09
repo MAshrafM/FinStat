@@ -176,6 +176,16 @@ const cardIdParamsSchema = z.object({
   cardId: mongoIdSchema,
 }).strict();
 
+const statementCyclesQuerySchema = z.object({
+  months: z.coerce
+    .number({ message: 'months must be a valid integer' })
+    .int('months must be an integer')
+    .min(1, 'months must be at least 1')
+    .max(60, 'months cannot exceed 60')
+    .optional()
+    .default(6),
+});
+
 const reconcileSchema = z.object({
   cycleStart: dateStringSchema,
   cycleEnd: dateStringSchema,
@@ -192,6 +202,7 @@ module.exports = {
   payInFullSchema,
   partialPaymentSchema,
   cardIdParamsSchema,
+  statementCyclesQuerySchema,
   reconcileSchema,
   paramsSchema: paramsIdSchema,
   querySchema: undefined,

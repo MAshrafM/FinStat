@@ -2,6 +2,7 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 const softDeletePlugin = require('../utils/softDeletePlugin');
+const { safeToPiastres, attachPiastreUpdateMiddleware } = require('../utils/piastreDualWrite');
 
 const CardTransactionSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -33,6 +34,7 @@ const CardTransactionSchema = new Schema({
     monthlyPrincipal: { type: Number },
     monthlyPrincipalInPiastres: { type: Number, default: 0 },
     interest: { type: Number, default: 0 },
+    interestInPiastres: { type: Number, default: 0 },
     cyclePaidInPiastres: { type: Number, default: 0 },
     lastCycleReset: { type: Date, default: null },
   },
@@ -50,6 +52,46 @@ const CardTransactionSchema = new Schema({
     default: 0,
   },
 }, { timestamps: true });
+
+CardTransactionSchema.pre('save', function syncCardTxPiastres() {
+  if (this.amount !== undefined && this.amount !== null && (this.isModified('amount') || !this.amountInPiastres)) {
+    this.amountInPiastres = safeToPiastres(this.amount);
+  }
+  if (this.paidAmount !== undefined && this.paidAmount !== null && (this.isModified('paidAmount') || this.paidAmountInPiastres === undefined)) {
+    this.paidAmountInPiastres = safeToPiastres(this.paidAmount);
+  }
+  if (this.installmentDetails) {
+    if (this.installmentDetails.monthlyPrincipal !== undefined && this.installmentDetails.monthlyPrincipal !== null) {
+      this.installmentDetails.monthlyPrincipalInPiastres = safeToPiastres(this.installmentDetails.monthlyPrincipal);
+    }
+    if (this.installmentDetails.interest !== undefined && this.installmentDetails.interest !== null) {
+      this.installmentDetails.interestInPiastres = safeToPiastres(this.installmentDetails.interest);
+    }
+  }
+});
+
+attachPiastreUpdateMiddleware(CardTransactionSchema, {
+  scalarMappings: [
+    { source: 'amount', target: 'amountInPiastres' },
+    { source: 'paidAmount', target: 'paidAmountInPiastres' },
+    { source: 'installmentDetails.monthlyPrincipal', target: 'installmentDetails.monthlyPrincipalInPiastres' },
+    { source: 'installmentDetails.interest', target: 'installmentDetails.interestInPiastres' },
+  ],
+  objectTransforms: [
+    {
+      objectPath: 'installmentDetails',
+      transform: (details) => ({
+        ...details,
+        ...(details.monthlyPrincipal !== undefined
+          ? { monthlyPrincipalInPiastres: safeToPiastres(details.monthlyPrincipal) }
+          : {}),
+        ...(details.interest !== undefined
+          ? { interestInPiastres: safeToPiastres(details.interest) }
+          : {}),
+      }),
+    },
+  ],
+});
 
 CardTransactionSchema.plugin(softDeletePlugin);
 

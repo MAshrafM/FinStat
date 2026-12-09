@@ -9,7 +9,6 @@ const LoanSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      index: true,
     },
     person: {
       type: mongoose.Schema.Types.ObjectId,
@@ -27,14 +26,8 @@ const LoanSchema = new mongoose.Schema(
       type: String,
       enum: ['Active', 'Repaid', 'WrittenOff'],
       default: 'Active',
-      index: true,
     },
     transactions: [LoanTransactionSchema],
-    deletedAt: {
-      type: Date,
-      default: null,
-      index: true,
-    },
   },
   {
     timestamps: true,
