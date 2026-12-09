@@ -1,10 +1,14 @@
 // backend/utils/reconciliationEngine.js
 const CardTransaction = require('../models/CardTransaction');
 const CardPayment = require('../models/CardPayment');
-const { toPiastres } = require('./currencyUtils');
+const { toPiastres, fromPiastres } = require('./currencyUtils');
+const { calculateInstallmentSchedule } = require('./installmentAmortization');
+const { addMonthsClamped } = require('./interestAccrual');
 
 /**
  * Reconciles a card statement cycle against logged transactions, payments, and actual statement balance.
+ * Uses pure chronological installment scheduling (independent of mutable tx.status/paidAmount)
+ * and signs/filters non-installment transactions by type (AUD2-FUNC-015).
  *
  * @param {Object} card - CreditCard instance
  * @param {Date|string} cycleStart
@@ -18,48 +22,95 @@ const reconcileCycle = async (card, cycleStart, cycleEnd, actualStatementBalance
   const end = new Date(cycleEnd);
   const actualBal = Number(actualStatementBalance) || 0;
 
-  // 1. Transactions prior to cycle start (Opening Balance component)
-  const prevPurchases = await CardTransaction.find({
+  // Fetch all non-deleted transactions up to cycleEnd once and classify chronologically
+  const allTransactions = await CardTransaction.find({
     card: card._id,
     user: userId,
-    date: { $lt: start },
-    deletedAt: null,
-  }).lean();
-
-  const prevPayments = await CardPayment.find({
-    card: card._id,
-    user: userId,
-    date: { $lt: start },
-    deletedAt: null,
-  }).lean();
-
-  const prevPurchasesTotal = prevPurchases.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
-  const prevPaymentsTotal = prevPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-  const openingBalance = Math.max(0, Math.round((prevPurchasesTotal - prevPaymentsTotal) * 100) / 100);
-
-  // 2. Transactions during current cycle
-  const cycleTransactions = await CardTransaction.find({
-    card: card._id,
-    user: userId,
-    date: { $gte: start, $lte: end },
+    date: { $lte: end },
     deletedAt: null,
   }).sort({ date: 1 }).lean();
 
-  // 3. Payments during current cycle
-  const cyclePayments = await CardPayment.find({
-    card: card._id,
-    user: userId,
-    date: { $gte: start, $lte: end },
-    deletedAt: null,
-  }).sort({ date: 1 }).lean();
+  const [prevPayments, cyclePayments] = await Promise.all([
+    CardPayment.find({
+      card: card._id,
+      user: userId,
+      date: { $lt: start },
+      deletedAt: null,
+    }).lean(),
+    CardPayment.find({
+      card: card._id,
+      user: userId,
+      date: { $gte: start, $lte: end },
+      deletedAt: null,
+    }).sort({ date: 1 }).lean(),
+  ]);
 
-  const totalCycleTransactions = cycleTransactions.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
-  const totalCyclePayments = cyclePayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  let prevChargesInPiastres = 0;
+  let cycleChargesInPiastres = 0;
+  const cycleTransactions = [];
 
-  // 4. Expected Balance calculation
-  const expectedBalance = Math.round((openingBalance + totalCycleTransactions - totalCyclePayments) * 100) / 100;
-  const discrepancy = Math.round((actualBal - expectedBalance) * 100) / 100;
-  const isReconciled = Math.abs(discrepancy) < 0.01;
+  for (const tx of allTransactions) {
+    const txDate = new Date(tx.date);
+    if (tx.type === 'Installment') {
+      const amortization = calculateInstallmentSchedule(tx);
+      const schedule = amortization?.schedule || [];
+      for (let k = 0; k < schedule.length; k++) {
+        const installmentDate = addMonthsClamped(txDate, k);
+        const monthlyPiastres = schedule[k].amountInPiastres;
+        if (installmentDate < start) {
+          prevChargesInPiastres += monthlyPiastres;
+        } else if (installmentDate >= start && installmentDate <= end) {
+          cycleChargesInPiastres += monthlyPiastres;
+          cycleTransactions.push({
+            _id: tx._id,
+            date: installmentDate,
+            description: `${tx.description} (Installment ${k + 1}/${schedule.length})`,
+            amount: fromPiastres(monthlyPiastres),
+            type: tx.type,
+            category: tx.category,
+          });
+        }
+      }
+    } else {
+      const rawPiastres = tx.amountInPiastres || toPiastres(tx.amount);
+      const isCredit = tx.type === 'Refund' || tx.type === 'Payment';
+      const signedPiastres = isCredit ? -Math.abs(rawPiastres) : Math.abs(rawPiastres);
+
+      if (txDate < start) {
+        prevChargesInPiastres += signedPiastres;
+      } else if (txDate >= start && txDate <= end) {
+        cycleChargesInPiastres += signedPiastres;
+        cycleTransactions.push({
+          _id: tx._id,
+          date: tx.date,
+          description: tx.description,
+          amount: fromPiastres(signedPiastres),
+          type: tx.type,
+          category: tx.category,
+        });
+      }
+    }
+  }
+
+  const prevPaymentsInPiastres = prevPayments.reduce(
+    (sum, p) => sum + (p.amountInPiastres || toPiastres(p.amount)),
+    0
+  );
+  const cyclePaymentsInPiastres = cyclePayments.reduce(
+    (sum, p) => sum + (p.amountInPiastres || toPiastres(p.amount)),
+    0
+  );
+
+  const openingBalanceInPiastres = Math.max(0, prevChargesInPiastres - prevPaymentsInPiastres);
+  const expectedBalanceInPiastres = openingBalanceInPiastres + cycleChargesInPiastres - cyclePaymentsInPiastres;
+
+  const openingBalance = fromPiastres(openingBalanceInPiastres);
+  const totalCycleTransactions = fromPiastres(cycleChargesInPiastres);
+  const totalCyclePayments = fromPiastres(cyclePaymentsInPiastres);
+  const expectedBalance = fromPiastres(expectedBalanceInPiastres);
+  const discrepancyInPiastres = toPiastres(actualBal) - expectedBalanceInPiastres;
+  const discrepancy = fromPiastres(discrepancyInPiastres);
+  const isReconciled = Math.abs(discrepancyInPiastres) < 1;
 
   let discrepancyAnalysis = '';
   if (!isReconciled) {
@@ -78,24 +129,17 @@ const reconcileCycle = async (card, cycleStart, cycleEnd, actualStatementBalance
     cycleStart: start,
     cycleEnd: end,
     openingBalance,
-    totalTransactions: Math.round(totalCycleTransactions * 100) / 100,
-    totalPayments: Math.round(totalCyclePayments * 100) / 100,
+    totalTransactions: totalCycleTransactions,
+    totalPayments: totalCyclePayments,
     expectedBalance,
     actualStatementBalance: actualBal,
     discrepancy,
-    discrepancyInPiastres: toPiastres(discrepancy),
+    discrepancyInPiastres,
     isReconciled,
     analysis: discrepancyAnalysis,
     transactionCount: cycleTransactions.length,
     paymentCount: cyclePayments.length,
-    transactions: cycleTransactions.map((tx) => ({
-      _id: tx._id,
-      date: tx.date,
-      description: tx.description,
-      amount: tx.amount,
-      type: tx.type,
-      category: tx.category,
-    })),
+    transactions: cycleTransactions,
     payments: cyclePayments.map((p) => ({
       _id: p._id,
       date: p.date,

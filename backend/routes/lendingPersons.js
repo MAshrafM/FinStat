@@ -243,37 +243,44 @@ router.delete(
     checkCanModify(req);
     const { id } = getValidated(req, 'params');
 
-    const person = await Person.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
+    // AUD2-DB-009: Atomically block positive-balance loans and cascade soft-delete settled/zero-balance loans
+    await executeInTransaction(async (session) => {
+      const person = await Person.findOne({
+        _id: id,
+        user: req.effectiveUserId,
+        deletedAt: null,
+      }).session(session);
 
-    if (!person) {
-      throw new NotFoundError('Person not found');
-    }
-
-    // Check active loans for positive balance
-    const activeLoans = await Loan.find({
-      user: req.effectiveUserId,
-      person: id,
-      status: 'Active',
-      deletedAt: null,
-    }).lean();
-
-    for (const l of activeLoans) {
-      const borrowed = (l.transactions || [])
-        .filter((t) => t.type === 'borrow')
-        .reduce((sum, t) => sum + (t.amountInPiastres || 0), 0);
-      const repaid = (l.transactions || [])
-        .filter((t) => t.type === 'repay')
-        .reduce((sum, t) => sum + (t.amountInPiastres || 0), 0);
-      if (borrowed - repaid > 0) {
-        throw new BadRequestError('Cannot delete person with active outstanding balance');
+      if (!person) {
+        throw new NotFoundError('Person not found');
       }
-    }
 
-    await person.softDelete();
+      const personLoans = await Loan.find({
+        user: req.effectiveUserId,
+        person: id,
+        deletedAt: null,
+      }).session(session);
+
+      for (const l of personLoans) {
+        if (l.status === 'Active') {
+          const borrowed = (l.transactions || [])
+            .filter((t) => t.type === 'borrow')
+            .reduce((sum, t) => sum + (t.amountInPiastres || 0), 0);
+          const repaid = (l.transactions || [])
+            .filter((t) => t.type === 'repay')
+            .reduce((sum, t) => sum + (t.amountInPiastres || 0), 0);
+          if (borrowed - repaid > 0) {
+            throw new BadRequestError('Cannot delete person with active outstanding balance');
+          }
+        }
+      }
+
+      for (const l of personLoans) {
+        await l.softDelete(session);
+      }
+
+      await person.softDelete(session);
+    }, { userId: req.effectiveUserId });
 
     res.status(200).json({
       success: true,

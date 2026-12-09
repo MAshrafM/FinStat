@@ -12,6 +12,13 @@ const CardPaymentSchema = new Schema({
   paymentSource: { type: String, enum: ['Bank', 'Cash', 'Prepaid'], default: 'Bank' },
   createExpenditure: { type: Boolean, default: true },
   linkedExpenditureId: { type: Schema.Types.ObjectId, ref: 'Expenditure', default: null, index: true },
+  allocations: [
+    {
+      transaction: { type: Schema.Types.ObjectId, ref: 'CardTransaction', required: true },
+      amountInPiastres: { type: Number, required: true },
+      cyclePaidDeltaInPiastres: { type: Number, default: 0 },
+    },
+  ],
 }, { timestamps: true });
 
 CardPaymentSchema.plugin(softDeletePlugin);
