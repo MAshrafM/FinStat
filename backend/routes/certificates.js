@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const Certificate = require('../models/Certificate');
+const Expenditure = require('../models/Expenditure');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
@@ -24,6 +25,7 @@ const {
   createExpenditureFromCertificatePurchase,
   reverseIncomeExpenditure,
   syncCertificatePurchaseExpenditure,
+  restoreLinkedBridgeExpenditure,
 } = require('../utils/incomeBridge');
 const {
   addMonthsClamped,
@@ -439,11 +441,31 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     if (!certificate) {
       throw new NotFoundError('Certificate not found');
     }
+    // AUD2-FUNC-012: Reverse purchase, withdrawal, AND all periodic interest payout expenditures
+    const reversedIds = new Set();
     if (certificate.linkedPurchaseExpenditureId) {
+      reversedIds.add(certificate.linkedPurchaseExpenditureId.toString());
       await reverseIncomeExpenditure(certificate.linkedPurchaseExpenditureId, req.effectiveUserId, session);
     }
     if (certificate.linkedExpenditureId) {
+      reversedIds.add(certificate.linkedExpenditureId.toString());
       await reverseIncomeExpenditure(certificate.linkedExpenditureId, req.effectiveUserId, session);
+    }
+    const linkedExps = await withSession(
+      Expenditure.find({
+        user: req.effectiveUserId,
+        linkedCertificateId: certificate._id,
+        deletedAt: null,
+      }).sort({ date: -1, _id: -1 }),
+      session
+    );
+    if (Array.isArray(linkedExps)) {
+      for (const exp of linkedExps) {
+        if (!reversedIds.has(exp._id.toString())) {
+          reversedIds.add(exp._id.toString());
+          await reverseIncomeExpenditure(exp._id, req.effectiveUserId, session);
+        }
+      }
     }
     await certificate.softDelete(session);
   }, { userId: req.effectiveUserId });
@@ -465,13 +487,64 @@ router.post('/:id/restore', auth, validate({ params: paramsSchema }), asyncHandl
     if (!doc) {
       throw new NotFoundError('Soft-deleted certificate not found');
     }
+    const prevPurchaseId = doc.linkedPurchaseExpenditureId;
+    const prevWithdrawalId = doc.linkedExpenditureId;
+
+    doc.linkedPurchaseExpenditureId = null;
+    if (doc.status === 'withdrawn') {
+      doc.linkedExpenditureId = null;
+    }
     await doc.restore(session);
+
+    // 1. Recreate purchase outflow expenditure
     await createExpenditureFromCertificatePurchase({
       certificate: doc,
       sourceAccount: doc.sourceAccount,
       user: req.effectiveUserId,
       session,
     });
+
+    // 2. AUD2-FUNC-012: Restore all soft-deleted periodic interest payout expenditures chronologically (preserving payoutKey)
+    const excludedIds = [prevPurchaseId, prevWithdrawalId].filter(Boolean);
+    const interestFilter = {
+      user: req.effectiveUserId,
+      linkedCertificateId: doc._id,
+      deletedAt: { $ne: null },
+      ...(excludedIds.length > 0 ? { _id: { $nin: excludedIds } } : {}),
+    };
+    const deletedInterestExps = await withSession(
+      Expenditure.find(interestFilter).sort({ date: 1, _id: 1 }),
+      session
+    );
+    if (Array.isArray(deletedInterestExps)) {
+      for (const exp of deletedInterestExps) {
+        await restoreLinkedBridgeExpenditure(exp, req.effectiveUserId, session);
+      }
+    }
+
+    // 3. AUD2-FUNC-012: Recreate withdrawal payout if restoring a withdrawn certificate
+    if (doc.status === 'withdrawn') {
+      let payoutPiastres = doc.amountInPiastres || toPiastres(doc.amount);
+      let destinationAccount = 'Bank';
+      if (prevWithdrawalId) {
+        const prevWithdrawal = await withSession(
+          Expenditure.findOne({ _id: prevWithdrawalId, user: req.effectiveUserId, deletedAt: { $ne: null } }),
+          session
+        );
+        if (prevWithdrawal) {
+          payoutPiastres = prevWithdrawal.transactionValueInPiastres || toPiastres(prevWithdrawal.transactionValue) || payoutPiastres;
+          destinationAccount = prevWithdrawal.paymentMethod || destinationAccount;
+        }
+      }
+      await createExpenditureFromCertificatePayout(
+        doc,
+        payoutPiastres,
+        destinationAccount,
+        req.effectiveUserId,
+        session
+      );
+    }
+
     return doc;
   }, { userId: req.effectiveUserId });
 

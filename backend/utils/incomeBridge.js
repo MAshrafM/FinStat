@@ -6,7 +6,7 @@ const Certificate = require('../models/Certificate');
 const Trade = require('../models/Trade');
 const Currency = require('../models/Currency');
 const MutualFundTrade = require('../models/MutualFundTrade');
-const { toPiastres } = require('./currencyUtils');
+const { toPiastres, fromPiastres } = require('./currencyUtils');
 const {
   normalizeAccount,
   calculateSignedDeltas,
@@ -380,22 +380,193 @@ const reverseIncomeExpenditure = async (linkedExpenditureId, userId, session = n
 };
 
 /**
- * Synchronizes description/category metadata on a linked expenditure when a paycheck is updated.
+ * Shared internal helper to synchronize a linked bridge Expenditure when its source record changes.
+ * Fast-paths metadata-only updates (description/categories). When any ledger-affecting field
+ * (date, transactionValue, transactionType, paymentMethod) changes, reverts old deltas on
+ * subsequent rows, recomputes runningBalances in integer piastres, saves, and propagates new deltas
+ * inside the caller's transaction session (AUD2-FUNC-004).
  */
-const syncPaycheckExpenditure = async (paycheck, updateData, userId, session = null) => {
-  if (!paycheck?.linkedExpenditureId) return;
+const updateLinkedBridgeExpenditure = async ({
+  expenditureId,
+  userId,
+  fields = {},
+  session = null,
+}) => {
+  if (!expenditureId) return null;
+
+  const findQuery = Expenditure.findOne({ _id: expenditureId, user: userId, deletedAt: null });
+  if (session) findQuery.session(session);
+  const existing = await findQuery;
+  if (!existing) return null;
+
+  const targetDate = fields.date !== undefined && fields.date !== null
+    ? new Date(fields.date)
+    : existing.date;
+  const targetValue = fields.transactionValue !== undefined && fields.transactionValue !== null
+    ? Number(fields.transactionValue)
+    : existing.transactionValue;
+  const targetPiastres = toPiastres(targetValue);
+  const normalizedTargetValue = fromPiastres(targetPiastres);
+  const targetType = fields.transactionType !== undefined && fields.transactionType !== null
+    ? fields.transactionType
+    : existing.transactionType;
+  const targetMethod = fields.paymentMethod !== undefined && fields.paymentMethod !== null
+    ? formatPaymentMethod(fields.paymentMethod)
+    : existing.paymentMethod;
+  const targetDirection = fields.bridgeDirection !== undefined && fields.bridgeDirection !== null
+    ? fields.bridgeDirection
+    : existing.bridgeDirection;
+  const targetDescription = fields.description !== undefined ? fields.description : existing.description;
+  const targetCategories = fields.categories !== undefined ? fields.categories : existing.categories;
+
+  const existingPiastres = existing.transactionValueInPiastres ?? toPiastres(existing.transactionValue);
+  const dateChanged = !Number.isNaN(targetDate.getTime()) &&
+    (!existing.date || targetDate.getTime() !== new Date(existing.date).getTime());
+  const amountChanged = targetPiastres !== existingPiastres;
+  const typeChanged = targetType !== existing.transactionType;
+  const methodChanged = targetMethod !== existing.paymentMethod;
+
+  if (!dateChanged && !amountChanged && !typeChanged && !methodChanged) {
+    const query = Expenditure.updateOne(
+      { _id: existing._id, user: userId },
+      { $set: { description: targetDescription, categories: targetCategories } }
+    );
+    if (session) query.session(session);
+    await query;
+    return existing;
+  }
+
+  // 1. Revert previous transaction deltas on subsequent rows
+  const oldDeltas = calculateSignedDeltas(existing);
+  const revertedOldDeltas = oldDeltas.map(({ account, delta, deltaInPiastres }) => ({
+    account,
+    delta: -delta,
+    deltaInPiastres: -deltaInPiastres,
+  }));
+  await propagateBalanceChanges(userId, revertedOldDeltas, existing.date, existing._id, session);
+
+  // 2. Apply updated fields
+  if (!Number.isNaN(targetDate.getTime())) {
+    existing.date = targetDate;
+  }
+  existing.transactionValue = normalizedTargetValue;
+  existing.transactionValueInPiastres = targetPiastres;
+  existing.transactionType = targetType;
+  existing.paymentMethod = targetMethod;
+  existing.bridgeDirection = targetDirection;
+  existing.description = targetDescription;
+  existing.categories = targetCategories;
+
+  // 3. Recompute baseline balances before new target date & tiebreaker ID
+  const prevBalances = await calculatePreviousBalance(userId, existing.date, existing._id, session);
+
+  // 4. Apply new deltas in integer piastres and derive EGP floats cleanly
+  const newDeltas = calculateSignedDeltas(existing);
+  const updatedRunningBalancesInPiastres = {
+    bank: prevBalances.bankInPiastres,
+    cash: prevBalances.cashInPiastres,
+    prepaid: prevBalances.prepaidInPiastres,
+  };
+  for (const { account, deltaInPiastres } of newDeltas) {
+    updatedRunningBalancesInPiastres[account] =
+      (updatedRunningBalancesInPiastres[account] || 0) + deltaInPiastres;
+  }
+  const updatedRunningBalances = {
+    bank: fromPiastres(updatedRunningBalancesInPiastres.bank),
+    cash: fromPiastres(updatedRunningBalancesInPiastres.cash),
+    prepaid: fromPiastres(updatedRunningBalancesInPiastres.prepaid),
+  };
+
+  existing.runningBalances = updatedRunningBalances;
+  existing.runningBalancesInPiastres = updatedRunningBalancesInPiastres;
+  existing.bank = updatedRunningBalances.bank;
+  existing.cash = updatedRunningBalances.cash;
+  existing.prepaid = updatedRunningBalances.prepaid;
+  existing.bankInPiastres = updatedRunningBalancesInPiastres.bank;
+  existing.cashInPiastres = updatedRunningBalancesInPiastres.cash;
+  existing.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
+
+  await existing.save(session ? { session } : undefined);
+
+  // 5. Propagate new deltas to subsequent rows
+  await propagateBalanceChanges(userId, newDeltas, existing.date, existing._id, session);
+
+  return existing;
+};
+
+/**
+ * Restores a soft-deleted bridge expenditure inside an existing transaction session,
+ * recomputing its own running balances and propagating its deltas to subsequent rows (AUD2-FUNC-012).
+ * Preserves existing fields such as `payoutKey` so scheduled jobs do not double-disburse.
+ */
+const restoreLinkedBridgeExpenditure = async (expenditure, userId, session = null) => {
+  if (!expenditure) return null;
+
+  const deltas = calculateSignedDeltas(expenditure);
+  const prevBalances = await calculatePreviousBalance(userId, expenditure.date, expenditure._id, session);
+
+  const updatedRunningBalancesInPiastres = {
+    bank: prevBalances.bankInPiastres,
+    cash: prevBalances.cashInPiastres,
+    prepaid: prevBalances.prepaidInPiastres,
+  };
+  for (const { account, deltaInPiastres } of deltas) {
+    updatedRunningBalancesInPiastres[account] =
+      (updatedRunningBalancesInPiastres[account] || 0) + deltaInPiastres;
+  }
+  const updatedRunningBalances = {
+    bank: fromPiastres(updatedRunningBalancesInPiastres.bank),
+    cash: fromPiastres(updatedRunningBalancesInPiastres.cash),
+    prepaid: fromPiastres(updatedRunningBalancesInPiastres.prepaid),
+  };
+
+  expenditure.runningBalances = updatedRunningBalances;
+  expenditure.runningBalancesInPiastres = updatedRunningBalancesInPiastres;
+  expenditure.bank = updatedRunningBalances.bank;
+  expenditure.cash = updatedRunningBalances.cash;
+  expenditure.prepaid = updatedRunningBalances.prepaid;
+  expenditure.bankInPiastres = updatedRunningBalancesInPiastres.bank;
+  expenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
+  expenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
+
+  await expenditure.restore(session);
+  await propagateBalanceChanges(userId, deltas, expenditure.date, expenditure._id, session);
+
+  return expenditure;
+};
+
+/**
+ * Synchronizes amount, date, account, and description on a linked expenditure when a paycheck is updated (AUD2-FUNC-004).
+ */
+const syncPaycheckExpenditure = async (paycheck, updateData = {}, userId, session = null) => {
+  if (!paycheck?.linkedExpenditureId) return null;
   const paycheckNote = (updateData.notes !== undefined ? updateData.notes : (paycheck.notes || paycheck.note || '')).trim();
   const period = updateData.period || paycheck.period || 'Salary';
   const description = paycheckNote
     ? `Paycheck Auto-Deposit (${period}) - ${paycheckNote}`
     : `Paycheck Auto-Deposit (${period})`;
 
-  const query = Expenditure.updateOne(
-    { _id: paycheck.linkedExpenditureId, user: userId },
-    { $set: { description, categories: ['Salary & Income'] } }
-  );
-  if (session) query.session(session);
-  await query;
+  const rawNetPay = updateData.netPay !== undefined
+    ? Number(updateData.netPay)
+    : (updateData.amount !== undefined ? Number(updateData.amount) : Number(paycheck.netPay ?? paycheck.amount ?? 0));
+  const targetDate = updateData.payDate || updateData.date || paycheck.payDate || paycheck.date;
+  const targetAccount = updateData.destinationAccount ||
+    (updateData.type === 'Cash' ? 'Cash' : (updateData.type === 'Prepaid' ? 'Prepaid' : undefined));
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: paycheck.linkedExpenditureId,
+    userId,
+    fields: {
+      date: targetDate,
+      transactionValue: rawNetPay,
+      transactionType: 'T',
+      ...(targetAccount ? { paymentMethod: targetAccount } : {}),
+      bridgeDirection: 'inflow',
+      description,
+      categories: ['Salary & Income'],
+    },
+    session,
+  });
 };
 
 
@@ -602,20 +773,36 @@ const reverseTradeExpenditure = async (tradeId, userId, session = null) => {
 };
 
 /**
- * Synchronizes description/broker metadata on a linked expenditure when a trade is updated.
+ * Synchronizes amount, date, type, account, and description on a linked expenditure when a broker trade is updated (AUD2-FUNC-004).
  */
-const syncBrokerTradeExpenditure = async ({ trade, updateData, user, session = null }) => {
-  if (!trade?.linkedExpenditureId) return;
+const syncBrokerTradeExpenditure = async ({ trade, updateData = {}, user, session = null }) => {
+  if (!trade?.linkedExpenditureId) return null;
+  const effectiveType = updateData.type || trade.type;
+  const isTopUp = effectiveType === 'TopUp';
   const broker = updateData.broker || trade.broker || 'Broker';
-  const actionText = (trade.type === 'TopUp' || updateData.type === 'TopUp') ? 'Top-up' : 'Withdrawal';
+  const actionText = isTopUp ? 'Top-up' : 'Withdrawal';
   const description = `Broker ${actionText} (${broker})`;
 
-  const query = Expenditure.updateOne(
-    { _id: trade.linkedExpenditureId, user },
-    { $set: { description, categories: ['Investment'] } }
-  );
-  if (session) query.session(session);
-  await query;
+  const targetValue = updateData.totalValue !== undefined ? Number(updateData.totalValue) : Number(trade.totalValue || 0);
+  const targetDate = updateData.date || trade.date;
+  const targetAccount = isTopUp
+    ? (updateData.sourceAccount || undefined)
+    : (updateData.destinationAccount || undefined);
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: trade.linkedExpenditureId,
+    userId: user,
+    fields: {
+      date: targetDate,
+      transactionValue: targetValue,
+      transactionType: isTopUp ? 'S' : 'T',
+      ...(targetAccount ? { paymentMethod: targetAccount } : {}),
+      bridgeDirection: isTopUp ? 'outflow' : 'inflow',
+      description,
+      categories: ['Investment'],
+    },
+    session,
+  });
 };
 
 
@@ -727,19 +914,32 @@ const reverseCurrencyExpenditure = async (currencyId, userId, session = null) =>
 };
 
 /**
- * Synchronizes description/metadata on a linked expenditure when a currency holding is updated.
+ * Synchronizes amount, date, account, and description on a linked expenditure when a currency holding is updated (AUD2-FUNC-004).
  */
-const syncCurrencyExpenditure = async ({ currency, updateData, user, session = null }) => {
-  if (!currency?.linkedExpenditureId) return;
+const syncCurrencyExpenditure = async ({ currency, updateData = {}, user, session = null }) => {
+  if (!currency?.linkedExpenditureId) return null;
   const name = updateData.name || currency.name || currency.currencyCode || 'FX';
   const description = `Currency Purchase (${name})`;
 
-  const query = Expenditure.updateOne(
-    { _id: currency.linkedExpenditureId, user },
-    { $set: { description, categories: ['Investment'] } }
-  );
-  if (session) query.session(session);
-  await query;
+  const targetValue = updateData.price !== undefined
+    ? Number(updateData.price)
+    : Number(currency.price || 0);
+  const targetDate = updateData.date || currency.date;
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: currency.linkedExpenditureId,
+    userId: user,
+    fields: {
+      date: targetDate,
+      transactionValue: targetValue,
+      transactionType: 'S',
+      ...(updateData.sourceAccount ? { paymentMethod: updateData.sourceAccount } : {}),
+      bridgeDirection: 'outflow',
+      description,
+      categories: ['Investment'],
+    },
+    session,
+  });
 };
 
 
@@ -851,19 +1051,61 @@ const reverseGoldPurchaseExpenditure = async (goldId, userId, session = null) =>
 };
 
 /**
- * Synchronizes description/metadata on a linked expenditure when a gold holding is updated.
+ * Synchronizes amount, date, account, and description on a linked purchase expenditure when a gold holding is updated (AUD2-FUNC-004).
  */
-const syncGoldPurchaseExpenditure = async ({ gold, updateData, user, session = null }) => {
-  if (!gold?.linkedPurchaseExpenditureId) return;
+const syncGoldPurchaseExpenditure = async ({ gold, updateData = {}, user, session = null }) => {
+  if (!gold?.linkedPurchaseExpenditureId) return null;
   const item = updateData.item || gold.item || 'Gold Holding';
   const description = `Gold Purchase (${item})`;
 
-  const query = Expenditure.updateOne(
-    { _id: gold.linkedPurchaseExpenditureId, user },
-    { $set: { description, categories: ['Investment'] } }
-  );
-  if (session) query.session(session);
-  await query;
+  const targetValue = updateData.paid !== undefined ? Number(updateData.paid) : Number(gold.paid || 0);
+  const targetDate = updateData.date || gold.date;
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: gold.linkedPurchaseExpenditureId,
+    userId: user,
+    fields: {
+      date: targetDate,
+      transactionValue: targetValue,
+      transactionType: 'S',
+      ...(updateData.sourceAccount ? { paymentMethod: updateData.sourceAccount } : {}),
+      bridgeDirection: 'outflow',
+      description,
+      categories: ['Investment'],
+    },
+    session,
+  });
+};
+
+/**
+ * Synchronizes amount, date, account, and description on a linked sale expenditure when an already-sold gold holding is updated (AUD2-FUNC-004).
+ */
+const syncGoldSaleExpenditure = async ({ gold, updateData = {}, user, session = null }) => {
+  if (!gold?.linkedExpenditureId) return null;
+  const item = updateData.item || gold.item || `${gold.weight || 0}g Gold`;
+  const description = `Gold Sale Proceeds (${item})`;
+
+  const sellingPrice = updateData.sellingPrice !== undefined
+    ? Number(updateData.sellingPrice)
+    : Number(gold.sellingPrice || 0);
+  const weight = updateData.weight !== undefined ? Number(updateData.weight) : Number(gold.weight || 0);
+  const targetValue = Number((sellingPrice * weight).toFixed(2));
+  const targetDate = updateData.sellingDate || gold.sellingDate || updateData.date || gold.date;
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: gold.linkedExpenditureId,
+    userId: user,
+    fields: {
+      date: targetDate,
+      transactionValue: targetValue,
+      transactionType: 'T',
+      ...(updateData.destinationAccount ? { paymentMethod: updateData.destinationAccount } : {}),
+      bridgeDirection: 'inflow',
+      description,
+      categories: ['Investment Returns'],
+    },
+    session,
+  });
 };
 
 
@@ -1071,19 +1313,32 @@ const reverseCertificatePurchaseExpenditure = async (certificateId, userId, sess
 };
 
 /**
- * Synchronizes description/metadata on a linked expenditure when a certificate is updated.
+ * Synchronizes amount, date, account, and description on a linked purchase expenditure when a certificate is updated (AUD2-FUNC-004).
  */
-const syncCertificatePurchaseExpenditure = async ({ certificate, updateData, user, session = null }) => {
-  if (!certificate?.linkedPurchaseExpenditureId) return;
+const syncCertificatePurchaseExpenditure = async ({ certificate, updateData = {}, user, session = null }) => {
+  if (!certificate?.linkedPurchaseExpenditureId) return null;
   const name = updateData.name || certificate.name || 'CD';
   const description = `Certificate Purchase (${name})`;
 
-  const query = Expenditure.updateOne(
-    { _id: certificate.linkedPurchaseExpenditureId, user },
-    { $set: { description, categories: ['Investment'] } }
-  );
-  if (session) query.session(session);
-  await query;
+  const targetValue = updateData.amount !== undefined
+    ? Number(updateData.amount)
+    : Number(certificate.amount || 0);
+  const targetDate = updateData.startDate || certificate.startDate;
+
+  return updateLinkedBridgeExpenditure({
+    expenditureId: certificate.linkedPurchaseExpenditureId,
+    userId: user,
+    fields: {
+      date: targetDate,
+      transactionValue: targetValue,
+      transactionType: 'S',
+      ...(updateData.sourceAccount ? { paymentMethod: updateData.sourceAccount } : {}),
+      bridgeDirection: 'outflow',
+      description,
+      categories: ['Investment'],
+    },
+    session,
+  });
 };
 
 
@@ -1267,6 +1522,94 @@ const createExpenditureFromMfCoupon = async ({ mfTrade, destinationAccount = 'Ba
 };
 
 /**
+ * Automatically creates a credit Inflow expenditure when mutual fund units are sold (AUD2-FUNC-006).
+ * Inflow credits Bank/Cash (transactionType: 'T', category: 'Investment', bridgeDirection: 'inflow').
+ */
+const createExpenditureFromMfSell = async ({ mfTrade, destinationAccount = 'Bank', user, session = null }) => {
+  if (!isUnifiedCashFlowEnabled() || !mfTrade || mfTrade.type !== 'Sell') {
+    return null;
+  }
+
+  if (mfTrade.linkedExpenditureId) {
+    const existingQuery = Expenditure.findOne({ _id: mfTrade.linkedExpenditureId, deletedAt: null });
+    if (session) existingQuery.session(session);
+    const existing = await existingQuery;
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const rawValue = Number(mfTrade.totalValue) || 0;
+  if (rawValue <= 0) {
+    return null;
+  }
+
+  const userId = user || mfTrade.user;
+  const amountInPiastres = toPiastres(rawValue);
+  const amount = fromPiastres(amountInPiastres);
+
+  const paymentMethod = formatPaymentMethod(destinationAccount || 'Bank');
+  const txDate = new Date(mfTrade.date || Date.now());
+  const prevBalances = await calculatePreviousBalance(userId, txDate, null, session);
+
+  const description = `Mutual Fund Sell: ${mfTrade.name || mfTrade.code || 'Fund'}`;
+
+  const newExpenditure = new Expenditure({
+    user: userId,
+    date: txDate,
+    transactionValue: amount,
+    transactionValueInPiastres: amountInPiastres,
+    transactionType: 'T',
+    paymentMethod,
+    categories: ['Investment'],
+    description,
+    linkedMfTradeId: mfTrade._id,
+    autoGenerated: true,
+    bridgeDirection: 'inflow',
+  });
+
+  const deltas = calculateSignedDeltas(newExpenditure);
+
+  const updatedRunningBalancesInPiastres = {
+    bank: prevBalances.bankInPiastres,
+    cash: prevBalances.cashInPiastres,
+    prepaid: prevBalances.prepaidInPiastres,
+  };
+  for (const { account, deltaInPiastres } of deltas) {
+    updatedRunningBalancesInPiastres[account] =
+      (updatedRunningBalancesInPiastres[account] || 0) + deltaInPiastres;
+  }
+  const updatedRunningBalances = {
+    bank: fromPiastres(updatedRunningBalancesInPiastres.bank),
+    cash: fromPiastres(updatedRunningBalancesInPiastres.cash),
+    prepaid: fromPiastres(updatedRunningBalancesInPiastres.prepaid),
+  };
+
+  newExpenditure.runningBalances = updatedRunningBalances;
+  newExpenditure.runningBalancesInPiastres = updatedRunningBalancesInPiastres;
+  newExpenditure.bank = updatedRunningBalances.bank;
+  newExpenditure.cash = updatedRunningBalances.cash;
+  newExpenditure.prepaid = updatedRunningBalances.prepaid;
+  newExpenditure.bankInPiastres = updatedRunningBalancesInPiastres.bank;
+  newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
+  newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
+
+  await newExpenditure.save(session ? { session } : undefined);
+
+  const updateMfQuery = MutualFundTrade.updateOne(
+    { _id: mfTrade._id },
+    { $set: { linkedExpenditureId: newExpenditure._id } }
+  );
+  if (session) updateMfQuery.session(session);
+  await updateMfQuery;
+  mfTrade.linkedExpenditureId = newExpenditure._id;
+
+  await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
+
+  return newExpenditure;
+};
+
+/**
  * Cascades reversal for a mutual fund trade's linked expenditure.
  */
 const reverseMfTradeExpenditure = async (tradeId, userId, session = null) => {
@@ -1279,7 +1622,7 @@ const reverseMfTradeExpenditure = async (tradeId, userId, session = null) => {
 };
 
 /**
- * Synchronizes description/metadata on a linked expenditure when a mutual fund trade is updated.
+ * Synchronizes amount, date, type, account, and description on a linked expenditure when a mutual fund trade is updated (AUD2-FUNC-004, AUD2-FUNC-006).
  */
 const syncMfTradeExpenditure = async ({ mfTrade, updateData = {}, sourceAccount, destinationAccount, user, session = null }) => {
   if (!mfTrade?.linkedExpenditureId) {
@@ -1289,23 +1632,48 @@ const syncMfTradeExpenditure = async ({ mfTrade, updateData = {}, sourceAccount,
     if (mfTrade.type === 'Buy') {
       return createExpenditureFromMfBuy({ mfTrade, sourceAccount, user, session });
     }
+    if (mfTrade.type === 'Sell') {
+      return createExpenditureFromMfSell({ mfTrade, destinationAccount, user, session });
+    }
     return null;
   }
 
   if (mfTrade.type === 'Coupon' && mfTrade.autoReinvest === true) {
-    return reverseMfTradeExpenditure(mfTrade._id, user, session);
+    await reverseMfTradeExpenditure(mfTrade._id, user, session);
+    const clearQuery = MutualFundTrade.updateOne(
+      { _id: mfTrade._id },
+      { $set: { linkedExpenditureId: null } }
+    );
+    if (session) clearQuery.session(session);
+    await clearQuery;
+    mfTrade.linkedExpenditureId = null;
+    return null;
   }
 
-  const prefix = mfTrade.type === 'Buy' ? 'Mutual Fund Buy' : 'Mutual Fund Coupon';
+  const isBuy = mfTrade.type === 'Buy';
+  const prefix = isBuy
+    ? 'Mutual Fund Buy'
+    : (mfTrade.type === 'Sell' ? 'Mutual Fund Sell' : 'Mutual Fund Coupon');
   const name = updateData.name || mfTrade.name || mfTrade.code || 'Fund';
   const description = `${prefix}: ${name}`;
+  const targetValue = updateData.totalValue !== undefined ? Number(updateData.totalValue) : Number(mfTrade.totalValue || 0);
+  const targetDate = updateData.date || mfTrade.date;
+  const targetAccount = isBuy ? sourceAccount : destinationAccount;
 
-  const query = Expenditure.updateOne(
-    { _id: mfTrade.linkedExpenditureId, user },
-    { $set: { description, categories: ['Investment'] } }
-  );
-  if (session) query.session(session);
-  await query;
+  return updateLinkedBridgeExpenditure({
+    expenditureId: mfTrade.linkedExpenditureId,
+    userId: user,
+    fields: {
+      date: targetDate,
+      transactionValue: targetValue,
+      transactionType: isBuy ? 'S' : 'T',
+      ...(targetAccount ? { paymentMethod: targetAccount } : {}),
+      bridgeDirection: isBuy ? 'outflow' : 'inflow',
+      description,
+      categories: ['Investment'],
+    },
+    session,
+  });
 };
 
 
@@ -1347,13 +1715,17 @@ module.exports = {
   createExpenditureFromGoldPurchase,
   reverseGoldPurchaseExpenditure,
   syncGoldPurchaseExpenditure,
+  syncGoldSaleExpenditure,
   createExpenditureFromCertificatePurchase,
   createExpenditureFromCertificateInterest,
   reverseCertificatePurchaseExpenditure,
   syncCertificatePurchaseExpenditure,
   createExpenditureFromMfBuy,
+  createExpenditureFromMfSell,
   createExpenditureFromMfCoupon,
   reverseMfTradeExpenditure,
   syncMfTradeExpenditure,
+  updateLinkedBridgeExpenditure,
+  restoreLinkedBridgeExpenditure,
   isBridgeRecord,
 };

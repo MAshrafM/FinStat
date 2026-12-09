@@ -9,7 +9,7 @@ const {
   propagateBalanceChanges,
   executeInTransaction,
 } = require('../utils/ledgerHelpers');
-const { toPiastres } = require('../utils/currencyUtils');
+const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { evaluateRules } = require('../utils/ruleEngine');
 const { validateSplits } = require('../utils/splitValidator');
 const { resolveExchangeRate } = require('../utils/exchangeRateResolver');
@@ -721,6 +721,13 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     throw new NotFoundError('Expenditure not found');
   }
 
+  // AUD2-FUNC-004: Block direct user edits to auto-generated bridge expenditures
+  if (isBridgeRecord(existingExpenditure)) {
+    throw new BadRequestError(
+      'Cannot edit auto-generated bridge transactions directly. Please update the source record (paycheck, trade, gold, certificate, currency, or mutual fund).'
+    );
+  }
+
   // AUD2-FUNC-022: Reject self-transfers when effective fromAccount === toAccount
   const effectiveFrom = data.fromAccount !== undefined ? data.fromAccount : existingExpenditure.fromAccount;
   const effectiveTo = data.toAccount !== undefined ? data.toAccount : existingExpenditure.toAccount;
@@ -809,6 +816,12 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
         }
       } else {
         existingExpenditure.splits = [];
+      }
+    } else if (Array.isArray(existingExpenditure.splits) && existingExpenditure.splits.length > 0) {
+      // AUD2-FUNC-019: Re-validate existing splits when transactionValue changes without passing data.splits
+      const splitValidation = validateSplits(targetValue, existingExpenditure.splits);
+      if (!splitValidation.isValid) {
+        throw new BadRequestError(splitValidation.error);
       }
     }
 
@@ -941,6 +954,39 @@ const restoreExpenditure = async ({ userId, id, canModify }) => {
   await executeInTransaction(async (session) => {
     const deltas = calculateSignedDeltas(expenditure);
 
+    // AUD2-FUNC-012: Recompute restored row's own running balances from preceding active row
+    const prevBalances = await calculatePreviousBalance(
+      expenditure.user,
+      expenditure.date,
+      expenditure._id,
+      session
+    );
+    const updatedRunningBalancesInPiastres = {
+      bank: prevBalances.bankInPiastres,
+      cash: prevBalances.cashInPiastres,
+      prepaid: prevBalances.prepaidInPiastres,
+    };
+    for (const { account, deltaInPiastres } of deltas) {
+      updatedRunningBalancesInPiastres[account] =
+        (updatedRunningBalancesInPiastres[account] || 0) + deltaInPiastres;
+    }
+    const updatedRunningBalances = {
+      bank: fromPiastres(updatedRunningBalancesInPiastres.bank),
+      cash: fromPiastres(updatedRunningBalancesInPiastres.cash),
+      prepaid: fromPiastres(updatedRunningBalancesInPiastres.prepaid),
+    };
+
+    expenditure.runningBalances = updatedRunningBalances;
+    expenditure.runningBalancesInPiastres = updatedRunningBalancesInPiastres;
+    expenditure.bank = updatedRunningBalances.bank;
+    expenditure.cash = updatedRunningBalances.cash;
+    expenditure.prepaid = updatedRunningBalances.prepaid;
+    expenditure.bankInPiastres = updatedRunningBalancesInPiastres.bank;
+    expenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
+    expenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
+
+    await expenditure.restore(session);
+
     await propagateBalanceChanges(
       expenditure.user,
       deltas,
@@ -948,8 +994,6 @@ const restoreExpenditure = async ({ userId, id, canModify }) => {
       expenditure._id,
       session
     );
-
-    await expenditure.restore(session);
   }, { userId });
 
   return { msg: 'Expenditure restored successfully', expenditure };
