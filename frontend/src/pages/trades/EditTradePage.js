@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { getTradeById, updateTrade } from '../../services/tradeService';
 import TradeForm from './TradeForm';
 import { useToast } from '../../context/ToastContext';
+import { extractApiError, shouldShowErrorToast } from '../../utils/errorHelpers';
 import { Loading } from '../../components/ui';
 
 const EditTradePage = () => {
@@ -24,8 +25,10 @@ const EditTradePage = () => {
       await updateTrade(id, formData);
       navigate('/trades');
     } catch (err) {
-      console.error("Failed to update trade:", err);
-      if (notify) notify(err.response?.data?.message || err.message || 'Error updating trade', 'error');
+      console.error('Failed to update trade:', err);
+      if (notify && shouldShowErrorToast(err)) {
+        notify(extractApiError(err) || 'Error updating trade. Please try again.', 'error');
+      }
     }
   };
 

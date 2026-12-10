@@ -286,7 +286,19 @@ async function gracefulShutdown(signal, options = {}) {
   }
 }
 
-// Attach process signal listeners in standalone mode
+// Attach process signal and uncaught error listeners (Phase A2-5a: AUD2-BE-003)
+if (process.env.NODE_ENV !== 'test') {
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ err: reason }, 'Unhandled Promise Rejection');
+  });
+  process.on('uncaughtException', (err) => {
+    logger.fatal({ err }, 'Uncaught Exception');
+    if (!process.env.VERCEL) {
+      process.exit(1);
+    }
+  });
+}
+
 if (require.main === module && process.env.NODE_ENV !== 'test') {
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));

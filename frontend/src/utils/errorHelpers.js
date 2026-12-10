@@ -107,3 +107,27 @@ export const handleAuthError = (error, showToast) => {
 
   return false;
 };
+
+/**
+ * Returns true if an error represents a caller-initiated request cancellation.
+ * @param {any} error
+ * @returns {boolean}
+ */
+export const isAbortedError = (error) =>
+  Boolean(error && (error.isAborted === true || error.category === 'aborted'));
+
+/**
+ * Single-responsibility toast guard for page/component catch blocks (Phase A2-5a: AUD2-ERR-003).
+ * Returns false when the request was silently aborted, routed to ConnectionContext (network outage),
+ * or already toasted by apiClient (error.toastShown === true).
+ *
+ * @param {any} error
+ * @returns {boolean}
+ */
+export const shouldShowErrorToast = (error) => {
+  if (!error) return false;
+  if (error.isAborted || error.category === 'aborted') return false;
+  if (error.category === 'network' || error.isNetworkError || error.status === 0) return false;
+  if (error.toastShown) return false;
+  return true;
+};

@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import Modal from '../../components/Modal';
 import { createCard } from '../../services/creditCardService';
+import { extractApiError } from '../../utils/errorHelpers';
 import useSubmitGuard from '../../hooks/useSubmitGuard';
 
 const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
@@ -42,7 +43,7 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
         onClose();
       });
     } catch (err) {
-      setError('Failed to create card. Please check the console.');
+      setError(extractApiError(err) || 'Failed to create card. Please review your details and try again.');
       console.error(err);
     }
   };

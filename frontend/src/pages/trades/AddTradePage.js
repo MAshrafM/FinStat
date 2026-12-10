@@ -3,6 +3,7 @@ import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { createTrade } from '../../services/tradeService';
 import { useToast } from '../../context/ToastContext';
+import { extractApiError, shouldShowErrorToast } from '../../utils/errorHelpers';
 import TradeForm from './TradeForm';
 
 const AddTradePage = () => {
@@ -24,8 +25,10 @@ const AddTradePage = () => {
       if (notify) notify('Trade created successfully!', 'success');
       navigate('/trades');
     } catch (err) {
-      console.error("Failed to create trade:", err);
-      if (notify) notify(err.response?.data?.message || err.message || 'Error creating trade. See console for details.', 'error');
+      console.error('Failed to create trade:', err);
+      if (notify && shouldShowErrorToast(err)) {
+        notify(extractApiError(err) || 'Failed to create trade. Please try again.', 'error');
+      }
     }
   };
 

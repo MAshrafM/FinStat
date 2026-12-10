@@ -3,16 +3,51 @@ import { extractApiError, clearStaleToken } from '../utils/errorHelpers';
 import { BASE_API_URL } from '../config/api';
 
 /**
- * Custom error class representing API failures.
+ * Classifies an API failure into FinStat's canonical error taxonomy (Phase A2-5a).
+ *
+ * @param {number} status
+ * @param {any} data
+ * @param {{ isNetworkError?: boolean, isTimeout?: boolean, isAborted?: boolean }} [flags]
+ * @returns {'validation'|'business'|'auth'|'server'|'network'|'timeout'|'aborted'}
+ */
+export const classifyErrorCategory = (
+  status,
+  data,
+  { isNetworkError = false, isTimeout = false, isAborted = false } = {}
+) => {
+  if (isAborted) return 'aborted';
+  if (isTimeout || status === 408) return 'timeout';
+  if (isNetworkError || status === 0) return 'network';
+  if (status === 401 || status === 403) return 'auth';
+  if ((status === 400 || status === 422) && Array.isArray(data?.errors) && data.errors.length > 0) {
+    return 'validation';
+  }
+  if (status >= 400 && status < 500) return 'business';
+  return 'server';
+};
+
+/**
+ * Custom error class representing structured API failures.
  */
 export class ApiError extends Error {
-  constructor(message, status = 500, data = null, isNetworkError = false) {
+  constructor(message, status = 500, data = null, isNetworkError = false, meta = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
     this.response = { status, data };
     this.isNetworkError = isNetworkError;
+    this.isAborted = Boolean(meta.isAborted);
+    this.isTimeout = Boolean(meta.isTimeout || status === 408);
+    this.category =
+      meta.category ||
+      classifyErrorCategory(status, data, {
+        isNetworkError,
+        isTimeout: this.isTimeout,
+        isAborted: this.isAborted,
+      });
+    this.requestId = meta.requestId || data?.requestId || null;
+    this.toastShown = Boolean(meta.toastShown);
   }
 }
 
@@ -35,12 +70,25 @@ export const dispatchToast = (message, type = 'error') => {
     if (typeof window.__showToast === 'function') {
       try {
         window.__showToast(message, type);
-      } catch (e) {
+      } catch (_e) {
         // Ignore fallback errors
       }
     }
   }
 };
+
+const dispatchConnectionEvent = (eventName, detail = {}) => {
+  if (typeof window !== 'undefined' && window.dispatchEvent) {
+    window.dispatchEvent(new CustomEvent(eventName, { detail }));
+  }
+};
+
+const AUTH_ENDPOINT_REGEX =
+  /\/auth\/(login|register|refresh|logout|verify-2fa|forgot-password|reset-password)(\/|\?|$)/i;
+
+const TRANSIENT_GET_RETRY_STATUSES = new Set([502, 503, 504]);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let isRefreshing = false;
 let refreshSubscribers = [];
@@ -108,18 +156,9 @@ const refreshAccessToken = async () => {
 };
 
 /**
- * Core API request handler with timeout, auth headers, automatic 401 refresh interceptor,
- * and error handling.
- *
- * @param {string} url - API endpoint URL
- * @param {Object} [options={}] - Request options
- * @param {string} [options.method='GET'] - HTTP method
- * @param {Object} [options.headers] - Extra request headers
- * @param {any} [options.body] - Request body
- * @param {number} [options.timeout=30000] - Request timeout in milliseconds
- * @param {boolean} [options.suppressToast=false] - If true, skips error toast
- * @param {boolean} [options._retry=false] - Internal flag to prevent infinite refresh loops
- * @returns {Promise<any>} Resolves with response data
+ * Core API request handler with caller AbortSignal composition, timeout,
+ * auth 401 single-flight refresh, safe GET-only transient retry, error taxonomy,
+ * connection status signaling, and single-responsibility toast policy.
  */
 export const apiRequest = async (url, options = {}) => {
   const {
@@ -128,10 +167,23 @@ export const apiRequest = async (url, options = {}) => {
     body,
     timeout = 30000,
     suppressToast = false,
+    signal: callerSignal,
+    retry = true,
     _retry = false,
+    _getRetryCount = 0,
     ...restOptions
   } = options;
 
+  // Immediate check for already-aborted caller signal (prevents issuing fetch)
+  if (callerSignal && callerSignal.aborted) {
+    throw new ApiError('Request was cancelled', 0, null, false, {
+      category: 'aborted',
+      isAborted: true,
+      toastShown: false,
+    });
+  }
+
+  const normalizedMethod = String(method || 'GET').toUpperCase();
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
 
   const finalHeaders = {
@@ -139,13 +191,6 @@ export const apiRequest = async (url, options = {}) => {
     ...(token ? { 'x-auth-token': token } : {}),
     ...headers,
   };
-
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller
-    ? setTimeout(() => {
-        controller.abort();
-      }, timeout)
-    : null;
 
   let targetUrl = url;
   if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
@@ -158,25 +203,71 @@ export const apiRequest = async (url, options = {}) => {
     }
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  let abortedByCaller = false;
+
+  const onCallerAbort = () => {
+    abortedByCaller = true;
+    if (controller) controller.abort();
+  };
+
+  if (callerSignal && typeof callerSignal.addEventListener === 'function') {
+    callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  const timeoutId = controller
+    ? setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeout)
+    : null;
+
+  const cleanupSignals = () => {
+    if (timeoutId) clearTimeout(timeoutId);
+    if (callerSignal && typeof callerSignal.removeEventListener === 'function') {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  };
+
   try {
     const response = await fetch(targetUrl, {
-      method,
+      ...restOptions,
+      method: normalizedMethod,
       headers: finalHeaders,
       body: body !== undefined && typeof body !== 'string' ? JSON.stringify(body) : body,
       credentials: 'include',
       signal: controller ? controller.signal : undefined,
-      ...restOptions,
     });
 
-    if (timeoutId) clearTimeout(timeoutId);
+    cleanupSignals();
+
+    // Safe single auto-retry (with jitter) for idempotent GET requests on transient 502/503/504
+    if (
+      normalizedMethod === 'GET' &&
+      retry !== false &&
+      _getRetryCount < 1 &&
+      TRANSIENT_GET_RETRY_STATUSES.has(response.status)
+    ) {
+      const jitterMs =
+        process.env.NODE_ENV === 'test' ? 10 : 200 + Math.floor(Math.random() * 200);
+      await sleep(jitterMs);
+      return apiRequest(url, {
+        ...options,
+        _getRetryCount: _getRetryCount + 1,
+      });
+    }
+
+    const requestId = response.headers?.get?.('x-request-id') || null;
 
     // Handle 204 No Content
     if (response.status === 204) {
+      dispatchConnectionEvent('app:connection-restored');
       return { success: true };
     }
 
     let data;
-    const contentType = response.headers?.get('content-type') || '';
+    const contentType = response.headers?.get?.('content-type') || '';
     if (contentType.includes('application/json')) {
       data = await response.json();
     } else {
@@ -188,11 +279,8 @@ export const apiRequest = async (url, options = {}) => {
       }
     }
 
-    // Handle 401 Unauthorized with token refresh (if not an auth login/refresh/logout endpoint itself)
-    const isAuthEndpoint =
-      url.includes('/auth/login') ||
-      url.includes('/auth/refresh') ||
-      url.includes('/auth/logout');
+    // Match against normalized targetUrl so relative/absolute auth paths are handled uniformly
+    const isAuthEndpoint = AUTH_ENDPOINT_REGEX.test(targetUrl);
 
     if (response.status === 401 && !isAuthEndpoint && !_retry) {
       if (!isRefreshing) {
@@ -201,7 +289,6 @@ export const apiRequest = async (url, options = {}) => {
           const newToken = await refreshAccessToken();
           isRefreshing = false;
           onTokenRefreshed(newToken);
-          // Retry current request with new token
           return apiRequest(url, {
             ...options,
             _retry: true,
@@ -211,18 +298,24 @@ export const apiRequest = async (url, options = {}) => {
               Authorization: `Bearer ${newToken}`,
             },
           });
-        } catch (refreshErr) {
+        } catch (_refreshErr) {
           isRefreshing = false;
           const userFriendlyMessage = 'Your session has expired. Please log in again.';
-          const refreshError = Object.assign(new ApiError(userFriendlyMessage, 401, data), {
-            isRefreshFailure: true,
-          });
+          const emittedToast = !suppressToast;
+          const refreshError = Object.assign(
+            new ApiError(userFriendlyMessage, 401, data, false, {
+              category: 'auth',
+              requestId,
+              toastShown: emittedToast,
+            }),
+            { isRefreshFailure: true }
+          );
           onTokenRefreshFailed(refreshError);
           clearStaleToken();
           if (typeof window !== 'undefined' && window.dispatchEvent) {
             window.dispatchEvent(new CustomEvent('app:auth-change', { detail: { user: null } }));
           }
-          if (!suppressToast) {
+          if (emittedToast) {
             dispatchToast(userFriendlyMessage, 'warning');
           }
           if (
@@ -240,7 +333,6 @@ export const apiRequest = async (url, options = {}) => {
           isRefreshing = false;
         }
       } else {
-        // Wait for token refresh to resolve or reject cleanly
         return new Promise((resolve, reject) => {
           subscribeTokenRefresh(
             (newToken) => {
@@ -274,33 +366,65 @@ export const apiRequest = async (url, options = {}) => {
         userFriendlyMessage = 'Your session has expired. Please log in again.';
       }
 
-      if (!suppressToast) {
+      const category = classifyErrorCategory(status, data);
+      // Validation errors are rendered inline by forms — never auto-toasted
+      const shouldToast = !suppressToast && category !== 'validation';
+
+      if (shouldToast) {
         dispatchToast(userFriendlyMessage, status === 401 ? 'warning' : 'error');
       }
 
-      throw new ApiError(userFriendlyMessage, status, data);
+      throw new ApiError(userFriendlyMessage, status, data, false, {
+        category,
+        requestId,
+        toastShown: shouldToast,
+      });
     }
 
+    dispatchConnectionEvent('app:connection-restored');
     return data;
   } catch (error) {
-    if (timeoutId) clearTimeout(timeoutId);
+    cleanupSignals();
 
-    // If it's already our structured ApiError, rethrow
     if (error instanceof ApiError) {
       throw error;
     }
 
-    // Distinguish Timeout vs Network Error
-    let isTimeout = error.name === 'AbortError' || error.name === 'TimeoutError';
-    let errorMessage = isTimeout
-      ? 'Request timed out – please try again.'
-      : 'Unable to connect to the server. Please check your internet connection.';
-
-    if (!suppressToast) {
-      dispatchToast(errorMessage, 'error');
+    // Caller-initiated abort: silent cancellation, zero toast
+    if (abortedByCaller || (callerSignal && callerSignal.aborted)) {
+      throw new ApiError('Request was cancelled', 0, null, false, {
+        category: 'aborted',
+        isAborted: true,
+        toastShown: false,
+      });
     }
 
-    throw new ApiError(errorMessage, isTimeout ? 408 : 0, null, !isTimeout);
+    // Internal timeout vs network outage
+    const isTimeout = timedOut || error.name === 'TimeoutError';
+    if (isTimeout) {
+      const isWriteMethod = normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD';
+      const timeoutMessage = isWriteMethod
+        ? 'The request timed out — please check your log before retrying to avoid duplicate entries.'
+        : 'Request timed out – please try again.';
+      const shouldToast = !suppressToast;
+      if (shouldToast) {
+        dispatchToast(timeoutMessage, 'warning');
+      }
+      throw new ApiError(timeoutMessage, 408, null, false, {
+        category: 'timeout',
+        isTimeout: true,
+        toastShown: shouldToast,
+      });
+    }
+
+    // Network / offline failure: zero per-request toasts; route exclusively to ConnectionContext
+    const networkMessage =
+      'Unable to connect to the server. Please check your internet connection.';
+    dispatchConnectionEvent('app:connection-degraded', { reason: 'network' });
+    throw new ApiError(networkMessage, 0, null, true, {
+      category: 'network',
+      toastShown: false,
+    });
   }
 };
 

@@ -152,4 +152,51 @@ describe('Centralized Error Handler Middleware (Unit Tests)', () => {
     errorHandler(boundaryErr, req, res, next);
     expect(res.status).toHaveBeenCalledWith(400);
   });
+
+  it('T1 (Phase A2-5a): should classify entity.parse.failed (400), entity.too.large (413), and BSONError (400)', () => {
+    const parseErr = Object.assign(new SyntaxError('Unexpected token } in JSON'), {
+      type: 'entity.parse.failed',
+      status: 400,
+      body: '{invalid',
+    });
+    errorHandler(parseErr, req, res, next);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 400,
+        message: 'Malformed JSON payload in request body',
+      })
+    );
+
+    res.status.mockClear();
+    res.json.mockClear();
+    const tooLargeErr = Object.assign(new Error('request entity too large'), {
+      type: 'entity.too.large',
+      status: 413,
+    });
+    errorHandler(tooLargeErr, req, res, next);
+    expect(res.status).toHaveBeenCalledWith(413);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 413,
+      })
+    );
+
+    res.status.mockClear();
+    res.json.mockClear();
+    const bsonErr = Object.assign(new Error('input must be a 24 character hex string'), {
+      name: 'BSONError',
+    });
+    errorHandler(bsonErr, req, res, next);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 400,
+        message: 'Invalid identifier format',
+      })
+    );
+  });
 });
