@@ -77,7 +77,15 @@ export const dispatchToast = (message, type = 'error') => {
   }
 };
 
+let isConnectionDegraded = false;
+
 const dispatchConnectionEvent = (eventName, detail = {}) => {
+  if (eventName === 'app:connection-degraded') {
+    isConnectionDegraded = true;
+  } else if (eventName === 'app:connection-restored') {
+    if (!isConnectionDegraded) return;
+    isConnectionDegraded = false;
+  }
   if (typeof window !== 'undefined' && window.dispatchEvent) {
     window.dispatchEvent(new CustomEvent(eventName, { detail }));
   }
@@ -399,8 +407,11 @@ export const apiRequest = async (url, options = {}) => {
       });
     }
 
-    // Internal timeout vs network outage
-    const isTimeout = timedOut || error.name === 'TimeoutError';
+    // Internal timeout (or unattributed AbortError when no callerSignal was supplied) vs network outage
+    const isTimeout =
+      timedOut ||
+      error.name === 'TimeoutError' ||
+      (error.name === 'AbortError' && !callerSignal);
     if (isTimeout) {
       const isWriteMethod = normalizedMethod !== 'GET' && normalizedMethod !== 'HEAD';
       const timeoutMessage = isWriteMethod
@@ -408,7 +419,7 @@ export const apiRequest = async (url, options = {}) => {
         : 'Request timed out – please try again.';
       const shouldToast = !suppressToast;
       if (shouldToast) {
-        dispatchToast(timeoutMessage, 'warning');
+        dispatchToast(timeoutMessage, isWriteMethod ? 'warning' : 'error');
       }
       throw new ApiError(timeoutMessage, 408, null, false, {
         category: 'timeout',

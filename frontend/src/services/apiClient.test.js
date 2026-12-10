@@ -32,16 +32,16 @@ describe('apiClient Unit Tests', () => {
       json: async () => errorPayload,
     });
 
-    await expect(apiRequest('/api/test')).rejects.toThrow('Description cannot be empty');
+    await expect(apiRequest('/api/test')).rejects.toMatchObject({
+      message: 'Description cannot be empty',
+      status: 400,
+      category: 'validation',
+      toastShown: false,
+    });
 
-    expect(dispatchEventSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'app:toast',
-        detail: {
-          message: 'Description cannot be empty',
-          type: 'error',
-        },
-      })
+    // Validation errors are rendered inline by forms — never auto-toasted (Phase A2-5a)
+    expect(dispatchEventSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'app:toast' })
     );
   });
 
@@ -68,18 +68,22 @@ describe('apiClient Unit Tests', () => {
   it('should handle network error (Failed to fetch) gracefully', async () => {
     global.fetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 
-    await expect(apiRequest('/api/test')).rejects.toThrow(
-      'Unable to connect to the server. Please check your internet connection.'
-    );
+    await expect(apiRequest('/api/test')).rejects.toMatchObject({
+      message: 'Unable to connect to the server. Please check your internet connection.',
+      status: 0,
+      category: 'network',
+      isNetworkError: true,
+      toastShown: false,
+    });
 
+    // Network errors route to ConnectionContext instead of stacking error toasts (Phase A2-5a)
     expect(dispatchEventSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: 'app:toast',
-        detail: {
-          message: 'Unable to connect to the server. Please check your internet connection.',
-          type: 'error',
-        },
+        type: 'app:connection-degraded',
       })
+    );
+    expect(dispatchEventSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'app:toast' })
     );
   });
 
@@ -115,6 +119,8 @@ describe('apiClient Unit Tests', () => {
 
     const result = await apiRequest('/api/test');
     expect(result).toEqual(successData);
-    expect(dispatchEventSpy).not.toHaveBeenCalled();
+    expect(dispatchEventSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'app:toast' })
+    );
   });
 });

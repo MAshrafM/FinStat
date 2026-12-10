@@ -19,13 +19,22 @@ jest.mock('./pages/analysis/PayrollAnalyticsPage', () => () => <div data-testid=
 jest.mock('./pages/salary/PayrollRulesHub', () => () => <div data-testid="payroll-rules-hub">Payroll Rules Hub</div>);
 
 describe('Step 5B.2: [AUD-TEST-002] Frontend App Route Guards & Role Access Controls', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     localStorage.clear();
     jest.clearAllMocks();
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ({}),
+    });
   });
 
   afterEach(() => {
     localStorage.clear();
+    global.fetch = originalFetch;
   });
 
   const seedAuth = (role = 'manager', username = 'testuser') => {
