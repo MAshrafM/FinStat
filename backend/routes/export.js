@@ -1,10 +1,10 @@
 // backend/routes/export.js
 const express = require('express');
 const router = express.Router();
-const rateLimit = require('express-rate-limit');
 
 const MAX_EXPORT_ROWS = parseInt(process.env.MAX_EXPORT_ROWS, 10) || 10000;
 const auth = require('../middleware/auth');
+const { exportRateLimiter } = require('../middleware/rateLimiter');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../utils/asyncHandler');
 const { getValidated } = require('../utils/requestHelpers');
@@ -20,23 +20,6 @@ const Paycheck = require('../models/Paycheck');
 const MutualFundTrade = require('../models/MutualFundTrade');
 const Gold = require('../models/Gold');
 const Certificate = require('../models/Certificate');
-
-/**
- * Bulk Export Rate Limiter:
- * Max 5 exports per 15 minutes per authenticated user.
- */
-const exportRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5,
-  keyGenerator: (req) => (req.user && req.user.id ? req.user.id : req.ip),
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: { keyGeneratorIpFallback: false },
-  message: {
-    error: 'Too many export requests. Please wait 15 minutes before exporting again.',
-  },
-  skip: () => process.env.DISABLE_RATE_LIMIT === 'true',
-});
 
 const FORMULA_TRIGGER_REGEX = /^\s*[=+\-@\t\r\n]/;
 

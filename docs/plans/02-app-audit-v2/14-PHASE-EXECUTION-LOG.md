@@ -4,6 +4,23 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-1e` — Distributed Rate Limiter (Mongoose TTL Store) & Global API Limiter
+
+- **Date**: 2026-12-10
+- **Branch**: `phase-a2-1e-distributed-ratelimit`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-10-phase-a2-1e-distributed-rate-limiter.md`](./plans/2026-12-10-phase-a2-1e-distributed-rate-limiter.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge)
+
+### Scope Delivered (`AUD2-SEC-006`)
+1. **Mongoose TTL Rate-Limit Model & Store (`backend/models/RateLimitEntry.js`, `backend/utils/mongooseRateLimitStore.js`)**: Custom `express-rate-limit` v8 `Store` (`localKeys = false`) reusing the active Mongoose connection with `{ key: 1 }` unique + `{ expiresAt: 1 }` TTL (`expireAfterSeconds: 0`) indexes, atomic active-bucket `$inc`, cold/expired-bucket upsert with `E11000` single-retry, `{ totalHits: { $gt: 0 } }` guard in `decrement()`, and structured `pino` `logger.warn` on store failure.
+2. **Centralized Limiters & Global `/api` Limiter (`backend/middleware/rateLimiter.js`, `backend/routes/export.js`, `backend/server.js`, `backend/config/envValidator.js`)**: Centralized `authRateLimiter` (`rl:auth:`), `exportRateLimiter` (`rl:export:`), and new `globalApiRateLimiter` (`rl:global:`, `120 req/min` in production, `/api/health` exempted) with `passOnStoreError: true` and Zod-validated env vars (`RATE_LIMIT_STORE`, `GLOBAL_RATE_LIMIT_MAX`, `GLOBAL_RATE_LIMIT_WINDOW_MS`, `ENABLE_GLOBAL_RATE_LIMIT`, `DISABLE_RATE_LIMIT`).
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`npx eslint --max-warnings=0`)**: Passed with **0 errors, 0 warnings** across all 8 touched and new backend `.js` files.
+- **Backend Jest (`--runInBand`, 6 suites)**: **6/6 suites passed, 47/47 tests passed** (`mongooseRateLimitStore`, `distributedRateLimiter`, `exportRateLimiting`, `authHardening`, `healthAndShutdown`, `indexPrepAndSync`).
+
+---
+
 ## Phase `A2-4b` — Index Pruning, Piastre Backfill, N+1 Batching, Zod Hardening & Dashboard Summary API
 
 - **Date**: 2026-12-09

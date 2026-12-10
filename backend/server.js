@@ -16,6 +16,7 @@ const connectDB = require('./config/db'); // Import the DB connection function
 const { verifyTransactionSupport } = require('./config/verifyTransactionSupport');
 const errorHandler = require('./middleware/errorHandler');
 const ensureDbConnection = require('./middleware/ensureDbConnection');
+const { globalApiRateLimiter } = require('./middleware/rateLimiter');
 const { NotFoundError } = require('./utils/errors');
 const { seedDefaultTaxAndInsurance } = require('./utils/seedTaxAndInsurance');
 const { corsOptions } = require('./utils/originValidator');
@@ -75,6 +76,8 @@ app.get('/', (req, res) => res.send('API Running'));
 
 // Ensure active MongoDB connection before executing /api/* routes (exempts /api/health)
 app.use('/api', ensureDbConnection);
+// Baseline global API rate limiter in production (exempts /api/health, fails open on store error)
+app.use('/api', globalApiRateLimiter);
 
 // ROUTES
 app.use('/api/users', require('./routes/users'));
