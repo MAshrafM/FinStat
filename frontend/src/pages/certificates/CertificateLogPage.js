@@ -10,6 +10,7 @@ import {
 import { formatDate, formatCurrency } from '../../utils/formatters';
 import { useCertData } from '../../context/CertContext';
 import { useToast } from '../../context/ToastContext';
+import { shouldShowErrorToast } from '../../utils/errorHelpers';
 import {
     FaEdit,
     FaTrash,
@@ -238,7 +239,9 @@ const CertificateLogPage = () => {
             }
         } catch (err) {
             console.error('Failed to process payout:', err);
-            showToast(err.response?.data?.message || err.message || 'Failed to process interest payout', 'error');
+            if (shouldShowErrorToast(err)) {
+                showToast(err.response?.data?.message || err.message || 'Failed to process interest payout', 'error');
+            }
         } finally {
             setIsSubmittingPayout(false);
         }
@@ -258,7 +261,9 @@ const CertificateLogPage = () => {
             }
         } catch (err) {
             console.error('Failed to process due payouts:', err);
-            showToast(err.response?.data?.message || err.message || 'Failed to process due payouts', 'error');
+            if (shouldShowErrorToast(err)) {
+                showToast(err.response?.data?.message || err.message || 'Failed to process due payouts', 'error');
+            }
         } finally {
             setIsProcessingDue(false);
         }
@@ -281,7 +286,9 @@ const CertificateLogPage = () => {
             }
         } catch (err) {
             console.error('Failed to delete certificate:', err);
-            showToast(err.response?.data?.message || 'Failed to delete certificate', 'error');
+            if (shouldShowErrorToast(err)) {
+                showToast(err.response?.data?.message || 'Failed to delete certificate', 'error');
+            }
         } finally {
             setIsDeleting(false);
         }
@@ -314,7 +321,9 @@ const CertificateLogPage = () => {
             }
         } catch (err) {
             console.error('Failed to withdraw certificate:', err);
-            showToast(err.response?.data?.message || 'Failed to withdraw certificate', 'error');
+            if (shouldShowErrorToast(err)) {
+                showToast(err.response?.data?.message || 'Failed to withdraw certificate', 'error');
+            }
         } finally {
             setIsSubmittingWithdraw(false);
         }

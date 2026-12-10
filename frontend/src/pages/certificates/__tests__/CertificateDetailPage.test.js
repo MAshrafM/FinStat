@@ -209,7 +209,9 @@ describe('Phase 8C — CertificateDetailPage', () => {
     fireEvent.click(refreshBtn);
 
     await waitFor(() => {
-      expect(certificateService.getAccruedInterest).toHaveBeenCalledWith('cert-1');
+      expect(certificateService.getAccruedInterest).toHaveBeenCalledWith('cert-1', {
+        suppressToast: true,
+      });
     });
     await waitFor(() => {
       expect(screen.getByText(/185/)).toBeInTheDocument();

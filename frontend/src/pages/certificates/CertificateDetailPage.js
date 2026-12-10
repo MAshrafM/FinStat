@@ -11,6 +11,7 @@ import {
 import ProtectedAction from '../../components/common/ProtectedAction';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useToast } from '../../context/ToastContext';
+import { shouldShowErrorToast } from '../../utils/errorHelpers';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { Loading, Badge } from '../../components/ui';
 import useSubmitGuard from '../../hooks/useSubmitGuard';
@@ -191,7 +192,9 @@ const CertificateDetailPage = () => {
       console.error('Failed to load certificate:', err);
       const message = err.response?.data?.message || err.message || 'Certificate not found';
       setFetchError(message);
-      showToast(message, 'error');
+      if (shouldShowErrorToast(err)) {
+        showToast(message, 'error');
+      }
     } finally {
       setLoading(false);
     }
@@ -200,7 +203,7 @@ const CertificateDetailPage = () => {
   const refreshAccrualOnly = useCallback(async () => {
     try {
       setRefreshingAccrual(true);
-      const accrualData = await getAccruedInterest(id);
+      const accrualData = await getAccruedInterest(id, { suppressToast: true });
       setLiveAccrual(accrualData);
     } catch (err) {
       console.error('Error refreshing live accrual:', err);
@@ -260,7 +263,9 @@ const CertificateDetailPage = () => {
         navigate('/certificates');
       });
     } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to delete certificate', 'error');
+      if (shouldShowErrorToast(err)) {
+        showToast(err.response?.data?.message || 'Failed to delete certificate', 'error');
+      }
     }
   };
 
@@ -284,7 +289,9 @@ const CertificateDetailPage = () => {
       setShowWithdrawModal(false);
       fetchCertDetails();
     } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to withdraw certificate', 'error');
+      if (shouldShowErrorToast(err)) {
+        showToast(err.response?.data?.message || 'Failed to withdraw certificate', 'error');
+      }
     } finally {
       setIsSubmittingWithdraw(false);
     }
@@ -312,7 +319,9 @@ const CertificateDetailPage = () => {
       await fetchCertDetails();
     } catch (err) {
       console.error('Failed to process payout:', err);
-      showToast(err.response?.data?.message || err.message || 'Failed to process interest payout', 'error');
+      if (shouldShowErrorToast(err)) {
+        showToast(err.response?.data?.message || err.message || 'Failed to process interest payout', 'error');
+      }
     } finally {
       setIsSubmittingPayout(false);
     }

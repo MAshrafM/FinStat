@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-5a` — Unified Error Handling, Server Connection UX & Route Error Boundaries
+
+- **Date**: 2026-12-10
+- **Branch**: `phase-a2-5a-error-connectivity`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-10-phase-a2-5a-error-handling-connectivity-ux.md`](./plans/2026-12-10-phase-a2-5a-error-handling-connectivity-ux.md)
+- **Status**: Implemented & Verified Locally (pending commit / merge)
+
+### Scope Delivered (`AUD2-BE-003`, `AUD2-ERR-002..004`, `AUD2-ERR-006`, `AUD2-OBS-005`)
+1. **Backend Error Classification & Process Handlers**: Classified `entity.parse.failed` (`400`), `entity.too.large` (`413`), and `BSONError` (`400`) in `backend/middleware/errorHandler.js`; added `unhandledRejection`/`uncaughtException` handlers in `backend/server.js`.
+2. **Frontend `apiClient.js` & Single-Toast Policy**: Composed pre-aborted & mid-flight caller `AbortSignal` with timeout `AbortController`, added `ApiError.category`/`isAborted`/`isTimeout`/`requestId`/`toastShown`, safe `GET`-only single retry on `502`/`503`/`504`, zero network/validation auto-toasts, `shouldShowErrorToast(err)` across audited page `catch` blocks, `suppressToast: true` on `CertificateDetailPage` 60s poll, normalized `isAuthEndpoint`, and replaced `"check the console"` strings.
+3. **Connectivity Monitoring & Route `ErrorBoundary`**: Created `ConnectionContext.js` (raw `window.fetch` 5s `/api/health` backoff probe) + token-styled `ConnectionStatusBanner.js`/`.css` mounted at top level in `App.js`; enhanced `ErrorBoundary.js` with `resetKey` navigation reset + `ChunkLoadError` recovery wrapping `<Outlet />` in `ProtectedRoute.js`; added optional `reportWebVitals` hook in `index.js`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** (`errorHandler.js`, `server.js`, `errorHandler.test.js`).
+- **Backend Jest (`--runInBand`, 2 suites)**: **2/2 suites passed, 15/15 tests passed** (`errorHandler.test.js`, `healthAndShutdown.test.js`).
+- **Frontend ESLint + Stylelint + Design Guardrails**: **0 errors** across all 16 frontend JS files, `stylelint` clean, `tokens.js --check` 0 drift, `lint-tones.js` 0 violations (65 CSS files), `testid-guard.js` all `data-testid`/`aria-label` preserved.
+- **Frontend Jest (7 suites)**: **7/7 suites passed, 51/51 tests passed** (`apiClientResilience`, `ConnectionContext`, `ErrorBoundary`, `apiClientContainment`, `CertificateDetailPage`, `TradeForm`, `CertificateForm`).
+
+---
+
 ## Phase `A2-1e` — Distributed Rate Limiter (Mongoose TTL Store) & Global API Limiter
 
 - **Date**: 2026-12-10

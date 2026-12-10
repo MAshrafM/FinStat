@@ -1,0 +1,50 @@
+/* frontend/src/components/common/ConnectionStatusBanner.css */
+.connection-status-banner {
+  position: sticky;
+  top: 0;
+  z-index: var(--fs-z-nav);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-medium);
+  border-bottom: 1px solid var(--fs-border);
+  border-left: 3px solid var(--fs-text-2);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+}
+
+.connection-status-banner--offline {
+  border-left-color: var(--fs-border-strong);
+}
+
+.connection-status-banner--restored {
+  border-left-color: var(--fs-text-2);
+}
+
+.connection-status-banner__content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.connection-status-banner__retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--fs-radius-sm);
+  border: 1px solid var(--fs-border);
+  background: var(--fs-surface);
+  color: var(--fs-text);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-semibold);
+  cursor: pointer;
+}
+
+.connection-status-banner__retry-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

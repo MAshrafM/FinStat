@@ -61,6 +61,21 @@ const errorHandler = (err, req, res, next) => {
     error = new AppError('Malformed multipart upload request', 400);
   }
 
+  // 4c. Convert Express body-parser & BSON errors (Phase A2-5a: AUD2-BE-003)
+  else if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400 && 'body' in err)) {
+    error = new AppError('Malformed JSON payload in request body', 400, [
+      { field: 'body', message: 'Invalid JSON syntax', location: 'body' },
+    ]);
+  } else if (err.type === 'entity.too.large') {
+    error = new AppError('Request payload exceeds maximum allowed size', 413, [
+      { field: 'body', message: 'Payload too large', location: 'body' },
+    ]);
+  } else if (err.name === 'BSONError' || err.name === 'BSONTypeError') {
+    error = new AppError('Invalid identifier format', 400, [
+      { field: 'id', message: 'Invalid ObjectId format', location: 'params' },
+    ]);
+  }
+
   // 5. Fallback for unhandled programming/runtime errors
   else if (!(error instanceof AppError)) {
     logger.error(

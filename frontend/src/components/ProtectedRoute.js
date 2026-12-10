@@ -5,6 +5,7 @@ import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import { useAuth } from '../context/AuthContext';
 import ViewOnlyBanner from './common/ViewOnlyBanner';
+import ErrorBoundary from './common/ErrorBoundary';
 import { DataProvider } from '../context/DataContext';
 import { GoldProvider } from '../context/GoldContext';
 import { MFProvider } from '../context/MFContext';
@@ -121,15 +122,17 @@ const ProtectedRoute = () => {
         }`}
       >
         <ViewOnlyBanner />
-        <React.Suspense fallback={<Loading variant="route" text="Loading session..." />}>
-          {requiredProviders.length > 0 ? (
-            <ProviderWrapper key={activeUserKey} providers={requiredProviders}>
-              <Outlet />
-            </ProviderWrapper>
-          ) : (
-            <Outlet key={activeUserKey} />
-          )}
-        </React.Suspense>
+        <ErrorBoundary resetKey={location.pathname} variant="route">
+          <React.Suspense fallback={<Loading variant="route" text="Loading session..." />}>
+            {requiredProviders.length > 0 ? (
+              <ProviderWrapper key={activeUserKey} providers={requiredProviders}>
+                <Outlet />
+              </ProviderWrapper>
+            ) : (
+              <Outlet key={activeUserKey} />
+            )}
+          </React.Suspense>
+        </ErrorBoundary>
       </main>
     </div>
   );

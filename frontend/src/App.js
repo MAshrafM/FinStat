@@ -3,6 +3,8 @@ import React from 'react';
 import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute'; // Keep standard import for immediate auth evaluation
 import { ToastProvider } from './context/ToastContext';
+import { ConnectionProvider } from './context/ConnectionContext';
+import ConnectionStatusBanner from './components/common/ConnectionStatusBanner';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -112,9 +114,11 @@ function App() {
   return (
     <ErrorBoundary>
       <ToastProvider>
-        <AuthProvider>
-          <ThemeProvider>
-            <Router>
+        <ConnectionProvider>
+          <AuthProvider>
+            <ThemeProvider>
+              <ConnectionStatusBanner />
+              <Router>
             <React.Suspense fallback={<Loading variant="route" text="Loading application..." />}>
             <Routes>
               <Route path="*" element={<LandingPage />} />
@@ -212,6 +216,7 @@ function App() {
           </Router>
           </ThemeProvider>
         </AuthProvider>
+        </ConnectionProvider>
       </ToastProvider>
     </ErrorBoundary>
   );
