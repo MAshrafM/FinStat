@@ -28,6 +28,11 @@ const envSchema = z.object({
   ALLOWED_ORIGIN_PATTERNS: z.string().optional(),
   ENABLE_SOFT_DELETE_HOOKS: z.enum(['true', 'false']).optional(),
   USE_CANONICAL_NET_WORTH: z.enum(['true', 'false']).optional(),
+  RATE_LIMIT_STORE: z.enum(['mongo', 'memory']).optional(),
+  GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().positive().optional(),
+  GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().optional(),
+  ENABLE_GLOBAL_RATE_LIMIT: z.enum(['true', 'false']).optional(),
+  DISABLE_RATE_LIMIT: z.enum(['true', 'false']).optional(),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     const hasAllowedOrigins = Boolean(data.ALLOWED_ORIGINS && data.ALLOWED_ORIGINS.trim());
