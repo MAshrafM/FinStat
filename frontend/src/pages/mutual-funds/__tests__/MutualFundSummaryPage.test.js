@@ -145,23 +145,23 @@ describe('MutualFundSummaryPage Component (Phase 7C)', () => {
       within(table).getByRole('columnheader', { name: 'Value (Excluding Coupons)' })
     ).toBeInTheDocument();
 
-    expect(within(table).getByText('$12,500.00')).toBeInTheDocument();
-    expect(within(table).getByText('$500.00')).toBeInTheDocument();
-    expect(within(table).getAllByText('$10,000.00').length).toBeGreaterThanOrEqual(1);
+    expect(within(table).getByText(/EGP\s+12,500\.00/)).toBeInTheDocument();
+    expect(within(table).getByText(/EGP\s+500\.00/)).toBeInTheDocument();
+    expect(within(table).getAllByText(/EGP\s+10,000\.00/).length).toBeGreaterThanOrEqual(1);
   });
 
   test('8. I3 math: valueWithoutCoupons = totalValue - totalCouponValue', () => {
     render(<MutualFundSummaryPage />);
 
     const table = screen.getByRole('table');
-    expect(within(table).getByText('$12,000.00')).toBeInTheDocument();
+    expect(within(table).getByText(/EGP\s+12,000\.00/)).toBeInTheDocument();
   });
 
   test('9. I3 math: sellingValue = currentPrice x currentUnits', () => {
     render(<MutualFundSummaryPage />);
 
     const table = screen.getByRole('table');
-    expect(within(table).getByText('$13,125.00')).toBeInTheDocument();
+    expect(within(table).getByText(/EGP\s+13,125\.00/)).toBeInTheDocument();
   });
 
   test('10. I3 math: totalProfit = (sellingValue / valueWithoutCoupons - 1) x 100', () => {

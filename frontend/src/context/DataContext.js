@@ -384,9 +384,7 @@ export const DataProvider = ({ children }) => {
                 console.error('Failed to load global data:', err);
                 setError(err);
             } finally {
-                setTimeout(() => {
-                    setIsLoading(false);
-                }, 300);
+                setIsLoading(false);
             }
         };
 
@@ -412,20 +410,36 @@ export const DataProvider = ({ children }) => {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    const value = {
-        stSummaryData,
-        openPosData,
-        endPosData,
-        stMarketPrices,
-        stMarketPriceStatus,
-        refreshMarketPrices,
-        summaryMetrics,
-        tradesData,
-        isLoading,
-        isMobile,
-        error,
-        loadingProgress,
-    };
+    const value = useMemo(
+        () => ({
+            stSummaryData,
+            openPosData,
+            endPosData,
+            stMarketPrices,
+            stMarketPriceStatus,
+            refreshMarketPrices,
+            summaryMetrics,
+            tradesData,
+            isLoading,
+            isMobile,
+            error,
+            loadingProgress,
+        }),
+        [
+            stSummaryData,
+            openPosData,
+            endPosData,
+            stMarketPrices,
+            stMarketPriceStatus,
+            refreshMarketPrices,
+            summaryMetrics,
+            tradesData,
+            isLoading,
+            isMobile,
+            error,
+            loadingProgress,
+        ]
+    );
 
     return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 };

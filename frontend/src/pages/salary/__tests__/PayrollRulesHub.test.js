@@ -132,7 +132,7 @@ describe('Step 6A.4: [SIMP-007] PayrollRulesHub Unit Tests', () => {
 
     // 1000 + 1000 = 2000 tax deduction
     await waitFor(() => {
-      expect(screen.getAllByText(/\$2,000\.00/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/EGP\s+2,000\.00/i).length).toBeGreaterThan(0);
     });
 
     // Switch to insurance tab
@@ -141,7 +141,7 @@ describe('Step 6A.4: [SIMP-007] PayrollRulesHub Unit Tests', () => {
 
     // 500 + 500 = 1000 insurance deduction
     await waitFor(() => {
-      expect(screen.getByText(/\$1,000\.00/i)).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+1,000\.00/i)).toBeInTheDocument();
       expect(screen.getAllByText(/Yearly Burden/i).length).toBeGreaterThan(0);
     });
   });

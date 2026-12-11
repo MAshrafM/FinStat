@@ -1,74 +1,76 @@
 // frontend/src/context/GoldContext.js
-import React, { createContext, useState, useEffect, useContext } from 'react';
-// Service
+import React, { createContext, useState, useEffect, useContext, useMemo } from 'react';
 import { getGoldSummary, getGoldPrice } from '../services/goldService';
 
-// 1. Create the Context
 const GoldContext = createContext();
-// 2. Create a custom hook for easy consumption
+
 export const useGoldData = () => {
-    return useContext(GoldContext);
+  return useContext(GoldContext);
 };
 
-// 3. Create the Provider Component
 export const GoldProvider = ({ children }) => {
-    // Gold
-    const [goldSummary, setGoldSummary] = useState([]);
-    const [marketPrices, setMarketPrices] = useState({});
-    const [overallTotalPaid, setOverallTotalPaid] = useState(0);
-    const [goldtotalNow, setGoldTotalNow] = useState(0);
-    // Loading and error states
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState(null);
+  const [goldSummary, setGoldSummary] = useState([]);
+  const [marketPrices, setMarketPrices] = useState({});
+  const [overallTotalPaid, setOverallTotalPaid] = useState(0);
+  const [goldtotalNow, setGoldTotalNow] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-    useEffect(() => {
-        const fetchGoldData = async () => {
-            try {
-                setIsLoading(true);
-                setError(null);
-                const [goldSummaryData,marketPricesData] = await Promise.all([getGoldSummary(), getGoldPrice()]);
-                setGoldSummary(goldSummaryData);
-                setMarketPrices(marketPricesData);
+  useEffect(() => {
+    let isMounted = true;
+    const fetchGoldData = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+        const [goldSummaryData, marketPricesData] = await Promise.all([
+          getGoldSummary(),
+          getGoldPrice(),
+        ]);
 
-                // Filter for 'hold' items to calculate totals for current holdings
-                const holdItems = goldSummaryData.filter(item => item.status === 'hold' || !item.status);
+        if (!isMounted) return;
+        const safeSummary = Array.isArray(goldSummaryData) ? goldSummaryData : [];
+        const safePrices = marketPricesData && typeof marketPricesData === 'object' ? marketPricesData : {};
 
-                let totalP = holdItems.reduce((sum, item) => sum + item.totalPaid, 0);
-                setOverallTotalPaid(totalP);
+        setGoldSummary(safeSummary);
+        setMarketPrices(safePrices);
 
-                const totalNow = holdItems.reduce((previous, item) => {
-                    // The karat is now a direct property on the item
-                    const karat = item.karat;
-                    const currentPricePerGram = marketPricesData[karat] || 0;
-                    const currentValue = item.totalWeight * currentPricePerGram;
-                    return previous + currentValue;
-                }, 0);
-                setGoldTotalNow(totalNow);
-            } catch (err) {
-                console.error("Failed to load Gold data:", err);
-                setError(err);
-            } finally {
-                // Small delay to simulate loading time
-                setTimeout(() => {
-                    setIsLoading(false);
-                }, 300);
-            }
+        const holdItems = safeSummary.filter((item) => item.status === 'hold' || !item.status);
+        const totalP = holdItems.reduce((sum, item) => sum + (item.totalPaid || 0), 0);
+        setOverallTotalPaid(totalP);
+
+        const totalNow = holdItems.reduce((previous, item) => {
+          const currentPricePerGram = safePrices[item.karat] || 0;
+          return previous + (item.totalWeight || 0) * currentPricePerGram;
+        }, 0);
+        setGoldTotalNow(totalNow);
+      } catch (err) {
+        console.error('Failed to load Gold data:', err);
+        if (isMounted) {
+          setError(err);
         }
-        fetchGoldData();
-    }, []);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+    fetchGoldData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
-    const value = {
-        goldSummary,
-        marketPrices,
-        overallTotalPaid,
-        goldtotalNow,
-        isLoading,
-        error,
-    }
+  const value = useMemo(
+    () => ({
+      goldSummary,
+      marketPrices,
+      overallTotalPaid,
+      goldtotalNow,
+      isLoading,
+      error,
+    }),
+    [goldSummary, marketPrices, overallTotalPaid, goldtotalNow, isLoading, error]
+  );
 
-    return (
-        <GoldContext.Provider value={value}>
-            {children}
-        </GoldContext.Provider>
-    )
-}
+  return <GoldContext.Provider value={value}>{children}</GoldContext.Provider>;
+};

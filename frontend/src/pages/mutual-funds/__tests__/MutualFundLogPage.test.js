@@ -104,8 +104,8 @@ describe('MutualFundLogPage Component (Phase 7C)', () => {
     expect(within(table).getAllByText('AZ Opportunity Fund').length).toBeGreaterThan(0);
     expect(within(table).getByText('MEF01')).toBeInTheDocument();
     expect(within(table).getByText('14/01/2026')).toBeInTheDocument();
-    expect(within(table).getByText('$5,845.00')).toBeInTheDocument();
-    expect(within(table).getByText('$5,985.00')).toBeInTheDocument();
+    expect(within(table).getByText(/EGP\s+5,845\.00/)).toBeInTheDocument();
+    expect(within(table).getByText(/EGP\s+5,985\.00/)).toBeInTheDocument();
   });
 
   test('2. All/type filter switching updates the query and shows the active-filter note', async () => {

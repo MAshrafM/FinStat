@@ -65,7 +65,7 @@ const formatNumber = (value, fractionDigits = 2) =>
 
 const formatMetricValue = (metricMode, value) => {
   if (metricMode === GOLD_METRIC) return `${formatNumber(value)} g`;
-  if (metricMode === 'usd') return formatCurrency(value);
+  if (metricMode === 'usd') return formatCurrency(value, 'USD');
   return `EGP ${formatNumber(value)}`;
 };
 
@@ -222,7 +222,7 @@ const PurchasingPowerChart = () => {
               return ` 24K Gold: ${formatNumber(val)} g`;
             }
             if (metricMode === 'usd') {
-              return ` USD Value: ${formatCurrency(val)}`;
+              return ` USD Value: ${formatCurrency(val, 'USD')}`;
             }
             return ` Net Worth: EGP ${formatNumber(val)}`;
           },
@@ -373,7 +373,7 @@ const PurchasingPowerChart = () => {
         </div>
         <div className="pp-kpi-card">
           <span className="pp-kpi-label">USD Purchasing Power</span>
-          <span className="pp-kpi-value fs-num">{formatCurrency(current.purchasingPowerUsd || 0)}</span>
+          <span className="pp-kpi-value fs-num">{formatCurrency(current.purchasingPowerUsd || 0, 'USD')}</span>
           <span className="pp-kpi-sub">Exchange rate: 1 USD = EGP {formatNumber(current.usdRate)}</span>
         </div>
         <div className="pp-kpi-card">
@@ -498,7 +498,7 @@ const PurchasingPowerChart = () => {
                         <td className="fs-num">EGP {formatNumber(pos.currentRate)}</td>
                         <td className="fs-num">EGP {formatNumber(pos.costBasisEgp)}</td>
                         <td className="fs-num">EGP {formatNumber(pos.currentValueEgp)}</td>
-                        <td className="fs-num">{formatCurrency(pos.currentValueUsd || 0)}</td>
+                        <td className="fs-num">{formatCurrency(pos.currentValueUsd || 0, 'USD')}</td>
                         <td className="fs-num">
                           <Delta
                             className="pp-return"
@@ -554,7 +554,7 @@ const PurchasingPowerChart = () => {
                         <div className="pp-card-detail"><span>Current Rate</span><span className="fs-num">EGP {formatNumber(pos.currentRate)}</span></div>
                         <div className="pp-card-detail"><span>Cost Basis</span><span className="fs-num">EGP {formatNumber(pos.costBasisEgp)}</span></div>
                         <div className="pp-card-detail"><span>Market Value (EGP)</span><span className="fs-num">EGP {formatNumber(pos.currentValueEgp)}</span></div>
-                        <div className="pp-card-detail"><span>Market Value (USD)</span><span className="fs-num">{formatCurrency(pos.currentValueUsd || 0)}</span></div>
+                        <div className="pp-card-detail"><span>Market Value (USD)</span><span className="fs-num">{formatCurrency(pos.currentValueUsd || 0, 'USD')}</span></div>
                       </div>
                     )}
                   </article>

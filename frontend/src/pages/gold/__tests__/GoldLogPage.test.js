@@ -270,10 +270,10 @@ describe('GoldLogPage Component (Phase 8A)', () => {
     const { container } = renderComponent();
     await screen.findByRole('table');
 
-    expect(screen.getAllByText('$200.00').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('$20.00').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('$10.00').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('+$60.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/EGP\s+200\.00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/EGP\s+20\.00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/EGP\s+10\.00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\+EGP\s+60\.00/).length).toBeGreaterThan(0);
 
     const delta = container.querySelector('.gold-table .fs-delta--positive');
     expect(delta).not.toBeNull();

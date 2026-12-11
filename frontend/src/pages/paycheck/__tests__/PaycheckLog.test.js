@@ -178,7 +178,7 @@ describe('PaycheckLog Component with Canonical & Deprecated Dual Fields', () => 
     // Initial compact state: only 3 fields shown (period, badge/chip, net amount)
     expect(within(cards[0]).getByText('2025-01')).toBeInTheDocument();
     expect(within(cards[0]).getByText('Regular')).toBeInTheDocument();
-    expect(within(cards[0]).getByText('$12,000.00')).toBeInTheDocument();
+    expect(within(cards[0]).getByText(/EGP\s+12,000\.00/)).toBeInTheDocument();
 
     // Secondary fields must not be visible before clicking expander
     expect(screen.queryByText(/January salary disbursement/i)).not.toBeInTheDocument();
@@ -198,7 +198,7 @@ describe('PaycheckLog Component with Canonical & Deprecated Dual Fields', () => 
     expect(screen.getByText('Insurance Deduction')).toBeInTheDocument();
 
     // Verify exact tax and insurance deduction values ($1,500.00 each)
-    const deductionAmounts = screen.getAllByText('$1,500.00');
+    const deductionAmounts = screen.getAllByText(/EGP\s+1,500\.00/);
     expect(deductionAmounts).toHaveLength(2);
 
     expect(screen.getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
@@ -224,19 +224,19 @@ describe('PaycheckLog Component with Canonical & Deprecated Dual Fields', () => 
 
     // Column 2: Gross Payout ($15,000.00)
     const grossCell = cells[2];
-    expect(grossCell).toHaveTextContent('$15,000.00');
+    expect(grossCell).toHaveTextContent(/EGP\s+15,000\.00/);
     expect(grossCell).toHaveClass('fs-num');
     expect(grossCell.className).not.toMatch(/positive|negative|warning/);
 
     // Column 3: Deductions (-$3,000.00)
     const deductionsCell = cells[3];
-    expect(deductionsCell).toHaveTextContent('-$3,000.00');
+    expect(deductionsCell).toHaveTextContent(/-EGP\s+3,000\.00/);
     expect(deductionsCell).toHaveClass('fs-num');
     expect(deductionsCell.className).not.toMatch(/positive|negative|warning/);
 
     // Column 4: Net Disbursed ($12,000.00)
     const netCell = cells[4];
-    expect(netCell).toHaveTextContent('$12,000.00');
+    expect(netCell).toHaveTextContent(/EGP\s+12,000\.00/);
     expect(netCell).toHaveClass('fs-num');
     expect(netCell.className).not.toMatch(/positive|negative|warning/);
 

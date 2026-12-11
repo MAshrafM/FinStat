@@ -309,7 +309,7 @@ describe('ComprehensiveReportPage Component Tests [FEAT-003]', () => {
     });
 
     expect(screen.getByText('Capital Deployed')).toBeInTheDocument();
-    expect(screen.getByText('$95,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+95,000\.00/)).toBeInTheDocument();
   });
 
   test('10. Accessible audit via jest-axe with 0 critical or serious violations', async () => {

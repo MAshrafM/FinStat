@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useMemo } from 'react';
 import ToastContainer from '../components/common/ToastContainer';
 
 const ToastContext = createContext(null);
@@ -44,10 +44,6 @@ export const ToastProvider = ({ children }) => {
     });
   }, [removeToast]);
 
-  if (typeof window !== 'undefined') {
-    window.__showToast = showToast;
-  }
-
   React.useEffect(() => {
     const timers = timersRef.current;
     if (typeof window !== 'undefined') {
@@ -74,8 +70,13 @@ export const ToastProvider = ({ children }) => {
     };
   }, [showToast]);
 
+  const value = useMemo(
+    () => ({ showToast, addToast: showToast, removeToast }),
+    [showToast, removeToast]
+  );
+
   return (
-    <ToastContext.Provider value={{ showToast, addToast: showToast, removeToast }}>
+    <ToastContext.Provider value={value}>
       {children}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </ToastContext.Provider>

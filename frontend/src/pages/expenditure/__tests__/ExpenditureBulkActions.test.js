@@ -372,17 +372,17 @@ describe('ExpenditureLogPage Bulk Actions [GAP-008]', () => {
       // Expand Prepaid card (sorted newest first: index 0 is Prepaid)
       fireEvent.click(expandButtons[0]);
       expect(screen.getByText('Prepaid Balance After')).toBeInTheDocument();
-      expect(screen.getByText('$175.00')).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+175\.00/)).toBeInTheDocument();
 
       // Expand Cash card (index 1 is Cash)
       fireEvent.click(expandButtons[1]);
       expect(screen.getByText('Cash Balance After')).toBeInTheDocument();
-      expect(screen.getByText('$450.00')).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+450\.00/)).toBeInTheDocument();
 
       // Expand Bank card (index 2 is Bank)
       fireEvent.click(expandButtons[2]);
       expect(screen.getByText('Bank Balance After')).toBeInTheDocument();
-      expect(screen.getByText('$1,500.00')).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+1,500\.00/)).toBeInTheDocument();
     });
   });
 });

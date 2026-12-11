@@ -1,5 +1,5 @@
 // frontend/src/context/MFContext.js
-import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
+import React, { createContext, useState, useEffect, useContext, useCallback, useMemo } from 'react';
 // Service
 import { getMutualFundSummary, getBatchLastPrices } from '../services/mutualFundService';
 // Helpers
@@ -145,6 +145,7 @@ export const MFProvider = ({ children }) => {
     }, [mfSummaryData, loadLastPrice, calculateTotals]);
 
     useEffect(() => {
+        let isMounted = true;
         const fetchMFData = async () => {
             try {
                 setIsLoading(true);
@@ -166,14 +167,16 @@ export const MFProvider = ({ children }) => {
                 console.error("Failed to load MF data:", err);
                 setError(err);
             } finally {
-                // Small delay to simulate loading time
-                setTimeout(() => {
+                if (isMounted) {
                     setIsLoading(false);
-                }, 300);
+                }
             }
         };
 
         fetchMFData();
+        return () => {
+            isMounted = false;
+        };
     }, [loadLastPrice, calculateTotals]);
 
     useEffect(() => {
@@ -187,14 +190,17 @@ export const MFProvider = ({ children }) => {
         }
     }, [lastPriceData, mfSummaryData, calculateTotals]); // Empty dependency array means this runs once
 
-    const value = {
-        mfSummaryData,
-        overallTotals,
-        lastPriceData,
-        isLoading,
-        error,
-        refreshLastPrices
-    };
+    const value = useMemo(
+        () => ({
+            mfSummaryData,
+            overallTotals,
+            lastPriceData,
+            isLoading,
+            error,
+            refreshLastPrices,
+        }),
+        [mfSummaryData, overallTotals, lastPriceData, isLoading, error, refreshLastPrices]
+    );
 
     return (
         <MFContext.Provider value={value}>

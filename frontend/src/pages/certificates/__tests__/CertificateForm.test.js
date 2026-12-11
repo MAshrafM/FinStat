@@ -17,6 +17,13 @@ expect.extend(toHaveNoViolations);
 
 jest.mock('../../../services/certificateService');
 
+const mockRefreshCertificates = jest.fn().mockResolvedValue(undefined);
+jest.mock('../../../context/CertContext', () => ({
+  useCertData: () => ({
+    refreshCertificates: mockRefreshCertificates,
+  }),
+}));
+
 const existingCert = {
   _id: 'cert-edit-1',
   name: 'Banque Misr 3Y',
@@ -218,6 +225,7 @@ describe('Phase 8C — CertificateForm & Add/Edit Pages', () => {
     await waitFor(() => {
       expect(certificateService.createCertificate).toHaveBeenCalledTimes(1);
     });
+    expect(mockRefreshCertificates).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId('cert-list-route')).toBeInTheDocument();
   });
 

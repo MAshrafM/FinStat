@@ -102,7 +102,7 @@ describe('Step 7C.1b: [FEAT-005, GAP-009] RecurringBills Component Unit Tests', 
 
     // Active bills: bill1 (650) + bill2 (500) = 1150 EGP monthly; 2 active bills
     expect(screen.getByTestId('kpi-monthly-total')).toHaveTextContent('1,150');
-    expect(screen.getByTestId('kpi-due-soon')).toHaveTextContent('1 ($650.00)');
+    expect(screen.getByTestId('kpi-due-soon')).toHaveTextContent(/1 \(EGP\s+650\.00\)/);
     expect(screen.getByTestId('kpi-active-count')).toHaveTextContent('2 bills');
   });
 

@@ -1,20 +1,22 @@
 // frontend/src/utils/formatters.js
 
 /**
- * Formats a number as a US dollar currency string with comma separators.
- * Example: 1234.56 -> "$1,234.56"
- * @param {number} amount The number to format.
+ * Formats a numeric amount as a currency string (defaults to EGP for FinStat).
+ * Example: formatCurrency(1234.56) -> "EGP 1,234.56"
+ * @param {number|string} amount The number to format.
+ * @param {string} [currency='EGP'] ISO 4217 currency code.
  * @returns {string} The formatted currency string.
  */
-export const formatCurrency = (amount) => {
-  // Ensure we are working with a valid number, default to 0 if not.
-  const number = typeof amount === 'number' ? amount : 0;
+export const formatCurrency = (amount, currency = 'EGP') => {
+  const parsed = Number(amount);
+  const number = Number.isFinite(parsed) ? parsed : 0;
 
-  // Use the built-in Intl.NumberFormat for robust, locale-aware formatting.
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'USD',
-  }).format(number);
+    currency: currency || 'EGP',
+  })
+    .format(number)
+    .replace(/\u00a0/g, ' ');
 };
 
 /**

@@ -1,80 +1,83 @@
-// frontend/src/context/CertContext.js
-import React, { createContext, useState, useEffect, useContext } from 'react';
-// Service
-import { getCurrency, getCurrencySummary, getCurrencyPrice } from '../services/currencyService'; // Import currency service functions
-// 1. Create the Context
+// frontend/src/context/CurrContext.js
+import React, { createContext, useState, useEffect, useContext, useMemo } from 'react';
+import { getCurrency, getCurrencySummary, getCurrencyPrice } from '../services/currencyService';
+
 const CurrContext = createContext();
-// 2. Create a custom hook for easy consumption
+
 export const useCurrData = () => {
-    return useContext(CurrContext);
+  return useContext(CurrContext);
 };
 
 export const currencyMap = {
-    'Dollar': 'USD',
-    'Euro': 'EUR',
-    'Pound': 'GBP',
-    'Yen': 'JPY',
-    'Riyal': 'SAR',
+  Dollar: 'USD',
+  Euro: 'EUR',
+  Pound: 'GBP',
+  Yen: 'JPY',
+  Riyal: 'SAR',
 };
 
 export const CurrProvider = ({ children }) => {
-    // Currency
-    const [currency, setCurrency] = useState([]); // Store currency data in state
-    const [currencySummary, setCurrencySummary] = useState([]); // Store currency summary if needed
-    const [currencyPrice, setCurrencyPrice] = useState({}); // Store currency price if needed
-    // Loading and error states
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState(null);
+  const [currency, setCurrency] = useState([]);
+  const [currencySummary, setCurrencySummary] = useState([]);
+  const [currencyPrice, setCurrencyPrice] = useState({});
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-    useEffect(() => {
-        const fetchCurrData = async () => {
-            try {
-                setIsLoading(true);
-                setError(null);
-                // Use Promise.all to fetch everything concurrently for performance
-                const [currency, currencySummary, currencyPrice] = await Promise.all([getCurrency(), // Fetch currency data 
-                                    getCurrencySummary(), // Fetch currency summary
-                                    getCurrencyPrice() // Fetch currency price
-                ]);
-                setCurrency(currency); // Set currency data in state
-                setCurrencyPrice(currencyPrice); // Set currency price in state
+  useEffect(() => {
+    let isMounted = true;
+    const fetchCurrData = async () => {
+      try {
+        setIsLoading(true);
+        setError(null);
+        const [currencyRes, currencySummaryRes, currencyPriceRes] = await Promise.all([
+          getCurrency(),
+          getCurrencySummary(),
+          getCurrencyPrice(),
+        ]);
 
-                if(currencySummary && currencyPrice && currencyPrice.length > 0) {
-                    currencySummary.forEach((curr) => {
-                        let currencyCode = currencyMap[curr._id]; // Fallback to name if not found
-                        let price = currencyPrice.find((p) => p.currencyID === currencyCode);
-                        if (price) {
-                            curr.currentPrice = price.sellRate;
-                        }
-                    })
-                }
+        if (!isMounted) return;
+        setCurrency(currencyRes);
+        setCurrencyPrice(currencyPriceRes);
 
-                setCurrencySummary(currencySummary); // Set currency summary in state
-            } catch (err) {
-                console.error("Failed to load Currency data:", err);
-                setError(err);
-            } finally {
-                // Small delay to simulate loading time
-                setTimeout(() => {
-                    setIsLoading(false);
-                }, 300);
+        if (Array.isArray(currencySummaryRes) && Array.isArray(currencyPriceRes) && currencyPriceRes.length > 0) {
+          currencySummaryRes.forEach((curr) => {
+            const currencyCode = currencyMap[curr._id];
+            const price = currencyPriceRes.find((p) => p.currencyID === currencyCode);
+            if (price) {
+              curr.currentPrice = price.sellRate;
             }
-        };
+          });
+        }
 
-        fetchCurrData();
-    }, []);
-
-    const value = {
-        currency,
-        currencySummary,
-        currencyPrice,
-        isLoading,
-        error
+        setCurrencySummary(currencySummaryRes);
+      } catch (err) {
+        console.error('Failed to load Currency data:', err);
+        if (isMounted) {
+          setError(err);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
     };
 
-    return (
-        <CurrContext.Provider value={value}>
-            {children}
-        </CurrContext.Provider>
-    );
+    fetchCurrData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      currency,
+      currencySummary,
+      currencyPrice,
+      isLoading,
+      error,
+    }),
+    [currency, currencySummary, currencyPrice, isLoading, error]
+  );
+
+  return <CurrContext.Provider value={value}>{children}</CurrContext.Provider>;
 };
