@@ -1,6 +1,7 @@
 // backend/utils/seedTaxAndInsurance.js
 const TaxBracket = require('../models/TaxBracket');
 const SocialInsurance = require('../models/SocialInsurance');
+const { logger } = require('./logger');
 
 // Egyptian Tax Law No. 91/2005 as amended by Law 30/2023, Law 175/2023, and Law 7/2024
 const defaultEgyptianTaxBrackets = [
@@ -112,7 +113,7 @@ async function seedDefaultTaxAndInsurance() {
       }
     }
   } catch (err) {
-    console.warn('Auto-seed tax and insurance notice:', err.message);
+    logger.warn({ module: 'seedTaxAndInsurance', err }, 'Auto-seed tax and insurance notice');
   }
 }
 

@@ -82,7 +82,7 @@ const errorHandler = (err, req, res, next) => {
       {
         requestId: req.requestId,
         method: req.method,
-        path: req.originalUrl || req.path,
+        path: (req.originalUrl || req.path || '').split('?')[0],
         err,
       },
       'Unhandled Exception'

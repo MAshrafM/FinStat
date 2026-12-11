@@ -53,7 +53,7 @@ app.use((req, res, next) => {
         {
           requestId,
           method: req.method,
-          path: req.originalUrl,
+          path: (req.originalUrl || req.path || '').split('?')[0],
           statusCode: res.statusCode,
           durationMs: Date.now() - startTime,
         },
@@ -222,7 +222,7 @@ async function gracefulShutdown(signal, options = {}) {
   } = options;
 
   isShuttingDown = true;
-  console.log(`Received ${signal}. Initiating graceful shutdown...`);
+  logger.info({ signal }, 'Initiating graceful shutdown');
 
   let timerHandle = null;
   let timedOut = false;
@@ -230,7 +230,7 @@ async function gracefulShutdown(signal, options = {}) {
   const timeoutPromise = new Promise((resolve) => {
     timerHandle = setTimeout(() => {
       timedOut = true;
-      console.error(`Graceful shutdown timed out after ${timeoutMs}ms. Forcing exit.`);
+      logger.error({ timeoutMs }, 'Graceful shutdown timed out; forcing exit');
       if (typeof onTimeout === 'function') onTimeout();
       if (exitProcess) {
         process.exit(1);
@@ -247,16 +247,16 @@ async function gracefulShutdown(signal, options = {}) {
         await new Promise((resolve, reject) => {
           server.close((err) => (err ? reject(err) : resolve()));
         });
-        console.log('HTTP server closed successfully.');
+        logger.info('HTTP server closed successfully');
       }
 
       if (mongooseInstance && mongooseInstance.connection.readyState !== 0) {
         await mongooseInstance.connection.close(false);
-        console.log('MongoDB connection closed cleanly.');
+        logger.info('MongoDB connection closed cleanly');
       }
       return { timedOut: false };
     } catch (err) {
-      console.error('Error during graceful shutdown:', err);
+      logger.error({ err }, 'Error during graceful shutdown');
       throw err;
     }
   };
@@ -321,7 +321,7 @@ async function startServer() {
 
       const PORT = process.env.PORT || 5000;
       serverInstance = app.listen(PORT, () => {
-        console.log(`Server is running on http://localhost:${PORT}`);
+        logger.info({ port: Number(PORT) }, 'Server listening');
       });
     }
   } catch (err) {

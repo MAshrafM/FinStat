@@ -5,6 +5,7 @@ const marketPriceService = require('./marketPriceService');
 const { currencyMap } = require('./currencyMapHelper');
 const { invalidatePortfolioCache } = require('./portfolioService');
 const { BadRequestError } = require('./errors');
+const { logger } = require('./logger');
 
 /**
  * Normalizes Currency names or symbols into standard ISO-4217 code (e.g. Dollar -> USD).
@@ -199,7 +200,7 @@ async function revalueAllCurrencyHoldings(userId, { saveSnapshot = true } = {}) 
       );
     } catch (err) {
       // Log or swallow snapshot upsert errors without failing user revaluation
-      console.error('[ForexRevaluation] Snapshot upsert error:', err.message);
+      logger.error({ module: 'forexRevaluation', err }, 'Forex snapshot upsert error');
     }
   }
 

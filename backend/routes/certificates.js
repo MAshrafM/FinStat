@@ -20,6 +20,7 @@ const {
 const { getValidated, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
+const { logger } = require('../utils/logger');
 const {
   createExpenditureFromCertificatePayout,
   createExpenditureFromCertificatePurchase,
@@ -201,7 +202,7 @@ router.post('/payout-due', auth, idempotency, asyncHandler(async (req, res) => {
         }
       }
     } catch (err) {
-      console.error(`[ManualPayout] Error disbursing for cert ${cert._id}:`, err.message);
+      logger.error({ module: 'certificates', certId: String(cert._id), err }, 'Error disbursing manual certificate payout');
     }
   }
 

@@ -13,6 +13,64 @@ const DRIVER_TIMEOUT_OPTIONS = {
   connectTimeoutMS: 5000,
   socketTimeoutMS: 20000,
   maxIdleTimeMS: 10000,
+  monitorCommands: true,
+};
+
+const IGNORED_MONITORED_COMMANDS = new Set([
+  'hello',
+  'isMaster',
+  'ismaster',
+  'ping',
+  'buildInfo',
+  'saslStart',
+  'saslContinue',
+  'endSessions',
+  'getMore',
+]);
+
+const monitoredClients = new WeakSet();
+
+const parseSlowQueryThreshold = (rawVal = process.env.SLOW_QUERY_THRESHOLD_MS) => {
+  if (rawVal === undefined || rawVal === null || rawVal === '') return 500;
+  const parsed = parseInt(rawVal, 10);
+  if (Number.isNaN(parsed) || parsed < 0) return 500;
+  return parsed;
+};
+
+const attachSlowQueryTelemetry = (client, options = {}) => {
+  if (!client || typeof client.on !== 'function' || monitoredClients.has(client)) {
+    return false;
+  }
+  monitoredClients.add(client);
+
+  const handleCommandCompleted = (event, status) => {
+    const thresholdMs =
+      options.thresholdMs !== undefined
+        ? options.thresholdMs
+        : parseSlowQueryThreshold(process.env.SLOW_QUERY_THRESHOLD_MS);
+    if (thresholdMs <= 0) return;
+
+    const commandName = event?.commandName;
+    if (!commandName || IGNORED_MONITORED_COMMANDS.has(commandName)) return;
+
+    const durationMs = Number(event?.duration);
+    if (Number.isFinite(durationMs) && durationMs >= thresholdMs) {
+      logger.warn(
+        {
+          module: 'db',
+          op: commandName,
+          durationMs,
+          thresholdMs,
+          status,
+        },
+        'Slow MongoDB operation detected'
+      );
+    }
+  };
+
+  client.on('commandSucceeded', (event) => handleCommandCompleted(event, 'succeeded'));
+  client.on('commandFailed', (event) => handleCommandCompleted(event, 'failed'));
+  return true;
 };
 
 const parsePoolSize = (rawVal) => {
@@ -43,6 +101,14 @@ const attachConnectionListeners = () => {
     cached.promise = null;
     logger.warn('MongoDB connection closed; cleared cached connection promise');
   });
+
+  mongoose.connection.on('reconnected', () => {
+    logger.info({ module: 'db' }, 'MongoDB connection reconnected');
+  });
+
+  mongoose.connection.on('error', (err) => {
+    logger.error({ module: 'db', err }, 'MongoDB connection runtime error');
+  });
 };
 
 const connectDB = async () => {
@@ -64,6 +130,9 @@ const connectDB = async () => {
       (process.env.NODE_ENV === 'test' ? 'mongodb://127.0.0.1:27017/finstat_test' : undefined);
 
     cached.promise = mongoose.connect(uri, opts).then((mongooseInstance) => {
+      if (typeof mongoose.connection.getClient === 'function') {
+        attachSlowQueryTelemetry(mongoose.connection.getClient());
+      }
       logger.info({ maxPoolSize: opts.maxPoolSize }, 'MongoDB connected');
       return mongooseInstance;
     });
@@ -86,6 +155,10 @@ const resetCache = () => {
 };
 
 connectDB.parsePoolSize = parsePoolSize;
+connectDB.parseSlowQueryThreshold = parseSlowQueryThreshold;
+connectDB.attachConnectionListeners = attachConnectionListeners;
+connectDB.attachSlowQueryTelemetry = attachSlowQueryTelemetry;
+connectDB.IGNORED_MONITORED_COMMANDS = IGNORED_MONITORED_COMMANDS;
 connectDB.resetCache = resetCache;
 connectDB.DRIVER_TIMEOUT_OPTIONS = DRIVER_TIMEOUT_OPTIONS;
 

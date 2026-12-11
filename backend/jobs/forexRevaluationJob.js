@@ -3,6 +3,7 @@ const Currency = require('../models/Currency');
 const ForexRateHistory = require('../models/ForexRateHistory');
 const { fetchLatestRates, revalueCurrencyHolding } = require('../utils/forexRevaluation');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
+const { logger } = require('../utils/logger');
 
 /**
  * Runs the daily forex revaluation across all users with active currency holdings.
@@ -11,11 +12,11 @@ const { invalidatePortfolioCache } = require('../utils/portfolioService');
  * @returns {Promise<Object>} Execution summary
  */
 async function runDailyForexRevaluation() {
-  console.log('[ForexRevaluationJob] Starting daily forex revaluation run...');
+  logger.info({ module: 'forexRevaluationJob' }, 'Starting daily forex revaluation run');
 
   try {
     const activeUserIds = await Currency.distinct('user', { deletedAt: null });
-    console.log(`[ForexRevaluationJob] Found ${activeUserIds.length} user(s) with active currency holdings.`);
+    logger.info({ module: 'forexRevaluationJob', userCount: activeUserIds.length }, 'Found users with active currency holdings');
 
     const { rates, rateSource, isStale } = await fetchLatestRates();
     let totalHoldingsUpdated = 0;
@@ -30,7 +31,7 @@ async function runDailyForexRevaluation() {
         }
         invalidatePortfolioCache(userId);
       } catch (userErr) {
-        console.error(`[ForexRevaluationJob] Error processing user ${userId}:`, userErr.message);
+        logger.error({ module: 'forexRevaluationJob', userId: String(userId), err: userErr }, 'Error processing user forex revaluation');
       }
     }
 
@@ -58,11 +59,19 @@ async function runDailyForexRevaluation() {
           throw upsertErr;
         }
       }
-      console.log(`[ForexRevaluationJob] Stored daily rate snapshot for UTC date ${utcMidnight.toISOString().split('T')[0]}`);
+      logger.info(
+        { module: 'forexRevaluationJob', utcDate: utcMidnight.toISOString().split('T')[0], rateSource },
+        'Stored daily forex rate snapshot'
+      );
     }
 
-    console.log(
-      `[ForexRevaluationJob] Completed. Users processed: ${activeUserIds.length}, Holdings updated: ${totalHoldingsUpdated}`
+    logger.info(
+      {
+        module: 'forexRevaluationJob',
+        usersProcessed: activeUserIds.length,
+        holdingsUpdated: totalHoldingsUpdated,
+      },
+      'Completed daily forex revaluation run'
     );
 
     return {
@@ -74,7 +83,7 @@ async function runDailyForexRevaluation() {
       rates,
     };
   } catch (err) {
-    console.error('[ForexRevaluationJob] Failed to execute forex revaluation:', err.message);
+    logger.error({ module: 'forexRevaluationJob', err }, 'Failed to execute forex revaluation');
     throw err;
   }
 }

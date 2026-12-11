@@ -1,5 +1,6 @@
 // backend/utils/auditLogger.js
 const LoginAudit = require('../models/LoginAudit');
+const { logger } = require('./logger');
 
 /**
  * Logs a login attempt asynchronously without blocking the response.
@@ -28,7 +29,7 @@ const logAudit = (data) => {
         timestamp: new Date(),
       });
     } catch (err) {
-      console.error('Audit log error:', err.message);
+      logger.error({ module: 'auditLogger', err }, 'Audit log error');
     }
   });
 };

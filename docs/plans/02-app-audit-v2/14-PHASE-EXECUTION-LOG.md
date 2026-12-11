@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-6a` — Full Observability, `backupService` `apiClient` Migration & Real RS Backup Round-Trip
+
+- **Date**: 2026-12-11
+- **Branch**: `phase-a2-6a-obs-backup-roundtrip`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-11-phase-a2-6a-observability-backup-roundtrip.md`](./plans/2026-12-11-phase-a2-6a-observability-backup-roundtrip.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`AUD2-OBS-001`, `AUD2-OBS-003`, `AUD2-OBS-004`, `AUD2-ERR-005`, `AUD2-QA-002`)
+1. **Runtime `pino` Logging & PII Scrubbing**: Migrated all 42 remaining runtime `console.*` calls across 11 backend runtime files to `logger.{info,warn,error}`; stripped query strings from `server.js`/`errorHandler.js` log paths; scrubbed cert names/amounts in `certificatePayoutJob.js`/`dailyMaintenanceJob.js`; removed plaintext password print in `_seeders/seederUser.js`.
+2. **DB & Transaction Telemetry**: Added `reconnected`/`error` listeners and `monitorCommands: true` native driver slow-query monitoring (`SLOW_QUERY_THRESHOLD_MS` default `500` ms, validated in `envValidator.js`) in `backend/config/db.js`; added `getTransactionMetrics()`/`resetTransactionMetrics()` and abort `durationMs` logging in `backend/utils/ledgerHelpers.js`.
+3. **Backup Transport & Real RS Round-Trip**: Added `FormData` and `responseType: 'blob'` support to `frontend/src/services/apiClient.js`, migrated `frontend/src/services/backupService.js` off raw `fetch()`, and added `backend/tests/integration/backupRoundTripReplSet.test.js` proving real MongoDB RS EJSON round-trip fidelity and atomic `E11000` rollback.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 17 modified/new backend files.
+- **Backend Jest (`--runInBand`, 6 suites)**: **6/6 suites passed, 51/51 tests passed** (`observabilityTelemetry`, `errorHandler`, `healthAndShutdown`, `ledgerHelpers`, `backupExportImport`, `backupRoundTripReplSet`).
+- **Frontend ESLint (`--max-warnings=0`) + Design Guardrails**: **0 errors, 0 warnings** (`apiClient.js`, `backupService.js`, `backupService.test.js`); `tokens.js --check` 0 drift, `lint-tones.js` 0 violations (65 CSS files), `testid-guard.js` passed.
+- **Frontend Jest (`--runInBand`, 3 suites)**: **3/3 suites passed, 12/12 tests passed** (`apiClient`, `apiClientResilience`, `backupService`).
+
+---
+
 ## Phase `A2-5b` — Frontend Performance, Dashboard `/api/dashboard/summary` Adoption & Formatter/FX Parity
 
 - **Date**: 2026-12-11
