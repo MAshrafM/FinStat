@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 
 const User = require('../models/User');
 const RefreshToken = require('../models/RefreshToken');
+const AccountDelegation = require('../models/AccountDelegation');
 const TaxBracket = require('../models/TaxBracket');
 const SocialInsurance = require('../models/SocialInsurance');
 const auth = require('../middleware/auth');
@@ -190,6 +191,7 @@ router.delete(
     }
 
     await RefreshToken.deleteMany({ userId: id });
+    await AccountDelegation.deleteMany({ $or: [{ delegator: id }, { delegate: id }] });
 
     logAudit({
       userId: req.user.id,

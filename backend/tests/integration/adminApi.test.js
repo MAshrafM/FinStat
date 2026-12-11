@@ -8,6 +8,7 @@ const app = require('../../server');
 const connectDB = require('../../config/db');
 const User = require('../../models/User');
 const RefreshToken = require('../../models/RefreshToken');
+const AccountDelegation = require('../../models/AccountDelegation');
 const LoginAudit = require('../../models/LoginAudit');
 
 jest.setTimeout(30000);
@@ -194,7 +195,24 @@ describe('Admin User Management API (Integration Tests)', () => {
       expect(res.body.message).toContain('cannot delete their own account');
     });
 
-    it('should allow admin to delete another user and log audit trail', async () => {
+    it('should allow admin to delete another user, cascade-delete AccountDelegation records, and log audit trail', async () => {
+      await AccountDelegation.create([
+        {
+          delegator: userToDelete._id,
+          delegate: adminUser._id,
+          relationship: 'dependent',
+          permissions: 'view_only',
+          status: 'active',
+        },
+        {
+          delegator: adminUser._id,
+          delegate: userToDelete._id,
+          relationship: 'spouse',
+          permissions: 'view_only',
+          status: 'active',
+        },
+      ]);
+
       const res = await request(app)
         .delete(`/api/admin/users/${userToDelete._id}`)
         .set('Authorization', `Bearer ${adminToken}`);
@@ -205,6 +223,12 @@ describe('Admin User Management API (Integration Tests)', () => {
       // Verify user is deleted from DB
       const found = await User.findById(userToDelete._id);
       expect(found).toBeNull();
+
+      // Verify orphaned AccountDelegation records are cascade-deleted (AUD2-BE-008)
+      const remainingDelegations = await AccountDelegation.countDocuments({
+        $or: [{ delegator: userToDelete._id }, { delegate: userToDelete._id }],
+      });
+      expect(remainingDelegations).toBe(0);
 
       // Check audit log
       await new Promise((r) => setTimeout(r, 300));

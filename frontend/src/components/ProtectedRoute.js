@@ -23,7 +23,6 @@ const ROUTE_CONFIG = {
     mf: ['/mutual-funds/summary'],
     cert: ['/certificates'],
     curr: ['/currency'],
-    bank: ['/bank-accounts'],
     credit: ['/credit-cards']
   },
   fullDataRoutes: ['/dashboard', '/summary'] // Routes that need all data

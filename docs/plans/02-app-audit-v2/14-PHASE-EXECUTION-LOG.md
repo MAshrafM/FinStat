@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-7a` — Architecture Cleanup, Service Extraction & Monolith Decomposition
+
+- **Date**: 2026-12-11
+- **Branch**: `phase-a2-7a-cleanup-decomposition`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-11-phase-a2-7a-cleanup-decomposition.md`](./plans/2026-12-11-phase-a2-7a-cleanup-decomposition.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`AUD2-BE-004`, `AUD2-BE-008`, `AUD2-FE-007`, `AUD2-FE-008`, `FEAT2-012`)
+1. **Backend `AccountDelegation` Cascade-Delete & `userDelegationService.js`**: Added `{ $or: [{ delegator: id }, { delegate: id }] }` cascade-delete on user deletion in `backend/routes/admin.js`; extracted `backend/services/userDelegationService.js` from `backend/routes/users.js` (619 → 293 lines) and removed duplicate `portfolioService` import.
+2. **Dead Code Removal, Leak Fixes & `devDependencies` Hygiene**: Deleted 4 confirmed unused `.js` wrapper stubs (`CalendarAnalysis.js`, `FiscalAnalysis.js`, `SocialInsurancePage.js`, `TaxesPage.js` — preserving live `Navbar.js`, `TaxesPage.css`, and `App.js` redirects); removed stale `/bank-accounts` in `ProtectedRoute.js`; fixed clipboard timer & `ObjectURL` leaks in `SecuritySettingsPage.js`; moved `@testing-library/*` to `devDependencies` in `frontend/package.json` + synced `package-lock.json`.
+3. **`PaycheckFormPage.js` Decomposition**: Extracted `paycheckFormHelpers.js`, `PaycheckDeductionToggles.js`, `PaycheckLivePreviewCard.js`, and `PaycheckManualEntryCard.js` (reducing `PaycheckFormPage.js` from 1,371 to 836 lines with 100% `data-testid`/`aria-label` and a11y preservation).
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 5 modified/new backend files.
+- **Backend Jest (`--runInBand`, 5 suites)**: **5/5 suites passed, 52/52 tests passed** (`userDelegationService`, `adminApi`, `accountDelegationApi`, `familyRollupApi`, `roleHierarchy`).
+- **Frontend ESLint (`--max-warnings=0`) + Guardrails**: **0 errors, 0 warnings** across all 9 modified/new frontend files; `tokens.js --check` 0 drift, `lint-tones.js` 0 violations (65 CSS files), `testid-guard.js` passed, `ui-coverage.js --assert-allowlist` passed (75 routes).
+- **Frontend Jest (`--runInBand`, 9 suites)**: **9/9 suites passed, 46/46 tests passed** (`App`, `ProtectedRoute`, `PayrollRulesHub`, `PayrollAnalyticsPage`, `PaycheckFormPage`, `PaycheckFormPageTax`, `PaycheckFormPageAxe`, `paycheckFormHelpers`, `SecuritySettingsLeaks`).
+
+---
+
 ## Phase `A2-6b` — Test & CI Hardening (Cron Idempotency, Core Unit Suites, Rollback/Concurrency, Local Playwright E2E & Coverage)
 
 - **Date**: 2026-12-11
