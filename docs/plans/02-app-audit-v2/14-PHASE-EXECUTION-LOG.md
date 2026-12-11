@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-6b` — Test & CI Hardening (Cron Idempotency, Core Unit Suites, Rollback/Concurrency, Local Playwright E2E & Coverage)
+
+- **Date**: 2026-12-11
+- **Branch**: `phase-a2-6b-test-ci-hardening`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-11-phase-a2-6b-test-ci-hardening.md`](./plans/2026-12-11-phase-a2-6b-test-ci-hardening.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`AUD2-QA-001`, `AUD2-QA-003`, `AUD2-QA-004`, `AUD2-QA-005`, `AUD2-QA-006`)
+1. **Core Backend Unit Suites**: Added `exchangeRateResolver.test.js`, `reconciliationEngine.test.js`, and `fxService.test.js` covering all rate/reconciliation/purchasing-power branches and enforced `>= 75%` lines/statements/functions + `>= 65%` branches via `backend/package.json` `coverageThreshold`.
+2. **Cron Behavioral/Idempotency & Rollback/Concurrency RS Suites**: Added `cronJobsBehaviorAndIdempotency.test.js` and `serviceTransactionRollback.test.js` on real `testDbReplSet.js` proving double-run idempotency across all 4 cron jobs, atomic rollback on mid-tx failure in `createPaycheck`/`createTrade`, and single-payout safety under concurrent `Promise.all` `disburseCertificatePayout`.
+3. **Local Full-Stack Playwright E2E & CI Coverage**: Added isolated `frontend/playwright.e2e.config.js`, `frontend/tests/e2e/critical-flows.e2e.spec.js`, and `npm run test:e2e` (leaving `playwright.config.js` and 334 visual baselines untouched), and enabled `--coverage --coverageReporters=text-summary` in `.github/workflows/ci.yml` (`backend-tests` & `frontend-tests`).
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 5 new backend test files.
+- **Backend Jest Unit + Coverage Thresholds (`--runInBand --coverage --coverageReporters=text-summary --detectOpenHandles`)**: **3/3 suites passed, 11/11 tests passed** (`exchangeRateResolver`, `reconciliationEngine`, `fxService` — all per-file thresholds met).
+- **Backend Jest RS Integration (`--runInBand --detectOpenHandles`)**: **2/2 suites passed, 6/6 tests passed** (`cronJobsBehaviorAndIdempotency`, `serviceTransactionRollback` — 0 open handles).
+- **Frontend Playwright E2E & Guardrails**: `npx playwright test --config=playwright.e2e.config.js --list` listed all 3 E2E specs cleanly; `tokens.js --check`, `lint-tones.js`, `testid-guard.js` all passed; CRA `react-scripts test --watchAll=false --coverage --coverageReporters=text-summary` verified cleanly (`backupService.test.js` 3/3 passed).
+
+---
+
 ## Phase `A2-6a` — Full Observability, `backupService` `apiClient` Migration & Real RS Backup Round-Trip
 
 - **Date**: 2026-12-11
