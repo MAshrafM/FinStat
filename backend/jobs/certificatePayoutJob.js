@@ -4,6 +4,7 @@ const { createExpenditureFromCertificateInterest } = require('../utils/incomeBri
 const { addMonthsClamped } = require('../utils/interestAccrual');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
 const { executeInTransaction } = require('../utils/ledgerHelpers');
+const { logger } = require('../utils/logger');
 
 /**
  * Calculates periodic interest amount for a certificate based on its payoutInterval.
@@ -96,8 +97,14 @@ async function disburseCertificatePayout(cert, options = {}) {
   const expectedLastPayout = cert.lastPayoutDate ? new Date(cert.lastPayoutDate) : null;
   const payoutKey = options.payoutKey || `cert_payout:${cert._id}:${payoutDate.toISOString().slice(0, 10)}`;
 
-  console.log(
-    `[CertificatePayoutJob] Disbursing payout for cert "${cert.name}" (${cert._id}): ${interestAmount} EGP (payoutDate: ${payoutDate.toISOString()}, account: ${destinationAccount})`
+  logger.info(
+    {
+      module: 'certificatePayoutJob',
+      certId: String(cert._id),
+      payoutDate: payoutDate.toISOString(),
+      destinationAccount,
+    },
+    'Disbursing certificate payout'
   );
 
   let txResult;
@@ -186,7 +193,14 @@ async function runDailyCertificatePayouts(asOfDate = new Date()) {
   const endOfCurrentDate = new Date(currentDate);
   endOfCurrentDate.setUTCHours(23, 59, 59, 999);
 
-  console.log(`[CertificatePayoutJob] Running daily payout scan as of ${currentDate.toISOString()} (boundary: ${endOfCurrentDate.toISOString()})...`);
+  logger.info(
+    {
+      module: 'certificatePayoutJob',
+      asOf: currentDate.toISOString(),
+      boundary: endOfCurrentDate.toISOString(),
+    },
+    'Running daily certificate payout scan'
+  );
 
   const results = {
     processedCount: 0,
@@ -203,7 +217,10 @@ async function runDailyCertificatePayouts(asOfDate = new Date()) {
       autoReinvest: { $ne: true },
     });
 
-    console.log(`[CertificatePayoutJob] Found ${activeCertificates.length} active certificates to evaluate`);
+    logger.info(
+      { module: 'certificatePayoutJob', activeCount: activeCertificates.length },
+      'Evaluating active certificates for payout'
+    );
 
     const intervalMonthsMap = {
       monthly: 1,
@@ -219,12 +236,18 @@ async function runDailyCertificatePayouts(asOfDate = new Date()) {
         // Determine reference date: lastPayoutDate if already paid, else startDate / issueDate
         const rawRef = cert.lastPayoutDate || cert.startDate || cert.issueDate;
         if (!rawRef) {
-          console.warn(`[CertificatePayoutJob] Skipping cert "${cert.name}" (${cert._id}): missing reference date`);
+          logger.warn(
+            { module: 'certificatePayoutJob', certId: String(cert._id), reason: 'missing_reference_date' },
+            'Skipping certificate payout'
+          );
           continue;
         }
         const referenceDate = new Date(rawRef);
         if (isNaN(referenceDate.getTime())) {
-          console.warn(`[CertificatePayoutJob] Skipping cert "${cert.name}" (${cert._id}): invalid reference date`);
+          logger.warn(
+            { module: 'certificatePayoutJob', certId: String(cert._id), reason: 'invalid_reference_date' },
+            'Skipping certificate payout'
+          );
           continue;
         }
 
@@ -258,7 +281,10 @@ async function runDailyCertificatePayouts(asOfDate = new Date()) {
           }
         }
       } catch (certErr) {
-        console.error(`[CertificatePayoutJob] Error processing certificate ${cert._id}:`, certErr);
+        logger.error(
+          { module: 'certificatePayoutJob', certId: String(cert._id), err: certErr },
+          'Error processing certificate payout'
+        );
         results.errors.push({
           certificateId: cert._id,
           message: certErr.message,
@@ -266,11 +292,16 @@ async function runDailyCertificatePayouts(asOfDate = new Date()) {
       }
     }
 
-    console.log(
-      `[CertificatePayoutJob] Payout scan completed: ${results.processedCount} payouts processed, total disbursed: ${results.totalDisbursedEgp} EGP`
+    logger.info(
+      {
+        module: 'certificatePayoutJob',
+        processedCount: results.processedCount,
+        errorCount: results.errors.length,
+      },
+      'Daily certificate payout scan completed'
     );
   } catch (err) {
-    console.error('[CertificatePayoutJob] Fatal error in daily payout job:', err);
+    logger.error({ module: 'certificatePayoutJob', err }, 'Fatal error in daily certificate payout job');
     throw err;
   }
 

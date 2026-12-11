@@ -2,6 +2,7 @@
 const cron = require('node-cron');
 const Expenditure = require('../models/Expenditure');
 const { detectRecurring } = require('../utils/recurringDetector');
+const { logger } = require('../utils/logger');
 
 let recurringTask = null;
 
@@ -9,7 +10,7 @@ let recurringTask = null;
  * Runs the recurring detection scan across active users who created/modified expenditures in the last 90 days.
  */
 async function runDailyRecurringScan() {
-  console.log('[RecurringJob] Starting daily recurring expense detection scan...');
+  logger.info({ module: 'recurringJob' }, 'Starting daily recurring expense detection scan');
   try {
     const cutoffDate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
     const activeUserIds = await Expenditure.distinct('user', {
@@ -17,7 +18,7 @@ async function runDailyRecurringScan() {
       deletedAt: null,
     });
 
-    console.log(`[RecurringJob] Found ${activeUserIds.length} active users to process`);
+    logger.info({ module: 'recurringJob', activeUserCount: activeUserIds.length }, 'Found active users for recurring scan');
 
     let totalSuggestionsGenerated = 0;
     for (const userId of activeUserIds) {
@@ -25,16 +26,17 @@ async function runDailyRecurringScan() {
         const suggestions = await detectRecurring(userId);
         totalSuggestionsGenerated += suggestions.length;
       } catch (userErr) {
-        console.error(`[RecurringJob] Error processing user ${userId}:`, userErr.message);
+        logger.error({ module: 'recurringJob', userId: String(userId), err: userErr }, 'Error processing user recurring scan');
       }
     }
 
-    console.log(
-      `[RecurringJob] Completed daily recurring scan. Total suggestions processed: ${totalSuggestionsGenerated}`
+    logger.info(
+      { module: 'recurringJob', totalSuggestionsGenerated },
+      'Completed daily recurring scan'
     );
     return totalSuggestionsGenerated;
   } catch (err) {
-    console.error('[RecurringJob] Failed to execute recurring expense scan:', err);
+    logger.error({ module: 'recurringJob', err }, 'Failed to execute recurring expense scan');
     return 0;
   }
 }
@@ -56,15 +58,15 @@ function initRecurringCron() {
     await runDailyMaintenance();
   });
 
-  console.log('[RecurringJob] Scheduled daily maintenance cron job (Daily at 2:00 AM)');
+  logger.info({ module: 'recurringJob', schedule: '0 2 * * *' }, 'Scheduled daily maintenance cron job');
 
   // Run startup catch-up scan after a short delay so any missed payouts while offline are caught immediately
   setTimeout(async () => {
     try {
-      console.log('[RecurringJob] Running startup maintenance catch-up scan...');
+      logger.info({ module: 'recurringJob' }, 'Running startup maintenance catch-up scan');
       await runDailyMaintenance();
     } catch (startupErr) {
-      console.error('[RecurringJob] Error during startup maintenance catch-up:', startupErr.message);
+      logger.error({ module: 'recurringJob', err: startupErr }, 'Error during startup maintenance catch-up');
     }
   }, 3000);
 

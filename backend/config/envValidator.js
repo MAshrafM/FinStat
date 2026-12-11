@@ -1,6 +1,7 @@
 // backend/config/envValidator.js
 const { z } = require('zod');
 const path = require('path');
+const { logger } = require('../utils/logger');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const envSchema = z.object({
@@ -33,6 +34,7 @@ const envSchema = z.object({
   GLOBAL_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().optional(),
   ENABLE_GLOBAL_RATE_LIMIT: z.enum(['true', 'false']).optional(),
   DISABLE_RATE_LIMIT: z.enum(['true', 'false']).optional(),
+  SLOW_QUERY_THRESHOLD_MS: z.coerce.number().int().min(0).optional(),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     const hasAllowedOrigins = Boolean(data.ALLOWED_ORIGINS && data.ALLOWED_ORIGINS.trim());
@@ -81,10 +83,15 @@ const envSchema = z.object({
 const validateEnv = (customEnv = process.env) => {
   const result = envSchema.safeParse(customEnv);
   if (!result.success) {
-    console.error('FATAL: Environment validation failed:');
-    result.error.issues.forEach((issue) => {
-      console.error(`  - [${issue.path.join('.')}]: ${issue.message}`);
-    });
+    logger.error(
+      {
+        issues: result.error.issues.map((issue) => ({
+          path: issue.path.join('.'),
+          message: issue.message,
+        })),
+      },
+      'FATAL: Environment validation failed'
+    );
     if (process.env.NODE_ENV !== 'test') {
       process.exit(1);
     }

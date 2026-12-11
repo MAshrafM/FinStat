@@ -1,6 +1,7 @@
 // backend/jobs/dailyMaintenanceJob.js
 const { runDailyRecurringScan } = require('./recurringJob');
 const { runDailyCertificatePayouts } = require('./certificatePayoutJob');
+const { logger } = require('../utils/logger');
 
 /**
  * Executes all 02:00 AM daily maintenance tasks in sequence:
@@ -15,7 +16,7 @@ const { runDailyCertificatePayouts } = require('./certificatePayoutJob');
  */
 async function runDailyMaintenance(asOfDate = new Date()) {
   const runTimestamp = new Date(asOfDate);
-  console.log(`[DailyMaintenance] Starting combined maintenance run at ${runTimestamp.toISOString()}...`);
+  logger.info({ module: 'dailyMaintenanceJob', timestamp: runTimestamp.toISOString() }, 'Starting combined daily maintenance run');
 
   // 1. Run Recurring Expense Detection
   const recurringResult = { processed: 0, error: null };
@@ -23,7 +24,7 @@ async function runDailyMaintenance(asOfDate = new Date()) {
     const scanCount = await runDailyRecurringScan();
     recurringResult.processed = typeof scanCount === 'number' ? scanCount : 0;
   } catch (err) {
-    console.error('[DailyMaintenance] Error during recurring scan:', err);
+    logger.error({ module: 'dailyMaintenanceJob', err }, 'Error during recurring scan');
     recurringResult.error = err.message;
   }
 
@@ -32,15 +33,19 @@ async function runDailyMaintenance(asOfDate = new Date()) {
   try {
     certificateResult = await runDailyCertificatePayouts(runTimestamp);
   } catch (err) {
-    console.error('[DailyMaintenance] Error during certificate payouts:', err);
+    logger.error({ module: 'dailyMaintenanceJob', err }, 'Error during certificate payouts');
     certificateResult.errors.push({ fatal: err.message });
   }
 
-  console.log('[DailyMaintenance] Finished combined maintenance run:', {
-    recurringProcessed: recurringResult.processed,
-    certificatesProcessed: certificateResult.processedCount,
-    totalDisbursedEgp: certificateResult.totalDisbursedEgp,
-  });
+  logger.info(
+    {
+      module: 'dailyMaintenanceJob',
+      recurringProcessed: recurringResult.processed,
+      certificatesProcessed: certificateResult.processedCount,
+      certificateErrors: certificateResult.errors.length,
+    },
+    'Finished combined daily maintenance run'
+  );
 
   return {
     success: true,

@@ -285,6 +285,22 @@ const acquireUserLedgerLock = async (userId, session) => {
   );
 };
 
+const txMetrics = {
+  started: 0,
+  committed: 0,
+  retried: 0,
+  aborted: 0,
+};
+
+const getTransactionMetrics = () => ({ ...txMetrics });
+
+const resetTransactionMetrics = () => {
+  txMetrics.started = 0;
+  txMetrics.committed = 0;
+  txMetrics.retried = 0;
+  txMetrics.aborted = 0;
+};
+
 /**
  * Executes a work function inside an ACID MongoDB replica-set transaction using
  * `session.withTransaction()` (automatic retries for TransientTransactionError &
@@ -299,16 +315,20 @@ const acquireUserLedgerLock = async (userId, session) => {
 const executeInTransaction = async (workFn, options = {}) => {
   const { userId = null, acquireLedgerLock = Boolean(userId) } = options;
   const session = await mongoose.startSession();
+  const startedAt = Date.now();
   let attempt = 0;
   let result;
+
+  txMetrics.started += 1;
 
   try {
     await session.withTransaction(
       async () => {
         attempt += 1;
         if (attempt > 1) {
+          txMetrics.retried += 1;
           logger.warn(
-            { attempt, userId: userId ? String(userId) : null },
+            { module: 'ledgerHelpers', attempt, userId: userId ? String(userId) : null },
             'Retrying MongoDB transaction after transient conflict'
           );
         }
@@ -323,12 +343,16 @@ const executeInTransaction = async (workFn, options = {}) => {
         readPreference: 'primary',
       }
     );
+    txMetrics.committed += 1;
     return result;
   } catch (error) {
+    txMetrics.aborted += 1;
     logger.error(
       {
+        module: 'ledgerHelpers',
         err: error,
         attempt,
+        durationMs: Date.now() - startedAt,
         userId: userId ? String(userId) : null,
         errorCode: error?.code,
         errorLabels: error?.errorLabels,
@@ -354,5 +378,7 @@ module.exports = {
   propagateBalanceChanges,
   acquireUserLedgerLock,
   executeInTransaction,
+  getTransactionMetrics,
+  resetTransactionMetrics,
   withSession,
 };

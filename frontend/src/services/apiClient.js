@@ -177,6 +177,7 @@ export const apiRequest = async (url, options = {}) => {
     suppressToast = false,
     signal: callerSignal,
     retry = true,
+    responseType = 'json',
     _retry = false,
     _getRetryCount = 0,
     ...restOptions
@@ -193,9 +194,10 @@ export const apiRequest = async (url, options = {}) => {
 
   const normalizedMethod = String(method || 'GET').toUpperCase();
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
 
   const finalHeaders = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { 'x-auth-token': token } : {}),
     ...headers,
   };
@@ -239,11 +241,18 @@ export const apiRequest = async (url, options = {}) => {
   };
 
   try {
+    const requestBody =
+      body === undefined
+        ? undefined
+        : isFormData || typeof body === 'string'
+        ? body
+        : JSON.stringify(body);
+
     const response = await fetch(targetUrl, {
       ...restOptions,
       method: normalizedMethod,
       headers: finalHeaders,
-      body: body !== undefined && typeof body !== 'string' ? JSON.stringify(body) : body,
+      body: requestBody,
       credentials: 'include',
       signal: controller ? controller.signal : undefined,
     });
@@ -272,6 +281,13 @@ export const apiRequest = async (url, options = {}) => {
     if (response.status === 204) {
       dispatchConnectionEvent('app:connection-restored');
       return { success: true };
+    }
+
+    // Handle binary blob downloads (e.g., backup export) while keeping 401/error handling intact
+    if (response.ok && responseType === 'blob') {
+      dispatchConnectionEvent('app:connection-restored');
+      const blob = await response.blob();
+      return { blob, response };
     }
 
     let data;

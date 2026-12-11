@@ -4,6 +4,7 @@ const { EJSON } = require('bson');
 const { BadRequestError } = require('./errors');
 const { COLLECTIONS_TO_EXPORT, BLOCKED_COLLECTIONS, sanitizeBackupUserDoc } = require('./backupExporter');
 const { safeToPiastres } = require('./piastreDualWrite');
+const { logger } = require('./logger');
 
 /**
  * Phase A2-4b (AUD2-DB-008):
@@ -145,7 +146,7 @@ async function cleanupStaleRestoreCollections(db) {
       }
     }
   } catch (err) {
-    console.warn('[backup-import] Failed to clean up stale restore collections:', err.message);
+    logger.warn({ module: 'backupImporter', err }, 'Failed to clean up stale restore collections');
   }
 }
 
@@ -255,15 +256,15 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
   const timestamp = Date.now();
   const supportsTransactions = await detectTransactionSupport();
 
-  console.info(
-    '[backup-import]',
-    JSON.stringify({
-      userId,
-      timestamp: new Date().toISOString(),
+  logger.info(
+    {
+      module: 'backupImporter',
+      userId: userId ? String(userId) : null,
       transactionSupport: supportsTransactions,
       collections: Object.keys(normalizedData),
       allowUsers: Boolean(allowUsers),
-    })
+    },
+    'Starting backup import'
   );
 
   if (supportsTransactions) {
@@ -330,7 +331,10 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
             if (idx.name) options.name = idx.name;
             await coll.createIndex(idx.key, options);
           } catch (idxErr) {
-            console.warn(`[backup-import] Could not recreate index ${idx.name} on ${collName}:`, idxErr.message);
+            logger.warn(
+              { module: 'backupImporter', indexName: idx.name, collName, err: idxErr },
+              'Could not recreate index after backup import'
+            );
           }
         }
 
@@ -352,7 +356,10 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
             await db.collection(mod.preRestoreBackupName).rename(mod.collName);
           }
         } catch (rollbackErr) {
-          console.error(`[backup-import] FATAL: Staging rollback failed for ${mod.collName}:`, rollbackErr);
+          logger.error(
+            { module: 'backupImporter', collName: mod.collName, err: rollbackErr },
+            'FATAL: Staging rollback failed during backup import'
+          );
         }
       }
       throw swapErr;
