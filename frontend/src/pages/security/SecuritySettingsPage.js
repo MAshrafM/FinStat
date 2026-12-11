@@ -48,6 +48,15 @@ const SecuritySettingsPage = () => {
   const [verifyCode, setVerifyCode] = useState('');
   const [verifyPassword, setVerifyPassword] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const copySecretTimerRef = useRef(null);
+  const copyBackupTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copySecretTimerRef.current) clearTimeout(copySecretTimerRef.current);
+      if (copyBackupTimerRef.current) clearTimeout(copyBackupTimerRef.current);
+    };
+  }, []);
   const [setupLoading, setSetupLoading] = useState(false);
   const [setupError, setSetupError] = useState('');
 
@@ -231,7 +240,11 @@ const SecuritySettingsPage = () => {
     if (setupSecret && navigator.clipboard) {
       navigator.clipboard.writeText(setupSecret);
       setCopiedSecret(true);
-      setTimeout(() => setCopiedSecret(false), 2000);
+      if (copySecretTimerRef.current) clearTimeout(copySecretTimerRef.current);
+      copySecretTimerRef.current = setTimeout(() => {
+        setCopiedSecret(false);
+        copySecretTimerRef.current = null;
+      }, 2000);
     }
   };
 
@@ -272,7 +285,11 @@ const SecuritySettingsPage = () => {
       const text = backupCodes.join('\n');
       navigator.clipboard.writeText(text);
       setCopiedBackupCodes(true);
-      setTimeout(() => setCopiedBackupCodes(false), 2000);
+      if (copyBackupTimerRef.current) clearTimeout(copyBackupTimerRef.current);
+      copyBackupTimerRef.current = setTimeout(() => {
+        setCopiedBackupCodes(false);
+        copyBackupTimerRef.current = null;
+      }, 2000);
     }
   };
 
@@ -281,11 +298,13 @@ const SecuritySettingsPage = () => {
     const text = `FinStat 2FA Backup Codes\nGenerated: ${new Date().toLocaleString()}\n\n` + backupCodes.join('\n');
     const element = document.createElement('a');
     const file = new Blob([text], { type: 'text/plain' });
-    element.href = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(file);
+    element.href = objectUrl;
     element.download = 'finstat-backup-codes.txt';
     document.body.appendChild(element);
     element.click();
     document.body.removeChild(element);
+    URL.revokeObjectURL(objectUrl);
   };
 
   // Confirm disable 2FA

@@ -1,21 +1,7 @@
 // frontend/src/pages/salary/PaycheckFormPage.js
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Calendar,
-  CreditCard,
-  Building,
-  Briefcase,
-  Save,
-  ArrowLeft,
-  RefreshCw,
-  Calculator,
-  TrendingUp,
-  Award,
-  Layers,
-  Sparkles,
-  Gift,
-} from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Loading } from '../../components/ui';
 import ComponentTable from '../../components/salary/ComponentTable';
 import {
@@ -28,249 +14,20 @@ import { getSalaryProfiles } from '../../services/salaryProfileService';
 import { getProfile as getLegacyProfile } from '../../services/salaryService';
 import { getUserProfile } from '../../services/userService';
 import { useToast } from '../../context/ToastContext';
+import {
+  normalizePayDateInput,
+  formatCurrency,
+  sanitizeComponents,
+  extractProfileSalaryValues,
+  DISBURSEMENT_TYPES,
+  computeLiveEstimate,
+} from './paycheckFormHelpers';
+import PaycheckDeductionToggles from './PaycheckDeductionToggles';
+import PaycheckLivePreviewCard from './PaycheckLivePreviewCard';
+import PaycheckManualEntryCard from './PaycheckManualEntryCard';
 import './PaycheckFormPage.css';
 
-export const normalizePayDateInput = (val) => {
-  if (!val) {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}T12:00:00.000Z`;
-  }
-  if (typeof val === 'string') {
-    if (/^\d{4}-\d{2}-\d{2}/.test(val)) {
-      return `${val.slice(0, 10)}T12:00:00.000Z`;
-    }
-    const parsed = new Date(val);
-    if (!isNaN(parsed.getTime())) {
-      const year = parsed.getFullYear();
-      const month = String(parsed.getMonth() + 1).padStart(2, '0');
-      const day = String(parsed.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}T12:00:00.000Z`;
-    }
-  }
-  if (val instanceof Date && !isNaN(val.getTime())) {
-    const year = val.getFullYear();
-    const month = String(val.getMonth() + 1).padStart(2, '0');
-    const day = String(val.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}T12:00:00.000Z`;
-  }
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}T12:00:00.000Z`;
-};
-
-const formatCurrency = (amount) => {
-  const num = Number(amount) || 0;
-  return num.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'EGP',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
-
-const sanitizeComponents = (components) => {
-  if (!Array.isArray(components)) return [];
-  return components
-    .filter(c => c && c.name && c.name.trim() !== '')
-    .map(c => ({
-      ...c,
-      name: c.name.trim(),
-      value: Number(c.value) || 0,
-      category: c.category || 'basic',
-      type: c.type || 'fixed',
-      calculationBasis: c.calculationBasis || 'gross',
-      isTaxable: c.isTaxable !== false,
-      isInsurable: c.isInsurable !== false,
-      isActive: c.isActive !== false,
-    }));
-};
-
-const extractProfileSalaryValues = (profileObj) => {
-  let basic = 0;
-  let production = 0;
-  let surplus = 0;
-  let sectorBonus = 0;
-  let individualBonus = 0;
-  let endOfYearBonus = 0;
-  let prepaid = 0;
-  let bonds = 0;
-  let components = [];
-
-  if (!profileObj) {
-    return { basic, production, surplus, sectorBonus, individualBonus, endOfYearBonus, prepaid, bonds, components };
-  }
-
-  // If passed an array of profiles, pick the default or first one
-  const targetObj = Array.isArray(profileObj)
-    ? (profileObj.find(p => p && p.isDefault) || profileObj[0] || {})
-    : profileObj;
-
-  // 1. Check currentSalary or salaryHistory or direct profile object
-  const cur = targetObj.currentSalary || targetObj.salaryHistory?.[0] || targetObj.salaryDetails || targetObj;
-
-  if (cur.basicSalary !== undefined && cur.basicSalary !== null) basic = Number(cur.basicSalary) || 0;
-  else if (cur.basicSalaryInPiastres) basic = Number(cur.basicSalaryInPiastres) / 100;
-
-  if (cur.basicProduction !== undefined && cur.basicProduction !== null) production = Number(cur.basicProduction) || 0;
-  else if (cur.basicProductionInPiastres) production = Number(cur.basicProductionInPiastres) / 100;
-
-  if (cur.surplus !== undefined && cur.surplus !== null) surplus = Number(cur.surplus) || 0;
-  if (cur.sectorBonus !== undefined && cur.sectorBonus !== null) sectorBonus = Number(cur.sectorBonus) || 0;
-  if (cur.individualBonus !== undefined && cur.individualBonus !== null) individualBonus = Number(cur.individualBonus) || 0;
-  if (cur.endOfYearBonus !== undefined && cur.endOfYearBonus !== null) endOfYearBonus = Number(cur.endOfYearBonus) || 0;
-  if (cur.prepaid !== undefined && cur.prepaid !== null) prepaid = Number(cur.prepaid) || 0;
-  else if (cur.prepaidInPiastres) prepaid = Number(cur.prepaidInPiastres) / 100;
-
-  if (cur.bonds !== undefined && cur.bonds !== null) bonds = Number(cur.bonds) || 0;
-  else if (cur.bondsInPiastres) bonds = Number(cur.bondsInPiastres) / 100;
-
-  // 2. Check components array
-  if (Array.isArray(targetObj.components) && targetObj.components.length > 0) {
-    components = targetObj.components.map(c => ({
-      name: c.name,
-      value: Number(c.value) || 0,
-      category: c.category || 'basic',
-      type: c.type || 'fixed',
-      calculationBasis: c.calculationBasis || 'gross',
-      isTaxable: c.isTaxable !== false,
-      isInsurable: c.isInsurable !== false,
-      isActive: c.isActive !== false,
-    }));
-
-    const basicComp = components.find(c => c.category === 'basic' || /basic(\s+salary)?/i.test(c.name));
-    if (basicComp && (!basic || basicComp.value > 0)) basic = Number(basicComp.value) || 0;
-
-    const prodComp = components.find(c => /production/i.test(c.name));
-    if (prodComp && (!production || prodComp.value > 0)) production = Number(prodComp.value) || 0;
-
-    const bondsComp = components.find(c => /bond/i.test(c.name));
-    if (bondsComp && (!bonds || bondsComp.value > 0)) bonds = Number(bondsComp.value) || 0;
-  }
-
-  // 3. Fallback convert legacy fields if components array was empty
-  if (components.length === 0) {
-    if (basic > 0) components.push({ name: 'Basic Salary', category: 'basic', type: 'fixed', value: basic, isTaxable: true, isInsurable: true, isActive: true });
-    if (production > 0) components.push({ name: 'Basic Production', category: 'bonus', type: 'fixed', value: production, isTaxable: true, isInsurable: false, isActive: true });
-    if (cur.variables) components.push({ name: 'Variable Pay', category: 'allowance', type: 'fixed', value: Number(cur.variables) || 0, isTaxable: true, isInsurable: true, isActive: true });
-    if (cur.meal) components.push({ name: 'Meal Allowance', category: 'allowance', type: 'fixed', value: Number(cur.meal) || 0, isTaxable: false, isInsurable: false, isActive: true });
-    if (cur.environment) components.push({ name: 'Work Environment', category: 'allowance', type: 'fixed', value: Number(cur.environment) || 0, isTaxable: true, isInsurable: false, isActive: true });
-    if (cur.shift) components.push({ name: 'Shift Allowance', category: 'allowance', type: 'fixed', value: Number(cur.shift) || 0, isTaxable: true, isInsurable: false, isActive: true });
-    if (cur.supervising) components.push({ name: 'Supervising Allowance', category: 'allowance', type: 'fixed', value: Number(cur.supervising) || 0, isTaxable: true, isInsurable: false, isActive: true });
-    if (cur.others) components.push({ name: 'Other Allowances', category: 'allowance', type: 'fixed', value: Number(cur.others) || 0, isTaxable: true, isInsurable: false, isActive: true });
-  }
-
-  return { basic, production, surplus, sectorBonus, individualBonus, endOfYearBonus, prepaid, bonds, components };
-};
-
-const DISBURSEMENT_TYPES = [
-  { id: 'Regular', label: 'Regular Paycheck', icon: Briefcase, desc: 'Full monthly salary components (Tax, SI, and Martyrs Fund)' },
-  { id: 'Basic Months', label: 'Basic Months', icon: Calendar, desc: 'Basic salary multiplied by N months with tax deduction' },
-  { id: 'Basic Production', label: 'Basic Production', icon: Layers, desc: 'Basic production component multiplied by N months' },
-  { id: 'Sector Bonus', label: 'Sector Bonus', icon: Building, desc: 'Sector performance bonus with tax deduction' },
-  { id: 'Individual Bonus', label: 'Individual Bonus', icon: Award, desc: 'Individual achievement bonus with tax deduction' },
-  { id: 'Surplus', label: 'Surplus', icon: TrendingUp, desc: 'Company surplus distribution with tax deduction' },
-  { id: 'Bond Distribution', label: 'Bond Distribution', icon: Sparkles, desc: 'Bond dividends (Tax-Free & No Insurance)' },
-  { id: 'End of Year Bonus', label: 'End of Year Bonus', icon: Gift, desc: 'Year-end bonus (Tax-Free, custom deductions allowed)' },
-  { id: 'Prepaid', label: 'Prepaid Advance', icon: CreditCard, desc: 'Mid-month advance (Zero deductions)' },
-];
-
-// Baseline Component Sums & Fallback Estimator
-const computeLiveEstimate = (components, options = {}) => {
-  const sanitized = sanitizeComponents(components);
-  const disbursementType = options.disbursementType || 'Regular';
-  const multiplier = Number(options.multiplier) > 0 ? Number(options.multiplier) : 1;
-  const unitRate = Number(options.unitRate) || 0;
-  const priorYtdGross = Math.max(0, Number(options.priorYtdGross) || 0);
-
-  let defaultIncludeTax = true;
-  let defaultIncludeInsurance = true;
-  let defaultIncludeMartyrsFund = true;
-
-  if (disbursementType === 'Bond Distribution' || disbursementType === 'End of Year Bonus' || disbursementType === 'Prepaid') {
-    defaultIncludeTax = false;
-    defaultIncludeInsurance = false;
-    defaultIncludeMartyrsFund = false;
-  } else if (
-    disbursementType === 'Basic Months' ||
-    disbursementType === 'Basic Production' ||
-    disbursementType === 'Sector Bonus' ||
-    disbursementType === 'Individual Bonus' ||
-    disbursementType === 'Surplus'
-  ) {
-    defaultIncludeTax = true;
-    defaultIncludeInsurance = false;
-    defaultIncludeMartyrsFund = false;
-  }
-
-  const includeTax = options.includeTax !== undefined ? Boolean(options.includeTax) : defaultIncludeTax;
-  const includeInsurance = options.includeInsurance !== undefined ? Boolean(options.includeInsurance) : defaultIncludeInsurance;
-  const includeMartyrsFund = options.includeMartyrsFund !== undefined ? Boolean(options.includeMartyrsFund) : defaultIncludeMartyrsFund;
-
-  const basicSalarySum = sanitized
-    .filter(c => c.category === 'basic')
-    .reduce((sum, c) => sum + (c.value || 0), 0);
-
-  let grossSalary = 0;
-
-  if (disbursementType === 'Basic Months') {
-    const base = unitRate > 0 ? unitRate : basicSalarySum;
-    grossSalary = Math.round(base * multiplier * 100) / 100;
-  } else if (disbursementType === 'Basic Production') {
-    const prodBase = unitRate > 0 ? unitRate : basicSalarySum;
-    grossSalary = Math.round(prodBase * multiplier * 100) / 100;
-  } else if (disbursementType === 'Bond Distribution') {
-    grossSalary = Math.round(unitRate * multiplier * 100) / 100;
-  } else if (
-    disbursementType === 'Sector Bonus' ||
-    disbursementType === 'Individual Bonus' ||
-    disbursementType === 'Surplus' ||
-    disbursementType === 'End of Year Bonus'
-  ) {
-    grossSalary = unitRate > 0 ? unitRate : sanitized.reduce((s, c) => s + (c.value || 0), 0);
-  } else if (disbursementType === 'Prepaid') {
-    grossSalary = unitRate > 0 ? unitRate : 0;
-  } else {
-    grossSalary = sanitized
-      .filter(c => c.category !== 'deduction')
-      .reduce((sum, c) => sum + (c.value || 0), 0);
-  }
-
-  const manualDeductions = sanitized
-    .filter(c => c.category === 'deduction')
-    .reduce((sum, c) => sum + (c.value || 0), 0);
-
-  // Cumulative YTD Gross
-  const cumulativeYtdGross = priorYtdGross + grossSalary;
-
-  // Local baseline returns structural sums and flags isLocalFallback: true
-  // Statutory progressive tax and social insurance are authoritative only from /api/paychecks/preview
-  return {
-    disbursementType,
-    multiplier,
-    unitRate,
-    grossSalary: Math.round(grossSalary * 100) / 100,
-    basicSalary: basicSalarySum,
-    taxableIncome: Math.round(grossSalary * 100) / 100,
-    priorYtdGross,
-    cumulativeYtdGross,
-    insurableIncome: 0,
-    appliedTaxRate: 0,
-    matchedBracket: null,
-    expectedTax: 0,
-    includeTax,
-    includeInsurance,
-    expectedInsurance: 0,
-    expectedEmployerInsurance: 0,
-    includeMartyrsFund,
-    martyrsFund: 0,
-    customDeductions: manualDeductions,
-    totalDeductions: manualDeductions,
-    netPay: Math.round((grossSalary - manualDeductions) * 100) / 100,
-    isLocalFallback: true,
-  };
-};
+export { normalizePayDateInput };
 
 const PaycheckFormPage = () => {
   const { id } = useParams();
@@ -1040,329 +797,37 @@ const PaycheckFormPage = () => {
           )}
 
           {/* DEDUCTION TOGGLES */}
-          <div className="calculate-action-row paycheck-deductions-row">
-            <div className="paycheck-deductions-group">
-              <label className="paycheck-deduction-label">
-                <input
-                  type="checkbox"
-                  checked={formData.includeTax !== false}
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setFormData({ ...formData, includeTax: val });
-                    triggerCalculation(formData.period, formData.components, false, { includeTax: val });
-                  }}
-                  className="paycheck-calc-check"
-                />
-                Apply Income Tax Bracket
-              </label>
-
-              <label className="paycheck-deduction-label">
-                <input
-                  type="checkbox"
-                  checked={formData.includeInsurance !== false}
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setFormData({ ...formData, includeInsurance: val });
-                    triggerCalculation(formData.period, formData.components, false, { includeInsurance: val });
-                  }}
-                  className="paycheck-calc-check"
-                />
-                Social Insurance (11%)
-              </label>
-
-              <label className="paycheck-deduction-label">
-                <input
-                  type="checkbox"
-                  checked={formData.includeMartyrsFund !== false}
-                  onChange={(e) => {
-                    const val = e.target.checked;
-                    setFormData({ ...formData, includeMartyrsFund: val });
-                    triggerCalculation(formData.period, formData.components, false, { includeMartyrsFund: val });
-                  }}
-                  className="paycheck-calc-check"
-                />
-                Martyrs Fund (0.05%)
-              </label>
-            </div>
-
-            <button
-              type="button"
-              className="btn-calculate-preview paycheck-recalc-btn"
-              onClick={() => triggerCalculation(formData.period, formData.components, false)}
-              disabled={calculating}
-            >
-              {calculating ? (
-                <>
-                  <RefreshCw className="spinning-icon" size={16} />
-                  <span>Calculating...</span>
-                </>
-              ) : (
-                <>
-                  <Calculator size={16} />
-                  <span>Recalculate Estimate</span>
-                </>
-              )}
-            </button>
-          </div>
+          <PaycheckDeductionToggles
+            formData={formData}
+            setFormData={setFormData}
+            calculating={calculating}
+            triggerCalculation={triggerCalculation}
+          />
         </div>
 
         {/* STEP 3: LIVE YTD CUMULATIVE GROSS TRACKER & ESTIMATE */}
-        <div className="form-step-card smart-preview-card" id="step-3-preview-section">
-          <div className="step-card-header">
-            <span className="step-number-badge preview-badge">3</span>
-            <div className="step-card-header-content">
-              <h2 className="step-card-title">Live Cumulative YTD Tracker & Statutory Rates</h2>
-              <p className="step-card-desc">Tracks year-to-date gross progression and suggests calculated statutory brackets</p>
-            </div>
-            {calculating && (
-              <span className="paycheck-calculating-badge">
-                <RefreshCw size={14} className="spinning-icon" /> Calculating...
-              </span>
-            )}
-          </div>
-
-          {/* HTTP 400 / CALCULATION ERROR WARNING BANNER */}
-          {previewError && (
-            <div
-              id="preview-error-banner"
-              role="alert"
-              className="paycheck-warning-banner"
-            >
-              <span className="paycheck-warning-icon">⚠</span>
-              <div>
-                <strong>Statutory Preview Calculation Warning:</strong> {previewError}. Please review salary components or input exact payslip amounts in Step 4.
-              </div>
-            </div>
-          )}
-
-          {/* YTD PROGRESS BANNER */}
-          <div className="paycheck-ytd-banner">
-            <div>
-              <span className="paycheck-ytd-label">Prior YTD Gross in Year</span>
-              <div className="paycheck-ytd-val-prior">
-                {formatCurrency(activeResult.priorYtdGross || 0)}
-              </div>
-            </div>
-
-            <div className="paycheck-ytd-operator">+</div>
-
-            <div>
-              <span className="paycheck-ytd-label">Current Payout Gross</span>
-              <div className="paycheck-ytd-val-current">
-                {formatCurrency(effectiveGross)}
-              </div>
-            </div>
-
-            <div className="paycheck-ytd-operator">=</div>
-
-            <div className="paycheck-ytd-result-box">
-              <span className="paycheck-ytd-result-label">New Cumulative YTD Gross</span>
-              <div className="paycheck-ytd-result-val">
-                {formatCurrency((activeResult.priorYtdGross || 0) + effectiveGross)}
-              </div>
-              <span className="paycheck-ytd-result-note">
-                {formData.includeTax !== false
-                  ? (activeResult.appliedTaxRate ? `Matched Bracket: ${activeResult.appliedTaxRate}% Tax Rate` : 'Statutory Progressive Tax (Law 175/2023)')
-                  : 'Tax Exempt for this Payout'}
-              </span>
-            </div>
-          </div>
-
-          {/* Figures Comparison Grid */}
-          <div className="preview-summary-figures">
-            <div className="preview-stat-card">
-              <div className="stat-header-row">
-                <span className="stat-title">Suggested Gross</span>
-              </div>
-              <div className="stat-amount gross-color">{formatCurrency(activeResult.grossSalary)}</div>
-              <div className="stat-subtext">{formData.disbursementType}</div>
-            </div>
-
-            <div className="preview-stat-card">
-              <div className="stat-header-row">
-                <span className="stat-title">Suggested Tax ({activeResult.appliedTaxRate}%)</span>
-              </div>
-              <div className="stat-amount deduction-color">{formatCurrency(activeResult.expectedTax)}</div>
-              <div className="stat-subtext">{activeResult.isLocalFallback ? 'Awaiting calculation' : (activeResult.appliedTaxRate ? `Law 175/2023 progressive (${activeResult.appliedTaxRate}%)` : 'Tax exempt')}</div>
-            </div>
-
-            <div className="preview-stat-card">
-              <div className="stat-header-row">
-                <span className="stat-title">Social Insurance</span>
-              </div>
-              <div className="stat-amount deduction-color">{formatCurrency(activeResult.expectedInsurance)}</div>
-              <div className="stat-subtext">{formData.includeInsurance ? (activeResult.isLocalFallback ? '11% Insurable Base' : `11% of ${formatCurrency(activeResult.insurableIncome || activeResult.cappedInsurableIncome || 0)}`) : '0.00 EGP (Off)'}</div>
-            </div>
-
-            <div className="preview-stat-card highlight-card">
-              <div className="stat-header-row">
-                <span className="stat-title">Suggested Net Pay</span>
-              </div>
-              <div className="stat-amount net-color">{formatCurrency(activeResult.netPay)}</div>
-              <div className="stat-subtext">Total Ded: {formatCurrency(activeResult.totalDeductions)}</div>
-            </div>
-          </div>
-        </div>
+        <PaycheckLivePreviewCard
+          calculating={calculating}
+          previewError={previewError}
+          activeResult={activeResult}
+          effectiveGross={effectiveGross}
+          formData={formData}
+        />
 
         {/* STEP 4: MANUAL DIRECT ENTRY & DISCREPANCY OVERRIDE */}
-        <div className="form-step-card paycheck-manual-step-card">
-          <div className="step-card-header">
-            <span className="step-number-badge step-manual-badge">4</span>
-            <div className="step-card-header-content">
-              <div className="paycheck-step4-header-top">
-                <h2 className="step-card-title">Manual Entries & Exact Payslip Numbers</h2>
-                <button
-                  type="button"
-                  onClick={handleSyncFromCalculator}
-                  className="paycheck-sync-btn"
-                >
-                  <RefreshCw size={13} /> Sync from Calculator
-                </button>
-              </div>
-              <p className="step-card-desc">
-                Type the exact numbers from your payslip if they differ from statutory suggestions.
-              </p>
-            </div>
-          </div>
-
-          <div className="paycheck-manual-grid">
-            <div className="form-group">
-              <label htmlFor="manual-gross" className="form-label paycheck-manual-label">
-                Gross Payout (EGP) *
-              </label>
-              <input
-                id="manual-gross"
-                type="number"
-                step="any"
-                className="form-control paycheck-manual-input input-gross"
-                placeholder={String(activeResult.grossSalary)}
-                value={formData.manualGross}
-                onChange={(e) => setFormData({ ...formData, manualGross: e.target.value })}
-              />
-              <span className="paycheck-manual-subtext">Suggested: {formatCurrency(activeResult.grossSalary)}</span>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="manual-tax" className="form-label paycheck-manual-label">
-                Tax Deducted (EGP)
-              </label>
-              <input
-                id="manual-tax"
-                type="number"
-                step="any"
-                className="form-control paycheck-manual-input input-deduction"
-                placeholder={String(activeResult.expectedTax)}
-                value={formData.manualTax}
-                onChange={(e) => setFormData({ ...formData, manualTax: e.target.value })}
-              />
-              <span className="paycheck-manual-subtext">Suggested: {formatCurrency(activeResult.expectedTax)}</span>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="manual-insurance" className="form-label paycheck-manual-label">
-                Social Insurance Deducted (EGP)
-              </label>
-              <input
-                id="manual-insurance"
-                type="number"
-                step="any"
-                className="form-control paycheck-manual-input input-deduction"
-                placeholder={String(activeResult.expectedInsurance)}
-                value={formData.manualInsurance}
-                onChange={(e) => setFormData({ ...formData, manualInsurance: e.target.value })}
-              />
-              <span className="paycheck-manual-subtext">Suggested: {formatCurrency(activeResult.expectedInsurance)}</span>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="manual-other-deductions" className="form-label paycheck-manual-label">
-                Other Deductions / Fund (EGP)
-              </label>
-              <input
-                id="manual-other-deductions"
-                type="number"
-                step="any"
-                className="form-control paycheck-manual-input input-deduction"
-                placeholder={String(activeResult.martyrsFund + activeResult.customDeductions)}
-                value={formData.manualOtherDeductions}
-                onChange={(e) => setFormData({ ...formData, manualOtherDeductions: e.target.value })}
-              />
-              <span className="paycheck-manual-subtext">Fund/Misc: {formatCurrency(activeResult.martyrsFund + activeResult.customDeductions)}</span>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="manual-net-pay" className="form-label paycheck-manual-label-strong">
-                Final Net Disbursed (EGP) *
-              </label>
-              <input
-                id="manual-net-pay"
-                type="number"
-                step="any"
-                className="form-control paycheck-manual-input input-net"
-                placeholder={String(effectiveNet)}
-                value={formData.manualNetPay}
-                onChange={(e) => setFormData({ ...formData, manualNetPay: e.target.value })}
-              />
-              <span className="paycheck-manual-subtext-net">Calculated Net: {formatCurrency(calculatedNet)}</span>
-            </div>
-          </div>
-
-          <div className="form-group paycheck-memo-group">
-            <label htmlFor="disbursement-notes" className="form-label">Disbursement Notes / Audit Memo</label>
-            <textarea
-              id="disbursement-notes"
-              className="form-control"
-              rows={2}
-              placeholder={`e.g. ${formData.disbursementType} payout for ${formData.period}`}
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-            />
-          </div>
-
-          {/* HIGH-VISIBILITY LOG SUBMIT CTA BUTTON */}
-          <div className="paycheck-submit-bar">
-            <div className="paycheck-submit-summary">
-              <div className="paycheck-submit-ready-label">
-                Ready to record in ledger:
-              </div>
-              <div className="paycheck-preview-val highlight-color">
-                {formData.disbursementType} {formData.multiplier > 1 ? `(${formData.multiplier}x)` : ''} — <span className="paycheck-preview-net-highlight">{formatCurrency(effectiveNet)} Net</span>
-              </div>
-              <div className="paycheck-submit-meta">
-                Gross: {formatCurrency(effectiveGross)} | Total Deductions: {formatCurrency(effectiveTotalDeductions)}
-              </div>
-            </div>
-
-            <div className="paycheck-submit-actions">
-              <button
-                type="button"
-                className="paycheck-cancel-btn"
-                onClick={() => navigate('/paycheck-log')}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="paycheck-submit-btn"
-              >
-                {saving ? (
-                  <>
-                    <RefreshCw className="spinning-icon" size={20} />
-                    <span>Saving to Ledger...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save size={20} />
-                    <span>{isEditMode ? 'Update Paycheck Record' : `Save & Log ${formData.disbursementType}`}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+        <PaycheckManualEntryCard
+          formData={formData}
+          setFormData={setFormData}
+          activeResult={activeResult}
+          effectiveGross={effectiveGross}
+          effectiveNet={effectiveNet}
+          effectiveTotalDeductions={effectiveTotalDeductions}
+          calculatedNet={calculatedNet}
+          saving={saving}
+          isEditMode={isEditMode}
+          handleSyncFromCalculator={handleSyncFromCalculator}
+          onCancel={() => navigate('/paycheck-log')}
+        />
       </form>
     </div>
   );
