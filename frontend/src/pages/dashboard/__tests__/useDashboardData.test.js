@@ -11,10 +11,9 @@ import * as currCtx from '../../../context/CurrContext';
 import * as bankCtx from '../../../context/BankContext';
 import * as creditCtx from '../../../context/CreditContext';
 import * as realEstateSvc from '../../../services/realEstateService';
-import * as budgetSvc from '../../../services/budgetService';
+import * as dashboardSvc from '../../../services/dashboardService';
 import * as certSvc from '../../../services/certificateService';
 import * as currSvc from '../../../services/currencyService';
-import * as lendingSvc from '../../../services/lendingService';
 
 jest.mock('../../../context/AuthContext');
 jest.mock('../../../context/DataContext');
@@ -25,10 +24,9 @@ jest.mock('../../../context/CurrContext');
 jest.mock('../../../context/BankContext');
 jest.mock('../../../context/CreditContext');
 jest.mock('../../../services/realEstateService');
-jest.mock('../../../services/budgetService');
+jest.mock('../../../services/dashboardService');
 jest.mock('../../../services/certificateService');
 jest.mock('../../../services/currencyService');
-jest.mock('../../../services/lendingService');
 
 describe('Step 8B.1a: useDashboardData Custom Hook Unit Tests [AUD-ARCH-001]', () => {
   const defaultMockSetup = () => {
@@ -64,18 +62,32 @@ describe('Step 8B.1a: useDashboardData Custom Hook Unit Tests [AUD-ARCH-001]', (
     realEstateSvc.getRealEstates.mockResolvedValue([
       { purchasePrice: 500000, currentValuation: 600000, status: 'Owned' },
     ]);
-    budgetSvc.getBudgetProgress.mockResolvedValue([
-      { budgetId: 'b1', category: 'Groceries', budgetedAmount: 5000, spentAmount: 4000, percentageUsed: 80, alertStatus: 'green' },
-    ]);
-    certSvc.getCertificates.mockResolvedValue([
-      { amount: 40000, status: 'active', displayStatus: 'active' },
-    ]);
-    currSvc.getCurrency.mockResolvedValue([
-      { amount: 100, currentRate: 50, purchaseRate: 45, costBasis: 4500, currentValue: 5000 },
-    ]);
-    lendingSvc.getLendingSummary.mockResolvedValue({
+    dashboardSvc.getDashboardSummary.mockResolvedValue({
       success: true,
-      data: { totalOutstanding: 100000, totalBorrowed: 150000, activeLoansCount: 2 }, // 1,000 EGP receivables
+      data: {
+        budgets: [
+          {
+            budgetId: 'b1',
+            category: 'Groceries',
+            budgetedAmount: 5000,
+            spentAmount: 4000,
+            percentageUsed: 80,
+            alertStatus: 'green',
+          },
+        ],
+        lending: {
+          totalOutstanding: 100000,
+          totalBorrowed: 150000,
+          activeLoansCount: 2,
+        },
+        savingsForex: {
+          totalCertValue: 40000,
+          activeCertCount: 1,
+          totalForexValue: 5000,
+          totalForexGainLoss: 500,
+          forexHoldingCount: 1,
+        },
+      },
     });
   };
 
@@ -113,10 +125,11 @@ describe('Step 8B.1a: useDashboardData Custom Hook Unit Tests [AUD-ARCH-001]', (
     expect(hookResult.result.current.calculations.totalPaid).toBeGreaterThanOrEqual(0);
   });
 
-  // Test 3: normDiv returns 0 when denominator is 0 without throwing or returning NaN
+  // Test 3: normDiv returns numeric 0 when denominator is 0 without throwing or returning NaN (AUD2-FUNC-028)
   test('3. normDiv returns 0 when denominator is 0 without throwing or returning NaN', () => {
-    expect(normDiv(100, 0)).toBe('0.00');
-    expect(normDiv(0, 0)).toBe('0.00');
+    expect(normDiv(100, 0)).toBe(0);
+    expect(normDiv(0, 0)).toBe(0);
+    expect(typeof normDiv(100, 0)).toBe('number');
     expect(normDiv(100, 50)).toBe(2);
     expect(changeBetween(150, 0)).toBeNull();
     expect(changeBetween(150, 100)).toBe(50);
@@ -184,24 +197,38 @@ describe('Step 8B.1a: useDashboardData Custom Hook Unit Tests [AUD-ARCH-001]', (
     expect(result.current.budgetTotals.pct).toBe(80);
 
     // Empty budget case
-    budgetSvc.getBudgetProgress.mockResolvedValueOnce([]);
+    dashboardSvc.getDashboardSummary.mockResolvedValueOnce({
+      success: true,
+      data: { budgets: [], lending: null, savingsForex: {} },
+    });
     const { result: emptyResult } = renderHook(() => useDashboardData());
-    await waitFor(() => expect(emptyResult.current.budgetProgressList.length).toBe(0));
+    await waitFor(() => expect(emptyResult.current.isLoading).toBe(false));
+    expect(emptyResult.current.budgetProgressList).toEqual([]);
     expect(emptyResult.current.budgetTotals.pct).toBe(0);
   });
 
-  // Test 9: aggregates active certificates and filters out withdrawn, matured, and future deposits
-  test('9. aggregates active certificates and filters out withdrawn, matured, and future deposits', async () => {
-    certSvc.getCertificates.mockResolvedValueOnce([
-      { amount: 10000, status: 'active', displayStatus: 'active' },
-      { amount: 5000, status: 'withdrawn' },
-      { amount: 8000, displayStatus: 'matured' },
-      { amount: 12000, displayStatus: 'future' },
-    ]);
+  // Test 9: consumes savingsForex from /api/dashboard/summary without duplicate getCertificates/getCurrency calls
+  test('9. consumes savingsForex from /api/dashboard/summary without duplicate getCertificates/getCurrency calls', async () => {
+    dashboardSvc.getDashboardSummary.mockResolvedValueOnce({
+      success: true,
+      data: {
+        budgets: [],
+        lending: null,
+        savingsForex: {
+          totalCertValue: 10000,
+          activeCertCount: 1,
+          totalForexValue: 5000,
+          totalForexGainLoss: 500,
+          forexHoldingCount: 1,
+        },
+      },
+    });
 
     const { result } = renderHook(() => useDashboardData());
     await waitFor(() => expect(result.current.savingsForexSummary.activeCertCount).toBe(1));
     expect(result.current.savingsForexSummary.totalCertValue).toBe(10000);
+    expect(certSvc.getCertificates).not.toHaveBeenCalled();
+    expect(currSvc.getCurrency).not.toHaveBeenCalled();
   });
 
   // Test 10: computes foreign currency total value, cost basis, and unrealized FX gain/loss
@@ -223,13 +250,10 @@ describe('Step 8B.1a: useDashboardData Custom Hook Unit Tests [AUD-ARCH-001]', (
     expect(result.current.calculations.realEstateTotalCurrent).toBe(600000);
   });
 
-  // Test 12: handles API failure gracefully without crashing the dashboard
+  // Test 12: handles API failure gracefully, surfaces real error state, and preserves safe fallbacks
   test('12. handles API failure gracefully without crashing the dashboard', async () => {
     realEstateSvc.getRealEstates.mockRejectedValueOnce(new Error('Network error'));
-    budgetSvc.getBudgetProgress.mockRejectedValueOnce(new Error('Network error'));
-    certSvc.getCertificates.mockRejectedValueOnce(new Error('Network error'));
-    currSvc.getCurrency.mockRejectedValueOnce(new Error('Network error'));
-    lendingSvc.getLendingSummary.mockRejectedValueOnce(new Error('Network error'));
+    dashboardSvc.getDashboardSummary.mockRejectedValueOnce(new Error('Summary failed'));
 
     let hookResult;
     expect(() => {
@@ -237,9 +261,12 @@ describe('Step 8B.1a: useDashboardData Custom Hook Unit Tests [AUD-ARCH-001]', (
     }).not.toThrow();
 
     await waitFor(() => {
-      expect(hookResult.result.current.calculations).toBeDefined();
+      expect(hookResult.result.current.isLoading).toBe(false);
     });
+    expect(hookResult.result.current.error).toBeInstanceOf(Error);
+    expect(hookResult.result.current.error.message).toBe('Summary failed');
     expect(hookResult.result.current.calculations.realEstates).toEqual([]);
+    expect(hookResult.result.current.budgetProgressList).toEqual([]);
   });
 });
 

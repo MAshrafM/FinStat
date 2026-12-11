@@ -4,12 +4,32 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-5b` — Frontend Performance, Dashboard `/api/dashboard/summary` Adoption & Formatter/FX Parity
+
+- **Date**: 2026-12-11
+- **Branch**: `phase-a2-5b-fe-perf-dashboard`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-11-phase-a2-5b-frontend-perf-dashboard-parity.md`](./plans/2026-12-11-phase-a2-5b-frontend-perf-dashboard-parity.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`AUD2-FE-002`, `AUD2-FE-003`, `AUD2-FE-005`, `AUD2-FE-006`, `AUD2-FUNC-027`, `AUD2-FUNC-028`)
+1. **Context Memoization & 300ms Delay Removal**: Memoized provider `value` (`useMemo`) and callbacks (`useCallback`) across `ToastContext`, `BankContext`, `CertContext`, `CreditContext`, `CurrContext`, `DataContext`, `GoldContext`, and `MFContext`; removed render-time `window.__showToast` mutation and all 6 artificial `setTimeout(..., 300)` delays with `isMounted` guards.
+2. **Dashboard Summary Adoption & Certificate Refresh**: Created `frontend/src/services/dashboardService.js`, migrated `useDashboardData.js` to `GET /api/dashboard/summary` with `AbortController` (eliminating duplicate `getCertificates`/`getCurrency` calls and fixing `isLoading`/`error` states + dynamic `INVESTMENT_PERIOD`), and added `await refreshCertificates()` in `AddCertificatePage.js` before navigating.
+3. **Formatter, Utility & FX Parity**: Updated `formatCurrency()` default to `'EGP'` (with explicit `'USD'` preserved in `PurchasingPowerChart.js`), returned numeric `0` in `normDiv()` + removed unused `safePercet`, and wired `forexRevaluation.normalizeCurrencyCode()` in `backend/services/fxService.js`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** (`services/fxService.js`).
+- **Backend Jest (`--runInBand`, 1 suite)**: **1/1 suite passed, 12/12 tests passed** (`purchasingPowerApi.test.js`).
+- **Frontend ESLint (`--max-warnings=0`) + Design Guardrails**: **0 errors, 0 warnings** across all 14 modified frontend source files; `tokens.js --check` 0 drift, `lint-tones.js` 0 violations (65 CSS files), `testid-guard.js` all `data-testid`/`aria-label` preserved; `DashboardSummary.js` = 96 lines (`<= 120`).
+- **Frontend Jest (`--runInBand`, 25 suites across Dashboard, Certificates, Context, Utils, Analytics, Expenditure, Gold, Mutual Funds, Paycheck, Reports, Salary, App)**: **25/25 suites passed** (0 failures across all updated `$` -> `EGP` assertions and new T1–T5 tests).
+
+---
+
 ## Phase `A2-5a` — Unified Error Handling, Server Connection UX & Route Error Boundaries
 
 - **Date**: 2026-12-10
 - **Branch**: `phase-a2-5a-error-connectivity`
 - **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-10-phase-a2-5a-error-handling-connectivity-ux.md`](./plans/2026-12-10-phase-a2-5a-error-handling-connectivity-ux.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge)
+- **Status**: Completed & Merged to `main`
 
 ### Scope Delivered (`AUD2-BE-003`, `AUD2-ERR-002..004`, `AUD2-ERR-006`, `AUD2-OBS-005`)
 1. **Backend Error Classification & Process Handlers**: Classified `entity.parse.failed` (`400`), `entity.too.large` (`413`), and `BSONError` (`400`) in `backend/middleware/errorHandler.js`; added `unhandledRejection`/`uncaughtException` handlers in `backend/server.js`.
@@ -29,7 +49,7 @@ This log records execution milestones, verification results, and branch/PR metad
 - **Date**: 2026-12-10
 - **Branch**: `phase-a2-1e-distributed-ratelimit`
 - **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-10-phase-a2-1e-distributed-rate-limiter.md`](./plans/2026-12-10-phase-a2-1e-distributed-rate-limiter.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge)
+- **Status**: Completed & Merged to `main`
 
 ### Scope Delivered (`AUD2-SEC-006`)
 1. **Mongoose TTL Rate-Limit Model & Store (`backend/models/RateLimitEntry.js`, `backend/utils/mongooseRateLimitStore.js`)**: Custom `express-rate-limit` v8 `Store` (`localKeys = false`) reusing the active Mongoose connection with `{ key: 1 }` unique + `{ expiresAt: 1 }` TTL (`expireAfterSeconds: 0`) indexes, atomic active-bucket `$inc`, cold/expired-bucket upsert with `E11000` single-retry, `{ totalHits: { $gt: 0 } }` guard in `decrement()`, and structured `pino` `logger.warn` on store failure.
@@ -46,7 +66,7 @@ This log records execution milestones, verification results, and branch/PR metad
 - **Date**: 2026-12-09
 - **Branch**: `phase-a2-4b-db-perf-piastres`
 - **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-4b-db-perf-piastres-dashboard-plan.md`](./plans/A2-4b-db-perf-piastres-dashboard-plan.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge)
+- **Status**: Completed & Merged to `main`
 
 ### Scope Delivered (10 Audit Findings + Consolidated Dashboard API)
 1. **Index Pruning, EXPLAIN Benchmark & Rollback (`AUD2-DB-007`, `AUD2-DB-013`, `AUD2-DB-021`)**: Pruned shadowed/redundant/low-cardinality indexes on `Expenditure`, `Loan`, and `Person`; converted 9 nullable `linked*Id` bridge indexes and `{ user, linkedRecurringBillId }` to partial indexes; added `backend/scripts/pruneAndBenchmarkIndexes.js` (`--explain`, `--prune`, `--rollback`, `IndexOptionsConflict`-safe ordering).
@@ -66,7 +86,7 @@ This log records execution milestones, verification results, and branch/PR metad
 - **Date**: 2026-12-09
 - **Branch**: `phase-a2-3d-networth-reports-remediation`
 - **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3d-networth-reports-remediation-plan.md`](./plans/A2-3d-networth-reports-remediation-plan.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge) — **Completes Phase `A2-3` (`A2-3a`–`A2-3d`)**
+- **Status**: Completed & Merged to `main` — **Completes Phase `A2-3` (`A2-3a`–`A2-3d`)**
 
 ### Scope Delivered (7 Verified Findings + Data Remediation Suite)
 1. **Canonical Net Worth & Shadow-Read Telemetry (`AUD2-FUNC-002`)**: Created `NetWorthShadowMetric.js` (zero raw balances/PII) and `netWorthService.js` gated by `USE_CANONICAL_NET_WORTH` (`envValidator.js`), wired across `portfolioService.js`, `comprehensiveReportService.js`, and `fxService.js`, plus Dashboard `cash`/`prepaid` inclusion in `useDashboardData.js`.
@@ -88,7 +108,7 @@ This log records execution milestones, verification results, and branch/PR metad
 - **Date**: 2026-12-09
 - **Branch**: `phase-a2-3c-credit-cards-integrity`
 - **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3c-credit-cards-integrity-plan.md`](./plans/A2-3c-credit-cards-integrity-plan.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge)
+- **Status**: Completed & Merged to `main`
 
 ### Scope Delivered (6 High/Critical Findings)
 1. **Credit Card Service, Payment Allocations & Overpayment Guard (`AUD2-FUNC-005`, `AUD2-TX-008`)**: Added `CardPayment.allocations`, `cardPaymentBridge.syncCardPaymentExpenditure()`, and `backend/services/creditCardService.js` so `POST /payments`, `/payments/full`, `/payments/partial`, `PUT /payments/:id`, `DELETE /payments/:id`, and `POST /payments/:id/restore` atomically update `CardTransaction` piastre fields and linked expenditures while preserving targeted allocations and rejecting partial overpayments (`400`).
@@ -108,7 +128,7 @@ This log records execution milestones, verification results, and branch/PR metad
 - **Date**: 2026-12-09
 - **Branch**: `phase-a2-3b-bridges-restore-mf`
 - **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3b-bridges-restore-mf-plan.md`](./plans/A2-3b-bridges-restore-mf-plan.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge)
+- **Status**: Completed & Merged to `main`
 
 ### Scope Delivered (4 High/Critical Findings)
 1. **Transactional Bridge Sync & Direct-Edit Guard (`AUD2-FUNC-004`)**: Added `updateLinkedBridgeExpenditure()` in `incomeBridge.js`, upgraded all 6 `sync*Expenditure` functions + added `syncGoldSaleExpenditure` (wired into `golds.js` `PUT /:id`), and blocked direct user edits on bridge records in `ledgerService.updateExpenditure()`.
@@ -127,7 +147,7 @@ This log records execution milestones, verification results, and branch/PR metad
 - **Date**: 2026-12-09
 - **Branch**: `phase-a2-3a-core-calculations`
 - **Plan**: [`docs/plans/02-app-audit-v2/plans/A2-3a-core-calculations-and-engines-plan.md`](./plans/A2-3a-core-calculations-and-engines-plan.md)
-- **Status**: Implemented & Verified Locally (pending commit / merge)
+- **Status**: Completed & Merged to `main`
 
 ### Scope Delivered (13 Verified Findings)
 1. **Stock Splits & Cost Basis (`AUD2-FUNC-001`, `AUD2-FUNC-010`)**: Added `Trade.appliedDynamically`, deduplicated wizard `Split` audit trades in `corporateActionEngine.js` & `costBasisEngine.js`, aligned standalone `Split` handling in `tradeValidator.js`, and unified `'average'` `remainingCostBasis` to sum `activeLots`.

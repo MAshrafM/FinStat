@@ -59,7 +59,7 @@ describe('Step 8B.1b: AssetAllocationDonut Component Tests [AUD-ARCH-001]', () =
     renderComponent();
     expect(screen.getByTestId('doughnut-chart')).toBeInTheDocument();
     expect(screen.getByText('Current value')).toBeInTheDocument();
-    expect(screen.getByText('$1,000,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+1,000,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('2 asset classes')).toBeInTheDocument();
   });
 
@@ -72,7 +72,7 @@ describe('Step 8B.1b: AssetAllocationDonut Component Tests [AUD-ARCH-001]', () =
     fireEvent.click(investedBtn);
     expect(investedBtn).toHaveClass('active');
     expect(screen.getByText('Total invested')).toBeInTheDocument();
-    expect(screen.getByText('$700,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+700,000\.00/)).toBeInTheDocument();
 
     const currentBtn = screen.getByRole('button', { name: /^current$/i });
     fireEvent.click(currentBtn);
@@ -84,11 +84,11 @@ describe('Step 8B.1b: AssetAllocationDonut Component Tests [AUD-ARCH-001]', () =
   test('3. renders interactive legend items with color dots, asset names, and share percentages', () => {
     renderComponent();
     expect(screen.getByText('Gold')).toBeInTheDocument();
-    expect(screen.getByText('$300,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+300,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('30.0%')).toBeInTheDocument();
 
     expect(screen.getByText('Stocks')).toBeInTheDocument();
-    expect(screen.getByText('$700,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+700,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('70.0%')).toBeInTheDocument();
   });
 

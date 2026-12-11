@@ -1,48 +1,51 @@
-// frontend/src/context/BankContext.js
-import React, { createContext, useState, useEffect, useContext } from 'react';
-// Service
-import { getOverallSummary } from '../services/creditCardService'; // Import credit card service functions
-// 1. Create the Context
+// frontend/src/context/CreditContext.js
+import React, { createContext, useState, useEffect, useContext, useCallback, useMemo, useRef } from 'react';
+import { getOverallSummary } from '../services/creditCardService';
+
 const CreditContext = createContext();
-// 2. Create a custom hook for easy consumption
+
 export const useCreditData = () => {
-    return useContext(CreditContext);
+  return useContext(CreditContext);
 };
 
 export const CreditProvider = ({ children }) => {
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [creditCardsSummary, setCreditCardsSummary] = useState([]);
+  const isMountedRef = useRef(true);
 
-    // Loading and error states
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState(null);
-    // Credit Cards
-    const [creditCardsSummary, setCreditCardsSummary] = useState([]); // Store credit card data in state
+  const fetchCreditData = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const summaryData = await getOverallSummary();
+      if (isMountedRef.current) {
+        setCreditCardsSummary(summaryData);
+      }
+    } catch (err) {
+      console.error('Failed to load global data:', err);
+      if (isMountedRef.current) {
+        setError(err);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
 
-    const fetchCreditData = async () => {
-        try {
-            setIsLoading(true);
-            setError(null);
-            const summaryData = await getOverallSummary();
-            setCreditCardsSummary(summaryData);
-        } catch (err) {
-            console.error("Failed to load global data:", err);
-            setError(err);
-        } finally {
-            setTimeout(() => {
-                setIsLoading(false);
-            }, 300);
-        }
+  useEffect(() => {
+    isMountedRef.current = true;
+    fetchCreditData();
+    return () => {
+      isMountedRef.current = false;
     };
+  }, [fetchCreditData]);
 
-    useEffect(() => {
-        fetchCreditData();
-    }, []);
+  const value = useMemo(
+    () => ({ creditCardsSummary, isLoading, error, refetchCreditSummary: fetchCreditData }),
+    [creditCardsSummary, isLoading, error, fetchCreditData]
+  );
 
-    const value = { creditCardsSummary, isLoading, error, refetchCreditSummary: fetchCreditData };
-
-    return (
-        <CreditContext.Provider value={value}>
-            {children}
-        </CreditContext.Provider>
-    );
-
+  return <CreditContext.Provider value={value}>{children}</CreditContext.Provider>;
 };

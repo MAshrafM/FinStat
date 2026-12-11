@@ -1,5 +1,5 @@
 // frontend/src/context/CertContext.js
-import React, { createContext, useState, useEffect, useContext, useCallback } from 'react';
+import React, { createContext, useState, useEffect, useContext, useCallback, useMemo } from 'react';
 // Service
 import { getCertificates } from '../services/certificateService';
 // 1. Create the Context
@@ -24,7 +24,7 @@ export const CertProvider = ({ children }) => {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const calculateProgress = (startDate, period) => {
+    const calculateProgress = useCallback((startDate, period) => {
         if (!startDate || !period) {
             return { progress: 0, isExpired: false, isActive: false, daysRemaining: 0 };
         }
@@ -43,7 +43,7 @@ export const CertProvider = ({ children }) => {
         const daysRemaining = Math.ceil((maturity - now) / (1000 * 60 * 60 * 24));
 
         return { progress, isExpired, isActive, daysRemaining };
-    };
+    }, []);
 
     // Certificate Summary Calculation
     const calculateSummary = useCallback((certList) => {
@@ -101,7 +101,7 @@ export const CertProvider = ({ children }) => {
             totalExpectedReturns,
             totalCertificates: certList.length
         };
-    }, []);
+    }, [calculateProgress]);
 
     const fetchCertData = useCallback(async () => {
         try {
@@ -124,14 +124,17 @@ export const CertProvider = ({ children }) => {
         fetchCertData();
     }, [fetchCertData]);
 
-    const value = {
-        certificates,
-        certificateSummary,
-        calculateProgress,
-        refreshCertificates: fetchCertData,
-        isLoading,
-        error
-    };
+    const value = useMemo(
+        () => ({
+            certificates,
+            certificateSummary,
+            calculateProgress,
+            refreshCertificates: fetchCertData,
+            isLoading,
+            error,
+        }),
+        [certificates, certificateSummary, calculateProgress, fetchCertData, isLoading, error]
+    );
 
     return (
         <CertContext.Provider value={value}>

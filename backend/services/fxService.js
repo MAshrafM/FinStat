@@ -125,7 +125,7 @@ async function calculatePurchasingPower(userId, options = {}) {
     .lean();
 
   const currencyHoldings = activeCurrencies.map((c) => {
-    const code = (c.currencyCode || c.name || '').toUpperCase().trim();
+    const code = forexRevaluation.normalizeCurrencyCode(c.currencyCode || c.name || '');
     const currentRate = Number(ratesMap[code] || c.currentRate || c.purchaseRate || 0);
     const amount = Number(c.amount || 0);
     const purchaseRate = Number(c.purchaseRate || (amount > 0 && c.price ? c.price / amount : 0));

@@ -7,20 +7,17 @@ export const safePercentage = (numerator, denominator) => {
     return (((numerator / denominator) - 1) * 100).toFixed(2);
 };
 
-export const safePercet = (numerator, denominator) => {
-    if (!denominator || denominator === 0) return '0.00';
-    return (((numerator / denominator) - 1)).toFixed(2);
-};
-
 export const safeDivision = (numerator, denominator) => {
     if (!denominator || denominator === 0) return '0.00';
     return ((numerator / denominator) * 100).toFixed(2);
 };
 
 export const normDiv = (numerator, denominator) => {
-    if (!denominator || denominator === 0) return '0.00';
-    return (numerator / denominator);
-}
+    const num = Number(numerator);
+    const den = Number(denominator);
+    if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) return 0;
+    return num / den;
+};
 
 /**
  * Generic table sorting utility

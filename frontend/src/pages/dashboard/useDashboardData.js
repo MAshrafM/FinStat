@@ -20,11 +20,9 @@ import { useCurrData } from '../../context/CurrContext';
 import { useBankData } from '../../context/BankContext';
 import { useCreditData } from '../../context/CreditContext';
 import { getRealEstates } from '../../services/realEstateService';
-import { getBudgetProgress } from '../../services/budgetService';
-import { getCertificates } from '../../services/certificateService';
-import { getCurrency } from '../../services/currencyService';
-import { getLendingSummary } from '../../services/lendingService';
+import { getDashboardSummary } from '../../services/dashboardService';
 import { formatCurrency } from '../../utils/formatters';
+import { isAbortedError } from '../../utils/errorHelpers';
 import { normDiv as helperNormDiv } from '../../utils/helper';
 
 export const normDiv = (val, base) => {
@@ -44,121 +42,97 @@ export const safeArray = (data) => (Array.isArray(data) ? data : []);
 export const safeNumber = (value) => (typeof value === 'number' && !Number.isNaN(value) ? value : 0);
 export const safeObject = (obj) => (obj && typeof obj === 'object' ? obj : {});
 
-const INIT_YEAR = 2022;
+const DEFAULT_INIT_YEAR = 2022;
 const CURRENT_YEAR = new Date().getFullYear();
-const INVESTMENT_PERIOD = Math.max(CURRENT_YEAR - INIT_YEAR, 1);
+
+const DEFAULT_SAVINGS_FOREX = {
+  totalCertValue: 0,
+  activeCertCount: 0,
+  totalForexValue: 0,
+  totalForexGainLoss: 0,
+  forexHoldingCount: 0,
+};
 
 export const useDashboardData = () => {
   const { user = null, canModify = false } = useAuth() || {};
-  const [isLoading, setIsLoading] = useState(true);
-  const [error] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState(null);
   const [budgetProgressList, setBudgetProgressList] = useState([]);
-  const [savingsForexSummary, setSavingsForexSummary] = useState({
-    totalCertValue: 0,
-    activeCertCount: 0,
-    totalForexValue: 0,
-    totalForexGainLoss: 0,
-    forexHoldingCount: 0,
-  });
+  const [savingsForexSummary, setSavingsForexSummary] = useState(DEFAULT_SAVINGS_FOREX);
 
-  const { summaryMetrics = {} } = useData() || {};
-  const { overallTotalPaid = 0, goldtotalNow = 0 } = useGoldData() || {};
-  const { overallTotals = {} } = useMFData() || {};
-  const { certificateSummary = {} } = useCertData() || {};
-  const { currencySummary = [] } = useCurrData() || {};
-  const { bankAccountData = {} } = useBankData() || {};
-  const { creditCardsSummary = {} } = useCreditData() || {};
+  const dataContext = useData() || {};
+  const goldContext = useGoldData() || {};
+  const mfContext = useMFData() || {};
+  const certContext = useCertData() || {};
+  const currContext = useCurrData() || {};
+  const bankContext = useBankData() || {};
+  const creditContext = useCreditData() || {};
+
+  const { summaryMetrics = {} } = dataContext;
+  const { overallTotalPaid = 0, goldtotalNow = 0 } = goldContext;
+  const { overallTotals = {} } = mfContext;
+  const { certificateSummary = {} } = certContext;
+  const { currencySummary = [] } = currContext;
+  const { bankAccountData = {} } = bankContext;
+  const { creditCardsSummary = {} } = creditContext;
   const [realEstates, setRealEstates] = useState([]);
   const [lendingSummary, setLendingSummary] = useState(null);
 
+  const startYear = user?.createdAt ? new Date(user.createdAt).getUTCFullYear() : DEFAULT_INIT_YEAR;
+  const INVESTMENT_PERIOD = Math.max(
+    CURRENT_YEAR - (Number.isFinite(startYear) ? startYear : DEFAULT_INIT_YEAR),
+    1
+  );
+
   useEffect(() => {
     let isMounted = true;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const reqOptions = controller ? { signal: controller.signal } : {};
 
-    getRealEstates({ status: 'Owned' })
-      .then((data) => {
-        if (isMounted) setRealEstates(data || []);
-      })
-      .catch((err) => console.error('Failed to load real estate for summary:', err));
+    setSummaryLoading(true);
+    setSummaryError(null);
 
-    getLendingSummary()
-      .then((res) => {
-        if (!isMounted) return;
-        if (res?.success) setLendingSummary(res.data);
-      })
-      .catch((err) => console.error('Failed to load lending summary for dashboard:', err));
+    Promise.allSettled([
+      getDashboardSummary(reqOptions),
+      getRealEstates({ status: 'Owned' }),
+    ]).then(([summaryResult, reResult]) => {
+      if (!isMounted) return;
 
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth() + 1;
+      if (reResult.status === 'fulfilled') {
+        setRealEstates(safeArray(reResult.value));
+      } else if (!isAbortedError(reResult.reason)) {
+        console.error('Failed to load real estate for summary:', reResult.reason);
+      }
 
-    getBudgetProgress({ period: 'monthly', year: currentYear, month: currentMonth })
-      .then((res) => {
-        if (!isMounted) return;
-        const list = Array.isArray(res) ? res : res?.data || [];
-        setBudgetProgressList(list);
-      })
-      .catch(() => {
-        if (isMounted) setBudgetProgressList([]);
-      });
-
-    Promise.all([getCertificates().catch(() => []), getCurrency().catch(() => [])])
-      .then(([certsRes, currRes]) => {
-        if (!isMounted) return;
-        const certs = Array.isArray(certsRes) ? certsRes : certsRes?.data || [];
-        const currs = Array.isArray(currRes) ? currRes : currRes?.data || [];
-
-        const now = new Date();
-        const activeCerts = certs.filter((cert) => {
-          if (cert.status === 'withdrawn' || cert.status === 'matured') return false;
-          if (
-            cert.displayStatus === 'withdrawn' ||
-            cert.displayStatus === 'matured' ||
-            cert.displayStatus === 'future'
-          ) {
-            return false;
-          }
-
-          const start = cert.startDate ? new Date(cert.startDate) : null;
-          if (start && now < start) return false;
-
-          let maturity = cert.maturityDate ? new Date(cert.maturityDate) : null;
-          if (!maturity && start && cert.period) {
-            maturity = new Date(start);
-            maturity.setMonth(maturity.getMonth() + Number(cert.period));
-          }
-          if (maturity && now > maturity) return false;
-
-          return true;
-        });
-
-        const totalCertValue = activeCerts.reduce((acc, cert) => acc + Number(cert.amount || 0), 0);
-        const totalForexValue = currs.reduce(
-          (acc, curr) =>
-            acc +
-            Number(
-              curr.currentValue ||
-                curr.amount * (curr.currentRate || curr.purchaseRate || 0) ||
-                0
-            ),
-          0
-        );
-        const totalForexCost = currs.reduce(
-          (acc, curr) => acc + Number(curr.costBasis || curr.price || 0),
-          0
+      if (summaryResult.status === 'fulfilled') {
+        const payload = summaryResult.value?.data || summaryResult.value || {};
+        setBudgetProgressList(safeArray(payload.budgets));
+        setLendingSummary(
+          payload.lending && typeof payload.lending === 'object' ? payload.lending : null
         );
 
+        const sf = safeObject(payload.savingsForex);
         setSavingsForexSummary({
-          totalCertValue,
-          activeCertCount: activeCerts.length,
-          totalForexValue,
-          totalForexGainLoss: totalForexValue - totalForexCost,
-          forexHoldingCount: currs.length,
+          totalCertValue: safeNumber(sf.totalCertValue),
+          activeCertCount: safeNumber(sf.activeCertCount),
+          totalForexValue: safeNumber(sf.totalForexValue),
+          totalForexGainLoss: safeNumber(sf.totalForexGainLoss),
+          forexHoldingCount: safeNumber(sf.forexHoldingCount),
         });
-      })
-      .catch(() => {});
+      } else if (!isAbortedError(summaryResult.reason)) {
+        console.error('Failed to load dashboard summary:', summaryResult.reason);
+        setSummaryError(summaryResult.reason);
+        setBudgetProgressList([]);
+        setLendingSummary(null);
+        setSavingsForexSummary(DEFAULT_SAVINGS_FOREX);
+      }
+
+      setSummaryLoading(false);
+    });
 
     return () => {
       isMounted = false;
+      if (controller) controller.abort();
     };
   }, []);
 
@@ -288,6 +262,7 @@ export const useDashboardData = () => {
     safeCurrencySummary,
     realEstates,
     lendingSummary,
+    INVESTMENT_PERIOD,
   ]);
 
   const holdings = useMemo(() => {
@@ -432,28 +407,37 @@ export const useDashboardData = () => {
     };
   }, [budgetProgressList]);
 
-  useEffect(() => {
-    const hasMinimumData =
-      summaryMetrics &&
+  const anyContextLoading = Boolean(
+    dataContext.isLoading ||
+      goldContext.isLoading ||
+      mfContext.isLoading ||
+      certContext.isLoading ||
+      currContext.isLoading ||
+      bankContext.isLoading ||
+      creditContext.isLoading
+  );
+
+  const hasMinimumData = Boolean(
+    summaryMetrics &&
       overallTotalPaid !== undefined &&
       overallTotals &&
       certificateSummary &&
       safeCurrencySummary &&
       bankAccountData &&
-      creditCardsSummary;
+      creditCardsSummary
+  );
 
-    if (hasMinimumData) {
-      setIsLoading(false);
-    }
-  }, [
-    summaryMetrics,
-    overallTotalPaid,
-    overallTotals,
-    certificateSummary,
-    safeCurrencySummary,
-    bankAccountData,
-    creditCardsSummary,
-  ]);
+  const isLoading = summaryLoading || anyContextLoading || !hasMinimumData;
+  const error =
+    summaryError ||
+    dataContext.error ||
+    goldContext.error ||
+    mfContext.error ||
+    certContext.error ||
+    currContext.error ||
+    bankContext.error ||
+    creditContext.error ||
+    null;
 
   const now = new Date();
   const dateLabel = now.toLocaleDateString('en-US', {

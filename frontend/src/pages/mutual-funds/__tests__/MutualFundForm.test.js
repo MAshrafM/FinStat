@@ -194,7 +194,7 @@ describe('MutualFundForm Component (Phase 7C)', () => {
     fireEvent.change(screen.getByLabelText('Price per Unit'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText('Fees'), { target: { value: '5' } });
 
-    expect(screen.getByLabelText('Total Value')).toHaveValue('$205.00');
+    expect(screen.getByLabelText('Total Value').value).toMatch(/^EGP\s+205\.00$/);
   });
 
   it('11. I3 math: Sell and Coupon totalValue = units x price - fees', () => {
@@ -204,7 +204,7 @@ describe('MutualFundForm Component (Phase 7C)', () => {
     fireEvent.change(screen.getByLabelText('Price per Unit'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText('Fees'), { target: { value: '5' } });
 
-    expect(screen.getByLabelText('Total Value')).toHaveValue('$195.00');
+    expect(screen.getByLabelText('Total Value').value).toMatch(/^EGP\s+195\.00$/);
     view.unmount();
 
     renderForm({ initialData: { type: 'Coupon' } });
@@ -215,7 +215,7 @@ describe('MutualFundForm Component (Phase 7C)', () => {
     fireEvent.change(screen.getByLabelText('Coupon Amount'), { target: { value: '50' } });
     fireEvent.change(screen.getByLabelText('Fees'), { target: { value: '5' } });
 
-    expect(screen.getByLabelText('Total Value')).toHaveValue('$4,995.00');
+    expect(screen.getByLabelText('Total Value').value).toMatch(/^EGP\s+4,995\.00$/);
   });
 
   it('12. I3 math: totalUnitsForCode = sum(Buy) - sum(Sell), Coupons ignored', async () => {

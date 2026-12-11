@@ -32,7 +32,7 @@ describe('Step 8B.1a: DashboardKpiStrip Component Tests [AUD-ARCH-001]', () => {
   test('1. renders Invested Capital KPI tile with active asset classes count', () => {
     renderComponent();
     expect(screen.getByText('Invested capital')).toBeInTheDocument();
-    expect(screen.getByText('$500,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+500,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('5 active asset classes')).toBeInTheDocument();
   });
 
@@ -40,7 +40,7 @@ describe('Step 8B.1a: DashboardKpiStrip Component Tests [AUD-ARCH-001]', () => {
   test('2. renders Portfolio Return KPI tile with positive/negative color tone class', () => {
     const { rerender } = renderComponent();
     expect(screen.getByText('Portfolio return')).toBeInTheDocument();
-    expect(screen.getByText('$120,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+120,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('+24.0% vs invested')).toBeInTheDocument();
 
     // Rerender with negative return
@@ -55,7 +55,7 @@ describe('Step 8B.1a: DashboardKpiStrip Component Tests [AUD-ARCH-001]', () => {
         activeAssetCount={4}
       />
     );
-    expect(screen.getByText('-$30,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/-EGP\s+30,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('-6.0% vs invested')).toBeInTheDocument();
   });
 
@@ -63,8 +63,8 @@ describe('Step 8B.1a: DashboardKpiStrip Component Tests [AUD-ARCH-001]', () => {
   test('3. renders Liquid Cash KPI tile with bank balance and available credit', () => {
     renderComponent();
     expect(screen.getByText('Liquid cash')).toBeInTheDocument();
-    expect(screen.getByText('$75,000.00')).toBeInTheDocument();
-    expect(screen.getByText('$45,000.00 credit available')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+75,000\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+45,000\.00 credit available/)).toBeInTheDocument();
   });
 
   // Test 4: renders Budget Used KPI tile with percentage and spent amount
@@ -72,7 +72,7 @@ describe('Step 8B.1a: DashboardKpiStrip Component Tests [AUD-ARCH-001]', () => {
     renderComponent();
     expect(screen.getByText('Budget used')).toBeInTheDocument();
     expect(screen.getByText('70%')).toBeInTheDocument();
-    expect(screen.getByText('$14,000.00 of $20,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+14,000\.00 of EGP\s+20,000\.00/)).toBeInTheDocument();
   });
 
   // Test 5: displays fallback em-dash when no monthly budget is set

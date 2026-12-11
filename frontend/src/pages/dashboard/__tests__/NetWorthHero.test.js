@@ -49,9 +49,9 @@ describe('Step 8B.1a: NetWorthHero Component Tests [AUD-ARCH-001]', () => {
   // Test 2: formats net worth value as Egyptian Pounds via formatCurrency
   test('2. formats net worth value as Egyptian Pounds via formatCurrency', () => {
     renderComponent();
-    expect(screen.getByText('$850,000.00')).toBeInTheDocument();
-    expect(screen.getByText('$700,000.00')).toBeInTheDocument();
-    expect(screen.getByText('$12,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+850,000\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+700,000\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+12,000\.00/)).toBeInTheDocument();
   });
 
   // Test 3: displays positive return with up arrow and positive delta percentage class

@@ -94,7 +94,7 @@ describe('Step 8B.1c: DashboardPanels Component Tests [AUD-ARCH-001]', () => {
       );
       expect(screen.getByText('Certificates')).toBeInTheDocument();
       expect(screen.getByText('3 active deposit(s)')).toBeInTheDocument();
-      expect(screen.getByText('$350,000.00')).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+350,000\.00/)).toBeInTheDocument();
     });
 
     // Test 6: displays foreign currency holdings count and total converted value
@@ -108,7 +108,7 @@ describe('Step 8B.1c: DashboardPanels Component Tests [AUD-ARCH-001]', () => {
       );
       expect(screen.getByText('Foreign currency')).toBeInTheDocument();
       expect(screen.getByText('2 holding(s)')).toBeInTheDocument();
-      expect(screen.getByText('$75,000.00')).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+75,000\.00/)).toBeInTheDocument();
     });
 
     // Test 7: displays unrealized FX gain with plus sign and positive color class
@@ -120,7 +120,7 @@ describe('Step 8B.1c: DashboardPanels Component Tests [AUD-ARCH-001]', () => {
           realEstateTotalCurrent={950000}
         />
       );
-      expect(screen.getByText('+$8,500.00')).toBeInTheDocument();
+      expect(screen.getByText(/\+EGP\s+8,500\.00/)).toBeInTheDocument();
       const valueSpan = container.querySelector('.dash-savings-value.positive');
       expect(valueSpan).toBeInTheDocument();
     });
@@ -135,7 +135,7 @@ describe('Step 8B.1c: DashboardPanels Component Tests [AUD-ARCH-001]', () => {
         />
       );
       expect(screen.getByText(/1 property valued at/i)).toBeInTheDocument();
-      expect(screen.getByText('$950,000.00')).toBeInTheDocument();
+      expect(screen.getByText(/EGP\s+950,000\.00/)).toBeInTheDocument();
       const viewLink = screen.getByRole('link', { name: /^view/i });
       expect(viewLink).toHaveAttribute('href', '/real-estate');
     });

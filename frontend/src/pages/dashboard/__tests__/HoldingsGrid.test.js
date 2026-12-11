@@ -48,7 +48,7 @@ describe('Step 8B.1b: HoldingsGrid Component Tests [AUD-ARCH-001]', () => {
   // Test 2: displays correct formatted current value and metadata label for each holding
   test('2. displays correct formatted current value and metadata label for each holding', () => {
     renderComponent();
-    expect(screen.getByText('$200,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/EGP\s+200,000\.00/)).toBeInTheDocument();
     expect(screen.getByText('Expected returns')).toBeInTheDocument();
     expect(screen.getByText('Purchase price')).toBeInTheDocument();
   });

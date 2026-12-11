@@ -2,17 +2,22 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createCertificate } from '../../services/certificateService';
+import { useCertData } from '../../context/CertContext';
 import CertificateForm from './CertificateForm';
 import './Certificates.css';
 
 const AddCertificatePage = () => {
   const navigate = useNavigate();
+  const { refreshCertificates } = useCertData() || {};
   const [submitError, setSubmitError] = useState('');
 
   const handleSubmit = async (data, requestOptions = {}) => {
     try {
       setSubmitError('');
       await createCertificate(data, requestOptions);
+      if (typeof refreshCertificates === 'function') {
+        await refreshCertificates();
+      }
       navigate('/certificates');
     } catch (err) {
       setSubmitError(err.response?.data?.message || err.message || 'Failed to create certificate');

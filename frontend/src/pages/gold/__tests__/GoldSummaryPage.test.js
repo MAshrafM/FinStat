@@ -82,7 +82,7 @@ describe('GoldSummaryPage Component (Phase 8A)', () => {
     expect(kpiDelta.textContent).not.toMatch(/[▲▼↑↓]/);
 
     const soldDelta = document.querySelectorAll('.gold-table')[1].querySelector('.fs-delta');
-    expect(soldDelta.querySelector('.fs-delta-value').textContent).toBe('+$150.00');
+    expect(soldDelta.querySelector('.fs-delta-value').textContent).toMatch(/^\+EGP\s+150\.00$/);
   });
 
   test('4. renders the eight-column hold table and its compact card', () => {
@@ -102,7 +102,7 @@ describe('GoldSummaryPage Component (Phase 8A)', () => {
 
     expect(within(table).getAllByRole('columnheader').length).toBe(6);
     expect(within(table).getByText('22K')).toBeInTheDocument();
-    expect(within(table).getByText('$650.00')).toBeInTheDocument();
+    expect(within(table).getByText(/EGP\s+650\.00/)).toBeInTheDocument();
     expect(within(table).getByText('90 days')).toBeInTheDocument();
     expect(container.querySelector('[data-testid="gold-summary-sold-mobile-card-list"]')).not.toBeNull();
   });
@@ -117,28 +117,28 @@ describe('GoldSummaryPage Component (Phase 8A)', () => {
   test('7. I3 math: totalStandardizedValue = totalEquivalentGrams x 24K spot', () => {
     renderPage();
 
-    expect(screen.getAllByText('$1,200.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/EGP\s+1,200\.00/).length).toBeGreaterThanOrEqual(2);
   });
 
   test('8. I3 math: currentValue = totalWeight x currentPricePerGram', () => {
     renderPage();
 
-    expect(screen.getAllByText('$1,200.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/EGP\s+1,200\.00/).length).toBeGreaterThanOrEqual(2);
   });
 
   test('9. I3 math: profitLoss and rateOfChange for hold and sold rows', () => {
     renderPage();
 
-    expect(screen.getAllByText('+$200.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\+EGP\s+200\.00/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('(20.00%)').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('+$150.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\+EGP\s+150\.00/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('(30.00%)').length).toBeGreaterThan(0);
   });
 
   test('10. I3 math: overallSoldValue = sum of sold totals', () => {
     renderPage();
 
-    expect(screen.getAllByText('$650.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/EGP\s+650\.00/).length).toBeGreaterThan(0);
   });
 
   test('11. D19 cards expose all fields with no page-level overflow at 390px', () => {
