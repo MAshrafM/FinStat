@@ -62,6 +62,7 @@ describe('Phase A2-4a: DB Serverless Resilience & Connection Lifecycle Unit Test
           connectTimeoutMS: 5000,
           socketTimeoutMS: 20000,
           maxIdleTimeMS: 10000,
+          monitorCommands: true,
         });
 
         resolveConnect(mongoose);

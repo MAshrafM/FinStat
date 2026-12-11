@@ -114,7 +114,7 @@ jobs:
       - name: Run Backend Integration Tests (In-Band)
         if: steps.filter.outputs.backend == 'true'
         working-directory: backend
-        run: npx jest --runInBand --detectOpenHandles
+        run: npx jest --runInBand --detectOpenHandles --coverage --coverageReporters=text-summary
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/finstat_ci_test?replicaSet=rs0&directConnection=true
@@ -172,7 +172,7 @@ jobs:
       - name: Run Frontend Tests (In-Band)
         working-directory: frontend
         run: |
-          npm test -- --watchAll=false
+          npm test -- --watchAll=false --coverage --coverageReporters=text-summary
           npx jest --runInBand tests/a11y/expectNoA11yViolations.test.js
           npx jest --runInBand tests/calculations.spec.js
         env:

@@ -106,7 +106,7 @@ describe('Phase A2-1e: MongooseRateLimitStore & envValidator Unit Tests', () => 
     expect(parsed.GLOBAL_RATE_LIMIT_MAX).toBe(150);
     expect(parsed.GLOBAL_RATE_LIMIT_WINDOW_MS).toBe(60000);
 
-    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
     expect(() =>
       validateEnv({ ...validBase, RATE_LIMIT_STORE: 'redis' })
     ).toThrow('Environment validation failed');

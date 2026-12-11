@@ -53,6 +53,33 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/"
-    ]
+    ],
+    "coveragePathIgnorePatterns": [
+      "/node_modules/",
+      "/tests/",
+      "/scripts/",
+      "/migrations/",
+      "/_seeders/"
+    ],
+    "coverageThreshold": {
+      "./utils/exchangeRateResolver.js": {
+        "statements": 75,
+        "branches": 65,
+        "functions": 75,
+        "lines": 75
+      },
+      "./utils/reconciliationEngine.js": {
+        "statements": 75,
+        "branches": 65,
+        "functions": 75,
+        "lines": 75
+      },
+      "./services/fxService.js": {
+        "statements": 75,
+        "branches": 65,
+        "functions": 75,
+        "lines": 75
+      }
+    }
   }
 }
