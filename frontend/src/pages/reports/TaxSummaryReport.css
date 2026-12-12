@@ -1,0 +1,279 @@
+/* frontend/src/pages/reports/TaxSummaryReport.css */
+
+html[data-fs-theme] .tax-summary-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+html[data-fs-theme] .tax-summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 24px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+}
+
+html[data-fs-theme] .tax-summary-titles h1 {
+  margin: 0 0 4px;
+  font-size: var(--fs-text-2xl);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .tax-summary-subtitle {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .tax-summary-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+html[data-fs-theme] .tax-summary-year-select {
+  width: auto;
+  min-width: 104px;
+}
+
+html[data-fs-theme] .tax-summary-state-card {
+  padding: 32px 24px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+html[data-fs-theme] .tax-summary-state-icon {
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .tax-summary-state-card h2 {
+  margin: 0;
+  font-size: var(--fs-text-lg);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .tax-summary-state-card p {
+  margin: 0;
+  color: var(--fs-text-2);
+  font-size: var(--fs-text-sm);
+  max-width: 520px;
+}
+
+html[data-fs-theme] .tax-summary-meta-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+}
+
+html[data-fs-theme] .tax-summary-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html[data-fs-theme] .tax-summary-meta-label {
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .tax-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: var(--fs-radius-pill);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-semibold);
+  border: 1px solid var(--fs-border);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .tax-summary-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+html[data-fs-theme] .tax-kpi-card {
+  padding: 16px 18px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+html[data-fs-theme] .tax-kpi-label {
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .tax-kpi-value {
+  font-size: var(--fs-text-lg);
+  color: var(--fs-text);
+  font-weight: var(--fs-weight-semibold);
+}
+
+html[data-fs-theme] .tax-kpi-sub {
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .tax-brackets-card {
+  padding: 20px 24px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+html[data-fs-theme] .tax-brackets-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+html[data-fs-theme] .tax-brackets-head h2 {
+  margin: 0;
+  font-size: var(--fs-text-lg);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .tax-brackets-note,
+html[data-fs-theme] .tax-brackets-empty {
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+  margin: 0;
+}
+
+html[data-fs-theme] .tax-brackets-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+html[data-fs-theme] .tax-brackets-table th,
+html[data-fs-theme] .tax-brackets-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fs-border);
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .tax-brackets-table th {
+  color: var(--fs-text-2);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-semibold);
+}
+
+html[data-fs-theme] .tax-brackets-mobile-list {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-fs-theme] .tax-bracket-mobile-card {
+  padding: 12px 14px;
+  background: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-fs-theme] .tax-bracket-mobile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--fs-text);
+  font-size: var(--fs-text-sm);
+}
+
+html[data-fs-theme] .tax-bracket-mobile-range {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .tax-bracket-mobile-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html[data-fs-theme] .tax-bracket-mobile-metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-fs-theme] .tax-bracket-mobile-metrics span {
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+}
+
+@media (max-width: 960px) {
+  html[data-fs-theme] .tax-summary-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  html[data-fs-theme] .tax-summary-page {
+    padding: 16px 12px 32px;
+  }
+
+  html[data-fs-theme] .tax-summary-meta-bar,
+  html[data-fs-theme] .tax-summary-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  html[data-fs-theme] .tax-brackets-table-wrap {
+    display: none;
+  }
+
+  html[data-fs-theme] .tax-brackets-mobile-list {
+    display: flex;
+  }
+}
+
+@media print {
+  html[data-fs-theme] .tax-summary-toolbar,
+  html[data-fs-theme] .navbar,
+  html[data-fs-theme] .sidebar,
+  html[data-fs-theme] .mobile-toggle {
+    display: none;
+  }
+
+  html[data-fs-theme] .tax-summary-page {
+    padding: 0;
+    max-width: none;
+  }
+}

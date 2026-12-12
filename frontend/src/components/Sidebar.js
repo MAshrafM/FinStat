@@ -27,6 +27,7 @@ const HUB_DEFINITIONS = [
       { path: '/salary/paychecks/new', icon: '🧮', title: 'Paycheck Calculator', description: 'Smart preview & breakdown' },
       { path: '/analysis/payroll', icon: '📅', title: 'Payroll Analytics', description: 'Calendar & fiscal year cycles' },
       { path: '/salary/rules', icon: '🧾', title: 'Payroll Rules Hub', description: 'Tax brackets & social insurance' },
+      { path: '/salary/simulator', icon: '🧪', title: 'Tax Simulator', description: 'What-if salary & tax modeling' },
     ],
   },
   {
@@ -38,6 +39,7 @@ const HUB_DEFINITIONS = [
       { path: '/expenditures/budgets', icon: '🎯', title: 'Budget Tracker', description: 'Budget vs. actual tracking' },
       { path: '/expenditures/rules', icon: '🏷️', title: 'Auto-Categorization', description: 'Smart rule engine' },
       { path: '/expenditures/recurring', icon: '🔁', title: 'Recurring Expenses', description: 'Subscription scanner' },
+      { path: '/expenditures/bills', icon: '🧾', title: 'Recurring Bills', description: 'Scheduled bills & due dates' },
       { path: '/expenditure-analysis', icon: '🥧', title: 'Spending Analysis', description: 'Spending visualizations' },
       { path: '/credit-cards', icon: '💳', title: 'Credit Cards & Debt', description: 'Cycles, payoff & alerts' },
       { path: '/lending', icon: '🤝', title: 'Lending Tracker', description: 'Personal loans & receivables' },
@@ -58,7 +60,9 @@ const HUB_DEFINITIONS = [
       { path: '/certificates', icon: '🏛️', title: 'Bank Certificates', description: 'Fixed income' },
       { path: '/currency', icon: '💱', title: 'Foreign Currency', description: 'Currency wallet' },
       { path: '/real-estate', icon: '🏘️', title: 'Real Estate', description: 'Property portfolio' },
+      { path: '/analytics/purchasing-power', icon: '⚖️', title: 'Purchasing Power', description: 'Gold & USD real value' },
       { path: '/reports/financial', icon: '📑', title: 'Financial Report', description: 'Comprehensive report & print PDF' },
+      { path: '/reports/tax-summary', icon: '🏛️', title: 'Tax Year-End Summary', description: 'Annual Egyptian tax statement' },
     ],
   },
   {
@@ -80,6 +84,7 @@ const findHubForPath = (pathname, hubs) => {
     }
   }
   // Check common legacy alias mappings
+  if (pathname.startsWith('/analytics/purchasing-power') || pathname.startsWith('/reports')) return 'wealth';
   if (pathname.startsWith('/salary-profile')) return 'income';
   if (pathname.startsWith('/paycheck-log')) return 'income';
   if (pathname.startsWith('/taxes') || pathname.startsWith('/social-insurance')) return 'income';
@@ -209,7 +214,7 @@ const Sidebar = () => {
               <span className="menu-icon">☰</span>
             )}
             {isCurrentlyExpanded && (
-              <span className="logo-text">FinanceHub</span>
+              <span className="logo-text">FinStat</span>
             )}
           </div>
         </div>

@@ -1,5 +1,6 @@
 // frontend/src/pages/reports/ComprehensiveReportPage.js
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -263,6 +264,9 @@ const ComprehensiveReportPage = () => {
         </div>
 
         <div className="report-controls">
+          <Link to="/reports/tax-summary" className="fs-btn fs-btn-secondary">
+            Tax Year-End Summary
+          </Link>
           <select
             className="year-select-dropdown"
             aria-label="Select Ending Year"

@@ -20,7 +20,7 @@ const DashboardKpiStrip = ({ calculations, budgetTotals, activeAssetCount = 0 })
         </span>
         <div>
           <span className="dash-kpi-label">Invested capital</span>
-          <strong className="dash-kpi-value fs-num">{formatCurrency(calculations?.totalPaid || 0)}</strong>
+          <strong className="dash-kpi-value fs-num fs-privacy-mask">{formatCurrency(calculations?.totalPaid || 0)}</strong>
           <small className="dash-kpi-sub fs-num">
             {activeAssetCount} active asset class{activeAssetCount === 1 ? '' : 'es'}
           </small>
@@ -33,7 +33,7 @@ const DashboardKpiStrip = ({ calculations, budgetTotals, activeAssetCount = 0 })
         </span>
         <div>
           <span className="dash-kpi-label">Portfolio return</span>
-          <strong className="dash-kpi-value fs-num">{formatCurrency(calculations?.totalGain || 0)}</strong>
+          <strong className="dash-kpi-value fs-num fs-privacy-mask">{formatCurrency(calculations?.totalGain || 0)}</strong>
           <small className={`dash-kpi-sub fs-num ${gainIsPositive ? 'positive' : 'negative'}`}>
             {formatSignedPercent(calculations?.totalGainPct || 0)} vs invested
           </small>
@@ -46,8 +46,8 @@ const DashboardKpiStrip = ({ calculations, budgetTotals, activeAssetCount = 0 })
         </span>
         <div>
           <span className="dash-kpi-label">Liquid cash</span>
-          <strong className="dash-kpi-value fs-num">{formatCurrency(calculations?.bankBalance || 0)}</strong>
-          <small className="dash-kpi-sub fs-num">{formatCurrency(calculations?.creditAvailable || 0)} credit available</small>
+          <strong className="dash-kpi-value fs-num fs-privacy-mask">{formatCurrency(calculations?.bankBalance || 0)}</strong>
+          <small className="dash-kpi-sub fs-num fs-privacy-mask">{formatCurrency(calculations?.creditAvailable || 0)} credit available</small>
         </div>
       </article>
 
@@ -61,9 +61,13 @@ const DashboardKpiStrip = ({ calculations, budgetTotals, activeAssetCount = 0 })
             {(budgetTotals?.budgeted || 0) > 0 ? `${Math.round(budgetTotals.pct)}%` : '—'}
           </strong>
           <small className="dash-kpi-sub fs-num">
-            {(budgetTotals?.budgeted || 0) > 0
-              ? `${formatCurrency(budgetTotals.spent)} of ${formatCurrency(budgetTotals.budgeted)}`
-              : 'No budget set for this month'}
+            {(budgetTotals?.budgeted || 0) > 0 ? (
+              <span className="fs-privacy-mask">
+                {`${formatCurrency(budgetTotals.spent)} of ${formatCurrency(budgetTotals.budgeted)}`}
+              </span>
+            ) : (
+              'No budget set for this month'
+            )}
           </small>
         </div>
       </article>

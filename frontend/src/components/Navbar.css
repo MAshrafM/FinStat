@@ -55,6 +55,33 @@
   gap: 12px;
 }
 
+.nav-privacy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--fs-surface-raised);
+  color: var(--fs-text-2);
+  border: 1px solid var(--fs-border-control);
+  border-radius: var(--fs-radius-md);
+  padding: 0.42rem 0.75rem;
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-medium);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.nav-privacy-btn:hover {
+  background: var(--fs-surface);
+  color: var(--fs-text);
+  border-color: var(--fs-text-3);
+}
+
+.nav-privacy-btn.active {
+  background: var(--fs-surface);
+  color: var(--fs-text);
+  border-color: var(--fs-text-2);
+}
+
 .navbar-links .nav-button {
   background: var(--fs-action-bg);
   color: var(--fs-action-text);

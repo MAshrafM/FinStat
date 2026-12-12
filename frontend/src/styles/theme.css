@@ -3313,3 +3313,28 @@ html[data-fs-theme] .component-checkbox {
 html[data-fs-theme] .delete-icon:hover {
   color: var(--fs-negative);
 }
+
+/* ==========================================================================
+   Privacy Mode — Global Monetary Masking (FEAT2-003)
+   ========================================================================== */
+
+.fs-privacy-mask,
+[data-privacy-mask='true'],
+.dash-hero-value,
+.dash-savings-value,
+.dash-hero-delta strong,
+.dash-hero-card-foot strong,
+.dash-property-note strong {
+  transition: filter 0.15s ease;
+}
+
+html[data-fs-privacy='true'] .fs-privacy-mask,
+html[data-fs-privacy='true'] [data-privacy-mask='true'],
+html[data-fs-privacy='true'] .dash-hero-value,
+html[data-fs-privacy='true'] .dash-savings-value,
+html[data-fs-privacy='true'] .dash-hero-delta strong,
+html[data-fs-privacy='true'] .dash-hero-card-foot strong,
+html[data-fs-privacy='true'] .dash-property-note strong {
+  filter: blur(8px);
+  user-select: none;
+}

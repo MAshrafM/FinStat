@@ -1,0 +1,70 @@
+/* frontend/src/pages/NotFoundPage.css */
+
+html[data-fs-theme] .not-found-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--fs-bg);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .not-found-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 36px 28px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+html[data-fs-theme] .not-found-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  border-radius: var(--fs-radius-pill);
+  background: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
+  color: var(--fs-text-2);
+  font-size: var(--fs-text-sm);
+  font-weight: var(--fs-weight-semibold);
+}
+
+html[data-fs-theme] .not-found-card h1 {
+  margin: 0;
+  font-size: var(--fs-text-2xl);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .not-found-copy {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text-2);
+  line-height: 1.5;
+}
+
+html[data-fs-theme] .not-found-path {
+  padding: 2px 6px;
+  border-radius: var(--fs-radius-sm);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+  font-family: var(--fs-font-mono);
+  font-size: var(--fs-text-xs);
+  word-break: break-all;
+}
+
+html[data-fs-theme] .not-found-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}

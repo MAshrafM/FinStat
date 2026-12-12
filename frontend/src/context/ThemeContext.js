@@ -8,11 +8,40 @@ import React, {
 } from 'react';
 import { THEME_MAP } from '../styles/themeManifest.generated';
 
+const PRIVACY_STORAGE_KEY = 'fs-privacy-mode';
+
 const ThemeContext = createContext({
   theme: 'dark',
   setTheme: () => {},
   availableThemes: Object.keys(THEME_MAP),
+  privacyMode: false,
+  setPrivacyMode: () => {},
+  togglePrivacyMode: () => {},
 });
+
+function applyPrivacyToDom(enabled) {
+  if (typeof document === 'undefined') return;
+  if (enabled) {
+    document.documentElement.dataset.fsPrivacy = 'true';
+  } else {
+    delete document.documentElement.dataset.fsPrivacy;
+  }
+}
+
+function resolveInitialPrivacyMode() {
+  let fromStorage = null;
+  try {
+    fromStorage =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(PRIVACY_STORAGE_KEY)
+        : null;
+  } catch (e) {
+    fromStorage = null;
+  }
+  const enabled = fromStorage === 'true';
+  applyPrivacyToDom(enabled);
+  return enabled;
+}
 
 function isValidTheme(id, map) {
   return Boolean(id) && Object.prototype.hasOwnProperty.call(map, id);
@@ -59,8 +88,33 @@ export function ThemeProvider({ children }) {
   );
 
   const [theme, setThemeState] = useState(() => resolveInitialTheme(themeMap));
+  const [privacyMode, setPrivacyModeState] = useState(() => resolveInitialPrivacyMode());
 
   const availableThemes = useMemo(() => Object.keys(themeMap), [themeMap]);
+
+  const setPrivacyMode = useCallback((next) => {
+    const enabled = Boolean(next);
+    applyPrivacyToDom(enabled);
+    try {
+      window.localStorage.setItem(PRIVACY_STORAGE_KEY, String(enabled));
+    } catch (e) {
+      // Fall through to update React state even if storage is blocked
+    }
+    setPrivacyModeState(enabled);
+  }, []);
+
+  const togglePrivacyMode = useCallback(() => {
+    setPrivacyModeState((prev) => {
+      const enabled = !prev;
+      applyPrivacyToDom(enabled);
+      try {
+        window.localStorage.setItem(PRIVACY_STORAGE_KEY, String(enabled));
+      } catch (e) {
+        // Fall through to update React state even if storage is blocked
+      }
+      return enabled;
+    });
+  }, []);
 
   const setTheme = useCallback(
     (next) => {
@@ -81,6 +135,14 @@ export function ThemeProvider({ children }) {
       if (event.key === null) {
         applyThemeToDom('dark', themeMap);
         setThemeState('dark');
+        applyPrivacyToDom(false);
+        setPrivacyModeState(false);
+        return;
+      }
+      if (event.key === PRIVACY_STORAGE_KEY) {
+        const enabled = event.newValue === 'true';
+        applyPrivacyToDom(enabled);
+        setPrivacyModeState(enabled);
         return;
       }
       if (event.key !== 'fs-theme') return;
@@ -100,8 +162,15 @@ export function ThemeProvider({ children }) {
   }, [themeMap]);
 
   const value = useMemo(
-    () => ({ theme, setTheme, availableThemes }),
-    [theme, setTheme, availableThemes]
+    () => ({
+      theme,
+      setTheme,
+      availableThemes,
+      privacyMode,
+      setPrivacyMode,
+      togglePrivacyMode,
+    }),
+    [theme, setTheme, availableThemes, privacyMode, setPrivacyMode, togglePrivacyMode]
   );
 
   return (

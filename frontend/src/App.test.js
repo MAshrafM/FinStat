@@ -9,6 +9,7 @@ import App from './App';
 
 // Mock lazy-loaded page components to isolate App router and route guard behavior
 jest.mock('./pages/LandingPage', () => () => <div data-testid="landing-page">Landing Page</div>);
+jest.mock('./pages/NotFoundPage', () => () => <div data-testid="not-found-page">Not Found Page</div>);
 jest.mock('./pages/Dashboard', () => () => <div data-testid="dashboard-page">Dashboard Page</div>);
 jest.mock('./pages/admin/TaxConfigPage', () => () => <div data-testid="tax-config-page">Tax Brackets Admin Config</div>);
 jest.mock('./pages/admin/AdminDashboard', () => () => <div data-testid="admin-dashboard-page">Admin Dashboard</div>);
@@ -200,5 +201,23 @@ describe('Step 5B.2: [AUD-TEST-002] Frontend App Route Guards & Role Access Cont
     });
     expect(window.location.search).toContain('tab=insurance');
     r5.unmount();
+  });
+
+  it('9. renders NotFoundPage on unknown routes while keeping / mapped to LandingPage (FEAT2-004)', async () => {
+    seedAuth('manager');
+    window.history.pushState({}, '', '/non-existent-route');
+
+    const { unmount } = render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId('not-found-page')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('landing-page')).not.toBeInTheDocument();
+    unmount();
+
+    window.history.pushState({}, '', '/');
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId('landing-page')).toBeInTheDocument();
+    });
   });
 });

@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-8a` — Product Enhancements: Quick Wins (`FEAT2-001`–`FEAT2-004`)
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-8a-quick-wins`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-8a-product-quick-wins.md`](./plans/2026-12-12-phase-a2-8a-product-quick-wins.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`FEAT2-001`, `FEAT2-002`, `FEAT2-003`, `FEAT2-004`)
+1. **Tax Year-End Summary UI (`FEAT2-001`)**: Added `frontend/src/services/reportService.js`, `frontend/src/pages/reports/TaxSummaryReportPage.js` & `TaxSummaryReport.css` (D19 mobile cards, scoped `@media print`, `404` empty state), route `/reports/tax-summary` in `App.js` & `ProtectedRoute.js`, and link from `ComprehensiveReportPage.js`.
+2. **Sidebar Navigation & `FinStat` Brand Fix (`FEAT2-002`)**: Added `/salary/simulator`, `/expenditures/bills`, `/analytics/purchasing-power`, and `/reports/tax-summary` to `Sidebar.js` and replaced stale `FinanceHub` / `Finance Dashboard` brand labels with `FinStat`.
+3. **Privacy Mode (`FEAT2-003`)**: Added `privacyMode`/`setPrivacyMode`/`togglePrivacyMode` (`fs-privacy-mode` + `data-fs-privacy="true"` + cross-tab sync) in `ThemeContext.js`, Navbar eye-icon toggle (`data-testid="privacy-mode-toggle"`), Settings preference card (`data-testid="settings-privacy-toggle"`), and CSS blur masking on verified monetary selectors in `theme.css` + `DashboardKpiStrip.js` (keeping `formatCurrency()` pure).
+4. **Themed 404 Page (`FEAT2-004`)**: Added `NotFoundPage.js` & `NotFoundPage.css` with auth-aware CTAs and explicit `/` (`LandingPage`) + `*` (`NotFoundPage`) routes in `App.js`.
+
+### Verification Results (Local)
+- **Standalone Jest 29 (`--runInBand`, 7 suites)**: **7/7 suites passed, 33/33 tests passed** (`TaxSummaryReportPage.test.js`, `SidebarNavbar.test.js`, `PrivacyMode.test.js`, `NotFoundPage.test.js`, `App.test.js`, `DashboardSummary.test.js`, `calculations.spec.js`), including 0 `jest-axe` violations on all new pages/controls.
+- **Standalone ESLint 8 (`--max-warnings=0`) + All 6 `AGENTS.md` Guardrails**: **0 errors, 0 warnings** across all 14 linted new/modified `.js` files; `tokens.js --check`, `tokens.js --check --fonts`, `lint-tones.js` (64 page CSS / 67 total CSS, 0 violations), `lint-ratchet.js` (66 CSS files, 0 regressions), `testid-guard.js` (preserved), and `ui-coverage.js --assert-allowlist` (77 routes) all exited `0`.
+- **Vite Production Build (`npm run build`)**: Exited `0` (**2,037 modules transformed** in `20.50s`).
+
+---
+
 ## Phase `A2-7b` — Frontend CRA → Vite 6 Migration & CVE Clearance
 
 - **Date**: 2026-12-12

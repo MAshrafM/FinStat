@@ -1,6 +1,6 @@
 // frontend/src/pages/profile/SettingsPage.js
 import React, { useState, useEffect, useCallback } from 'react';
-import { Sliders, Save, CheckCircle, HelpCircle, ArrowLeft, Trash2, Palette } from 'lucide-react';
+import { Sliders, Save, CheckCircle, HelpCircle, ArrowLeft, Trash2, Palette, Eye, EyeOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getUserProfile, updateUserProfile } from '../../services/userService';
 import { useToast } from '../../context/ToastContext';
@@ -29,7 +29,7 @@ const THEME_META = {
 
 const SettingsPage = () => {
   const { addToast } = useToast();
-  const { theme, setTheme, availableThemes } = useTheme();
+  const { theme, setTheme, availableThemes, privacyMode, togglePrivacyMode } = useTheme();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [costBasisMethod, setCostBasisMethod] = useState('average');
@@ -145,6 +145,49 @@ const SettingsPage = () => {
                   })}
                 </div>
               </fieldset>
+            </div>
+          </div>
+
+          <div className="settings-card">
+            <div className="settings-section">
+              <div className="section-title">
+                {privacyMode ? (
+                  <EyeOff size={20} className="section-icon" aria-hidden="true" />
+                ) : (
+                  <Eye size={20} className="section-icon" aria-hidden="true" />
+                )}
+                <h2>Privacy Mode</h2>
+              </div>
+              <p className="section-description">
+                Mask monetary balances and totals across the workspace when viewing FinStat in public spaces. You can also toggle this anytime from the top navigation bar.
+              </p>
+              <div className="privacy-toggle-row">
+                <div className="privacy-toggle-copy">
+                  <strong>{privacyMode ? 'Balances Hidden' : 'Balances Visible'}</strong>
+                  <span>
+                    {privacyMode
+                      ? 'Monetary amounts are currently blurred across dashboards and reports.'
+                      : 'Monetary amounts are displayed normally.'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="settings-privacy-toggle"
+                  aria-pressed={privacyMode}
+                  className={privacyMode ? 'fs-btn fs-btn-primary' : 'fs-btn fs-btn-secondary'}
+                  onClick={togglePrivacyMode}
+                >
+                  {privacyMode ? (
+                    <>
+                      <Eye size={16} aria-hidden="true" /> Show Balances
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff size={16} aria-hidden="true" /> Hide Balances
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
