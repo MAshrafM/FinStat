@@ -148,7 +148,7 @@ const AssetAllocationDonut = ({
             <Doughnut ref={chartRef} data={chartData} options={chartOptions} />
             <div className="dash-donut-center">
               <span>{chartMode === 'current' ? 'Current value' : 'Total invested'}</span>
-              <strong className="fs-num">{formatCurrency(chartSegments.total)}</strong>
+              <strong className="fs-num fs-privacy-mask">{formatCurrency(chartSegments.total)}</strong>
               <small>{chartSegments.list.length} asset classes</small>
             </div>
           </div>
@@ -163,8 +163,8 @@ const AssetAllocationDonut = ({
                     aria-hidden="true"
                   />
                   <span className="dash-legend-name">{asset.name}</span>
-                  <span className="dash-legend-value fs-num">{formatCurrency(asset.value)}</span>
-                  <span className="dash-legend-share fs-num">{share.toFixed(1)}%</span>
+                  <span className="dash-legend-value fs-num fs-privacy-mask">{formatCurrency(asset.value)}</span>
+                  <span className="dash-legend-share fs-num fs-privacy-mask">{share.toFixed(1)}%</span>
                   <FaChevronRight className="dash-legend-chevron" aria-hidden="true" />
                 </Link>
               );

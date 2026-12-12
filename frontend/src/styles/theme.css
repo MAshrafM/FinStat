@@ -3330,11 +3330,35 @@ html[data-fs-theme] .delete-icon:hover {
 
 html[data-fs-privacy='true'] .fs-privacy-mask,
 html[data-fs-privacy='true'] [data-privacy-mask='true'],
+html[data-fs-privacy='true'] .fs-num:not(input):not(select):not(textarea):not(button):not(th),
 html[data-fs-privacy='true'] .dash-hero-value,
 html[data-fs-privacy='true'] .dash-savings-value,
 html[data-fs-privacy='true'] .dash-hero-delta strong,
 html[data-fs-privacy='true'] .dash-hero-card-foot strong,
-html[data-fs-privacy='true'] .dash-property-note strong {
+html[data-fs-privacy='true'] .dash-property-note strong,
+html[data-fs-privacy='true'] .dash-donut-center strong,
+html[data-fs-privacy='true'] .dash-legend-value,
+html[data-fs-privacy='true'] .dash-legend-share,
+html[data-fs-privacy='true'] .dash-holding-value,
+html[data-fs-privacy='true'] .dash-holding-meta strong,
+html[data-fs-privacy='true'] [class*='kpi-value']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='kpi-val']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='stat-value']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='stat-amount']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='summary-value']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='metric-value']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='card-value']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='card-amount']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] [class*='amount-val']:not(input):not(select):not(textarea):not(button):not(th),
+html[data-fs-privacy='true'] td.numeric,
+html[data-fs-privacy='true'] td[class*='amount'],
+html[data-fs-privacy='true'] td[class*='balance'],
+html[data-fs-privacy='true'] td[class*='total'],
+html[data-fs-privacy='true'] td[class*='value'],
+html[data-fs-privacy='true'] td[class*='price'],
+html[data-fs-privacy='true'] td[class*='cost'],
+html[data-fs-privacy='true'] td[class*='pnl'],
+html[data-fs-privacy='true'] td[class*='gain'] {
   filter: blur(8px);
   user-select: none;
 }

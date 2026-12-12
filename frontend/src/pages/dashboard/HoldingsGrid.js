@@ -52,11 +52,11 @@ const HoldingsGrid = ({ holdings = [], totalCurrent = 0, canModify = false }) =>
                 )}
               </div>
 
-              <div className="dash-holding-value fs-num">{formatCurrency(asset.current)}</div>
+              <div className="dash-holding-value fs-num fs-privacy-mask">{formatCurrency(asset.current)}</div>
 
               <div className="dash-holding-meta">
                 <span>{asset.metaLabel}</span>
-                <strong className="fs-num">{formatCurrency(asset.metaValue)}</strong>
+                <strong className="fs-num fs-privacy-mask">{formatCurrency(asset.metaValue)}</strong>
               </div>
 
               <div className="dash-holding-track" aria-hidden="true">
