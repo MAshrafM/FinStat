@@ -10,7 +10,9 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
   const { isSubmitting, runWithGuard } = useSubmitGuard();
 
   const [provider, setProvider] = useState(initialData?.provider || 'SAFE_Madinet_Masr');
-  const [fundingType, setFundingType] = useState(initialData?.fundingType || 'fully_funded');
+  const [investmentOption, setInvestmentOption] = useState(
+    initialData?.investmentOption || 'rented'
+  );
   const [propertyName, setPropertyName] = useState(initialData?.propertyName || '');
   const [developer, setDeveloper] = useState(initialData?.developer || '');
   const [location, setLocation] = useState(initialData?.location || '');
@@ -25,10 +27,10 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
     initialData?.purchaseDate ? new Date(initialData.purchaseDate).toISOString().split('T')[0] : todayIso()
   );
   const [downPayment, setDownPayment] = useState('');
-  const [installmentCount, setInstallmentCount] = useState('4');
+  const [installmentCount, setInstallmentCount] = useState('12');
   const [installmentAmount, setInstallmentAmount] = useState('');
   const [firstInstallmentDate, setFirstInstallmentDate] = useState(todayIso());
-  const [cadence, setCadence] = useState('quarterly');
+  const [cadence, setCadence] = useState('monthly');
   const [notes, setNotes] = useState(initialData?.notes || '');
   const [syncToLedger, setSyncToLedger] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('Bank');
@@ -36,7 +38,9 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
 
   if (!isOpen) return null;
 
-  const effectiveFunding = provider === 'SAFE_Madinet_Masr' ? 'fully_funded' : fundingType;
+  const isNawy = provider === 'Nawy_Shares';
+  const effectiveFunding = isNawy ? 'installment' : 'fully_funded';
+  const effectiveInvestmentOption = isNawy ? 'off_plan' : investmentOption;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -65,6 +69,7 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
         const payload = {
           provider,
           fundingType: effectiveFunding,
+          investmentOption: effectiveInvestmentOption,
           propertyName: propertyName.trim(),
           developer: developer.trim(),
           location: location.trim(),
@@ -123,27 +128,40 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
                     onChange={(e) => {
                       const val = e.target.value;
                       setProvider(val);
-                      if (val === 'SAFE_Madinet_Masr') setFundingType('fully_funded');
+                      if (val === 'Nawy_Shares') {
+                        setInvestmentOption('off_plan');
+                      }
                     }}
                     data-testid="frac-provider-select"
                   >
                     <option value="SAFE_Madinet_Masr">SAFE by Madinet Masr</option>
-                    <option value="Nawy_Shares">Nawy Shares</option>
+                    <option value="Nawy_Shares">Nawy Shares (Down Payment + Installments)</option>
                   </select>
                 </div>
 
-                {provider === 'Nawy_Shares' && (
+                {provider === 'SAFE_Madinet_Masr' ? (
                   <div className="fractional-field">
-                    <label htmlFor="frac-funding">Funding Structure</label>
+                    <label htmlFor="frac-investment-option">Investment Option</label>
                     <select
-                      id="frac-funding"
-                      value={fundingType}
-                      onChange={(e) => setFundingType(e.target.value)}
-                      data-testid="frac-funding-select"
+                      id="frac-investment-option"
+                      value={investmentOption}
+                      onChange={(e) => setInvestmentOption(e.target.value)}
+                      data-testid="frac-investment-option-select"
                     >
-                      <option value="fully_funded">Fully Funded</option>
-                      <option value="installment">Installment Plan</option>
+                      <option value="rented">Rented Property (Manual Rent Distributions)</option>
+                      <option value="off_plan">Off-Plan (Wait for Sale)</option>
                     </select>
+                  </div>
+                ) : (
+                  <div className="fractional-field">
+                    <label htmlFor="frac-funding-readonly">Funding Structure</label>
+                    <input
+                      id="frac-funding-readonly"
+                      type="text"
+                      value="Down Payment + Monthly Installments (Off-Plan)"
+                      readOnly
+                      data-testid="frac-funding-select"
+                    />
                   </div>
                 )}
               </>
@@ -343,12 +361,12 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
           </div>
 
           <div className="fractional-modal-actions">
-            <button type="button" className="fractional-secondary-btn" onClick={onClose}>
+            <button type="button" className="fs-btn fs-btn-secondary" onClick={onClose}>
               Cancel
             </button>
             <button
               type="submit"
-              className="fs-btn-primary"
+              className="fs-btn fs-btn-primary"
               disabled={isSubmitting}
               data-testid="submit-fractional-btn"
             >

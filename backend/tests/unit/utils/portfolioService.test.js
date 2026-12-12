@@ -6,6 +6,7 @@ const Gold = require('../../../models/Gold');
 const Certificate = require('../../../models/Certificate');
 const Currency = require('../../../models/Currency');
 const RealEstate = require('../../../models/RealEstate');
+const FractionalProperty = require('../../../models/FractionalProperty');
 const User = require('../../../models/User');
 const CorporateAction = require('../../../models/CorporateAction');
 const Expenditure = require('../../../models/Expenditure');
@@ -17,6 +18,7 @@ jest.mock('../../../models/Gold');
 jest.mock('../../../models/Certificate');
 jest.mock('../../../models/Currency');
 jest.mock('../../../models/RealEstate');
+jest.mock('../../../models/FractionalProperty');
 jest.mock('../../../models/User');
 jest.mock('../../../models/CorporateAction');
 jest.mock('../../../models/Expenditure');
@@ -52,6 +54,7 @@ describe('PortfolioService (Multi-Asset Aggregation & Caching)', () => {
       select: jest.fn().mockResolvedValue({ costBasisMethod: 'average' }),
     });
     CorporateAction.find.mockResolvedValue([]);
+    FractionalProperty.find.mockResolvedValue([]);
     Trade.find.mockReturnValue({
       sort: jest.fn().mockResolvedValue([]),
       select: jest.fn().mockResolvedValue([]),

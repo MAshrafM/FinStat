@@ -27,7 +27,8 @@ const listQuerySchema = z.object({
 const createFractionalSchema = z
   .object({
     provider: z.enum(['SAFE_Madinet_Masr', 'Nawy_Shares']),
-    fundingType: z.enum(['fully_funded', 'installment']).optional().default('fully_funded'),
+    fundingType: z.enum(['fully_funded', 'installment']).optional(),
+    investmentOption: z.enum(['rented', 'off_plan']).optional(),
     propertyName: z.string().trim().min(1, 'Property name is required').max(120),
     developer: z.string().trim().max(100).optional().default(''),
     location: z.string().trim().max(150).optional().default(''),
@@ -40,25 +41,41 @@ const createFractionalSchema = z
     installmentCount: z.coerce.number().int().min(1).max(120).optional(),
     installmentAmount: z.coerce.number().positive().optional(),
     firstInstallmentDate: z.coerce.date().optional(),
-    cadence: z.enum(['monthly', 'quarterly', 'semi_annual', 'annual']).optional().default('quarterly'),
+    cadence: z.enum(['monthly', 'quarterly', 'semi_annual', 'annual']).optional().default('monthly'),
     notes: z.string().trim().max(1000).optional().default(''),
     syncToLedger: z.boolean().optional(),
     paymentMethod: paymentMethodEnum.optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.provider === 'SAFE_Madinet_Masr' && data.fundingType === 'installment') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['fundingType'],
-        message: 'SAFE by Madinet Masr positions must be fully_funded',
-      });
+    if (data.provider === 'SAFE_Madinet_Masr') {
+      if (data.fundingType === 'installment') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['fundingType'],
+          message: 'SAFE by Madinet Masr positions must be fully_funded',
+        });
+      }
     }
-    if (data.fundingType === 'installment') {
+    if (data.provider === 'Nawy_Shares') {
+      if (data.fundingType === 'fully_funded') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['fundingType'],
+          message: 'Nawy Shares positions use down payment + installments (no fully_funded option)',
+        });
+      }
+      if (data.investmentOption === 'rented') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['investmentOption'],
+          message: 'Nawy Shares positions are off-plan only (no rental option)',
+        });
+      }
       if (!data.installmentCount || !data.installmentAmount || !data.firstInstallmentDate) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['installmentCount'],
-          message: 'Installment plans require installmentCount, installmentAmount, and firstInstallmentDate',
+          message: 'Nawy Shares positions require installmentCount, installmentAmount, and firstInstallmentDate',
         });
       }
     }

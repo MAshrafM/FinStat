@@ -197,6 +197,11 @@ const FractionalPropertySchema = new mongoose.Schema(
       required: true,
       default: 'fully_funded',
     },
+    investmentOption: {
+      type: String,
+      enum: ['rented', 'off_plan'],
+      default: 'rented',
+    },
     propertyName: {
       type: String,
       required: [true, 'Property name is required'],

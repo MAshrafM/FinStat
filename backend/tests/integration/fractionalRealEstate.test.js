@@ -89,6 +89,41 @@ describe('Initiative 03 Phase F1: Fractional Real Estate Core (Real RS)', () => 
         });
       expect(invalidSafeRes.status).toBe(400);
 
+      // SAFE off_plan rejects /rentals (400)
+      const safeOffPlanRes = await request(app)
+        .post('/api/fractional-real-estate')
+        .set('x-auth-token', tokenA)
+        .send({
+          provider: 'SAFE_Madinet_Masr',
+          investmentOption: 'off_plan',
+          propertyName: 'SAFE Off-Plan Unit',
+          totalShares: 5,
+          unitPurchasePrice: 40000,
+          purchaseDate: '2026-01-15',
+        });
+      expect(safeOffPlanRes.status).toBe(201);
+      expect(safeOffPlanRes.body.data.investmentOption).toBe('off_plan');
+
+      const offPlanRentalRes = await request(app)
+        .post(`/api/fractional-real-estate/${safeOffPlanRes.body.data._id}/rentals`)
+        .set('x-auth-token', tokenA)
+        .send({ date: '2026-04-01', grossAmount: 5000 });
+      expect(offPlanRentalRes.status).toBe(400);
+
+      // Nawy rejects fully_funded (400)
+      const invalidNawyRes = await request(app)
+        .post('/api/fractional-real-estate')
+        .set('x-auth-token', tokenA)
+        .send({
+          provider: 'Nawy_Shares',
+          fundingType: 'fully_funded',
+          propertyName: 'Invalid Nawy',
+          totalShares: 1,
+          unitPurchasePrice: 200000,
+          purchaseDate: '2026-01-15',
+        });
+      expect(invalidNawyRes.status).toBe(400);
+
       // 1. Create SAFE position: 10 shares @ 50,000 EGP (500,000 EGP total) with ledger bridge
       const createRes = await request(app)
         .post('/api/fractional-real-estate')

@@ -75,7 +75,7 @@ const FractionalTabView = () => {
         <ProtectedAction hide={true}>
           <button
             type="button"
-            className="fs-btn-primary"
+            className="fs-btn fs-btn-primary"
             onClick={() => setShowCreateModal(true)}
             data-testid="add-fractional-btn"
           >
@@ -147,7 +147,11 @@ const FractionalTabView = () => {
                         {PROVIDER_LABELS[item.provider] || item.provider}
                       </span>
                       <span className="fractional-chip">
-                        {item.fundingType === 'installment' ? 'Installment' : 'Fully Funded'}
+                        {item.provider === 'Nawy_Shares'
+                          ? 'Installment Plan'
+                          : item.investmentOption === 'off_plan'
+                            ? 'Off-Plan'
+                            : 'Rented Property'}
                       </span>
                       <span className="fractional-chip">{item.status}</span>
                     </div>
@@ -167,11 +171,18 @@ const FractionalTabView = () => {
                       {m.remainingShares ?? item.totalShares} / {item.totalShares}
                     </strong>
                   </div>
-                  {item.provider === 'SAFE_Madinet_Masr' ? (
+                  {item.provider === 'SAFE_Madinet_Masr' && item.investmentOption !== 'off_plan' ? (
                     <div>
                       <span className="fractional-metric-label">Cumulative Rent</span>
                       <strong className="fractional-metric-value fs-privacy-mask positive">
                         {formatCurrency(m.cumulativeNetRent || 0)}
+                      </strong>
+                    </div>
+                  ) : item.provider === 'SAFE_Madinet_Masr' ? (
+                    <div>
+                      <span className="fractional-metric-label">Cost Basis</span>
+                      <strong className="fractional-metric-value fs-privacy-mask">
+                        {formatCurrency(m.activeCostBasis || 0)}
                       </strong>
                     </div>
                   ) : (

@@ -54,7 +54,7 @@ function addMonthsUtcClamped(baseDate, monthsToAdd) {
   return new Date(Date.UTC(targetYear, targetMonth, clampedDay, 12, 0, 0));
 }
 
-function generateInstallmentSchedule({ count, amountInPiastres, firstDueDate, cadence = 'quarterly' }) {
+function generateInstallmentSchedule({ count, amountInPiastres, firstDueDate, cadence = 'monthly' }) {
   const stepMonths = CADENCE_MONTHS[cadence] || 3;
   const amount = fromPiastres(amountInPiastres);
   const items = [];
@@ -238,7 +238,9 @@ async function getFractionalPropertyById(userId, id) {
 async function createFractionalProperty({ userId, data, canModify, onBeforeCommit = null }) {
   assertCanModify(canModify);
   const userObjectId = new mongoose.Types.ObjectId(userId);
-  const fundingType = data.fundingType || 'fully_funded';
+  const isNawy = data.provider === 'Nawy_Shares';
+  const fundingType = isNawy ? 'installment' : 'fully_funded';
+  const investmentOption = isNawy ? 'off_plan' : (data.investmentOption || 'rented');
   const unitPurchaseP = toPiastres(data.unitPurchasePrice);
   const currentUnitP = toPiastres(data.currentUnitPrice ?? data.unitPurchasePrice);
   const totalContractP = data.totalContractPrice
@@ -254,7 +256,7 @@ async function createFractionalProperty({ userId, data, canModify, onBeforeCommi
           count: data.installmentCount,
           amountInPiastres: toPiastres(data.installmentAmount),
           firstDueDate: data.firstInstallmentDate,
-          cadence: data.cadence || 'quarterly',
+          cadence: data.cadence || 'monthly',
         })
       : [];
 
@@ -268,6 +270,7 @@ async function createFractionalProperty({ userId, data, canModify, onBeforeCommi
         user: userObjectId,
         provider: data.provider,
         fundingType,
+        investmentOption,
         propertyName: data.propertyName,
         developer: data.developer || '',
         location: data.location || '',
@@ -370,8 +373,8 @@ async function addRentalPayout({ userId, id, data, canModify, onBeforeCommit = n
       if (!doc) {
         throw new NotFoundError('Fractional real estate position not found');
       }
-      if (doc.provider !== 'SAFE_Madinet_Masr') {
-        throw new BadRequestError('Rental payouts are only supported on SAFE by Madinet Masr positions');
+      if (doc.provider !== 'SAFE_Madinet_Masr' || doc.investmentOption === 'off_plan') {
+        throw new BadRequestError('Rental payouts are only supported on SAFE Rented Property positions');
       }
 
       const rentalId = new mongoose.Types.ObjectId();

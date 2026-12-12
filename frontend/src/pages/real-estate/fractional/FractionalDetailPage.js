@@ -191,7 +191,11 @@ const FractionalDetailPage = () => {
             {property.provider === 'SAFE_Madinet_Masr' ? 'SAFE by Madinet Masr' : 'Nawy Shares'}
           </span>
           <span className="fractional-chip">
-            {property.fundingType === 'installment' ? 'Installment Plan' : 'Fully Funded'}
+            {property.provider === 'Nawy_Shares'
+              ? 'Installment Plan'
+              : property.investmentOption === 'off_plan'
+                ? 'Off-Plan'
+                : 'Rented Property'}
           </span>
           <span className="fractional-chip">{property.status}</span>
         </div>
@@ -234,7 +238,7 @@ const FractionalDetailPage = () => {
         </div>
       </section>
 
-      {property.provider === 'SAFE_Madinet_Masr' && (
+      {property.provider === 'SAFE_Madinet_Masr' && property.investmentOption !== 'off_plan' && (
         <section className="fractional-section-card" aria-label="SAFE Rental Distributions">
           <h2 className="fractional-section-title">SAFE Rental Distributions</h2>
           <ProtectedAction hide={true}>
@@ -296,7 +300,7 @@ const FractionalDetailPage = () => {
               </div>
               <button
                 type="submit"
-                className="fs-btn-primary"
+                className="fs-btn fs-btn-primary"
                 disabled={actionGuard.isSubmitting}
                 data-testid="add-rental-btn"
               >
@@ -344,7 +348,7 @@ const FractionalDetailPage = () => {
                     <ProtectedAction hide={true}>
                       <button
                         type="button"
-                        className="fs-btn-primary"
+                        className="fs-btn fs-btn-primary"
                         disabled={actionGuard.isSubmitting}
                         onClick={() => handlePayInstallment(inst._id)}
                         data-testid={`pay-installment-${inst._id}`}
@@ -436,7 +440,7 @@ const FractionalDetailPage = () => {
               </div>
               <button
                 type="submit"
-                className="fs-btn-primary"
+                className="fs-btn fs-btn-primary"
                 disabled={actionGuard.isSubmitting}
                 data-testid="record-exit-btn"
               >
