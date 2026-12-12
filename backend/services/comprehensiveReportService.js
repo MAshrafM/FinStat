@@ -10,6 +10,8 @@ const Gold = require('../models/Gold');
 const Certificate = require('../models/Certificate');
 const Currency = require('../models/Currency');
 const RealEstate = require('../models/RealEstate');
+const FractionalProperty = require('../models/FractionalProperty');
+const { computeFractionalMetrics } = require('./fractionalRealEstateService');
 const Budget = require('../models/Budget');
 const DebtPayoffPlan = require('../models/DebtPayoffPlan');
 const CategorizationRule = require('../models/CategorizationRule');
@@ -398,7 +400,7 @@ async function generateComprehensiveReport(userId, options = {}) {
     }
   }
 
-  // 9. Real Estate
+  // 9. Real Estate (Whole + Fractional roll-up)
   const properties = await RealEstate.find({
     user: userObjectId,
     purchaseDate: { $lte: periodEnd },
@@ -406,8 +408,48 @@ async function generateComprehensiveReport(userId, options = {}) {
     $or: [{ status: { $ne: 'Sold' } }, { sellingDate: { $gte: periodStart } }],
   }).lean();
 
-  const totalRealEstateAcquisitionCost = properties.reduce((sum, p) => sum + (Number(p.purchasePrice) || 0), 0);
-  const totalRealEstateMarketValue = properties.reduce((sum, p) => sum + (Number(p.currentValuation) || 0), 0);
+  const wholeRealEstateAcquisitionCost = properties.reduce((sum, p) => sum + (Number(p.purchasePrice) || 0), 0);
+  const wholeRealEstateMarketValue = properties.reduce((sum, p) => sum + (Number(p.currentValuation) || 0), 0);
+
+  let fractionalProperties = [];
+  if (typeof FractionalProperty?.find === 'function') {
+    const fracQuery = FractionalProperty.find({
+      user: userObjectId,
+      purchaseDate: { $lte: periodEnd },
+      deletedAt: null,
+    });
+    const rawFrac = fracQuery && typeof fracQuery.lean === 'function' ? await fracQuery.lean() : await fracQuery;
+    fractionalProperties = Array.isArray(rawFrac) ? rawFrac : [];
+  }
+
+  let fractionalPaidCapital = 0;
+  let fractionalNetWorthEquity = 0;
+  let fractionalCumulativeNetRent = 0;
+  let fractionalRealizedPnL = 0;
+  for (const frac of fractionalProperties) {
+    const m = computeFractionalMetrics(frac).metrics;
+    fractionalPaidCapital += m.paidToDate;
+    fractionalNetWorthEquity += m.netWorthEquity;
+    fractionalCumulativeNetRent += m.cumulativeNetRent;
+    fractionalRealizedPnL += m.realizedPnL;
+  }
+
+  const totalRealEstateAcquisitionCost = Number((wholeRealEstateAcquisitionCost + fractionalPaidCapital).toFixed(2));
+  const totalRealEstateMarketValue = Number((wholeRealEstateMarketValue + fractionalNetWorthEquity).toFixed(2));
+  const realEstateBreakdown = {
+    whole: {
+      count: properties.length,
+      acquisitionCost: Number(wholeRealEstateAcquisitionCost.toFixed(2)),
+      marketValue: Number(wholeRealEstateMarketValue.toFixed(2)),
+    },
+    fractional: {
+      count: fractionalProperties.length,
+      paidCapital: Number(fractionalPaidCapital.toFixed(2)),
+      netWorthEquity: Number(fractionalNetWorthEquity.toFixed(2)),
+      cumulativeNetRent: Number(fractionalCumulativeNetRent.toFixed(2)),
+      realizedPnL: Number(fractionalRealizedPnL.toFixed(2)),
+    },
+  };
 
   // 10. Budgets & Utilization (Computed strictly within each budget's specific timeframe)
   const budgets = await Budget.find({
@@ -584,6 +626,7 @@ async function generateComprehensiveReport(userId, options = {}) {
         currentMarketValue: totalRealEstateMarketValue,
       },
     },
+    realEstateBreakdown,
     currency: {
       totalForexValuationEGP,
       periodCashFlow: periodForexCashFlow,

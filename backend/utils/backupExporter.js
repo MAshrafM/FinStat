@@ -26,6 +26,7 @@ const COLLECTIONS_TO_EXPORT = [
   'categorizationrules',
   'recurringsuggestions',
   'realestates',
+  'fractionalproperties',
   'forexratehistories',
   'corporateactions',
   'rebalancingtargets',

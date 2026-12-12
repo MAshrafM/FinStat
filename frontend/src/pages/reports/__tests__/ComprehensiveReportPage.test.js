@@ -334,4 +334,20 @@ describe('ComprehensiveReportPage Component Tests [FEAT-003]', () => {
     );
     expect(criticalOrSerious).toEqual([]);
   });
+
+  test('11. renders Whole vs Fractional Real Estate breakdown when fractional positions exist [INIT-03 F2]', async () => {
+    apiClient.get.mockResolvedValueOnce({
+      ...mockReportData,
+      realEstateBreakdown: {
+        whole: { count: 1, acquisitionCost: 1000000, marketValue: 1200000 },
+        fractional: { count: 2, paidCapital: 550000, netWorthEquity: 600000, cumulativeNetRent: 9000, realizedPnL: 30000 },
+      },
+    });
+
+    renderComponent();
+
+    expect(await screen.findByTestId('real-estate-fractional-breakdown')).toBeInTheDocument();
+    expect(screen.getByText(/Whole Properties/i)).toBeInTheDocument();
+    expect(screen.getByText(/Fractional Real Estate \(SAFE & Nawy Shares\)/i)).toBeInTheDocument();
+  });
 });
