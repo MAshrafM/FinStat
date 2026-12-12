@@ -1,8 +1,9 @@
 // frontend/src/components/ProtectedRoute.js
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
+import CommandPalette from './common/CommandPalette';
 import { useAuth } from '../context/AuthContext';
 import ViewOnlyBanner from './common/ViewOnlyBanner';
 import ErrorBoundary from './common/ErrorBoundary';
@@ -78,7 +79,19 @@ const ProtectedRoute = () => {
   const activeUserKey = user?.id || user?._id || 'anon';
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
   const handleSidebarToggle = () => setSidebarOpen(prev => !prev);
+
+  useEffect(() => {
+    const handleGlobalShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCmdkOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, []);
 
   // Memoize required providers to avoid recalculation on every render
   const requiredProviders = useMemo(() => 
@@ -111,8 +124,12 @@ const ProtectedRoute = () => {
       <a href="#main-content" className="fs-skip-link">
         Skip to main content
       </a>
-      <Navbar onSidebarToggle={handleSidebarToggle} />
+      <Navbar
+        onSidebarToggle={handleSidebarToggle}
+        onOpenCommandPalette={() => setCmdkOpen(true)}
+      />
       <Sidebar />
+      <CommandPalette isOpen={cmdkOpen} onClose={() => setCmdkOpen(false)} />
       <main
         id="main-content"
         tabIndex={-1}

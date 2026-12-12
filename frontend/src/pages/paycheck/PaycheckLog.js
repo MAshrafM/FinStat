@@ -1,5 +1,6 @@
 // frontend/src/pages/paycheck/PaycheckLog.js
 import React, { useState, useEffect, useCallback } from 'react';
+import { Printer } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { FaPlus, FaCalculator } from 'react-icons/fa';
 import PaycheckTable from './PaycheckTable';
@@ -168,7 +169,16 @@ const PaycheckLog = () => {
                 title="Paycheck Log"
                 subtitle="Track monthly net salaries, prepaid distributions, and audit history"
                 actions={
-                    <div className="paycheck-header-actions">
+                    <div className="paycheck-header-actions no-print">
+                        <button
+                            type="button"
+                            className="fs-btn fs-btn-secondary"
+                            onClick={() => window.print()}
+                            aria-label="Print paycheck log"
+                        >
+                            <Printer size={15} aria-hidden="true" />
+                            Print
+                        </button>
                         <Button
                             as={Link}
                             to="/salary/profiles"

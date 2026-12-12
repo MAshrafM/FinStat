@@ -5,7 +5,9 @@ import './styles/tokens.css';
 import './styles/theme.css';
 import './styles/themes-glass.css';
 import App from './App';
+import './styles/theme-print.css';
 import reportWebVitals from './reportWebVitals';
+import { registerServiceWorker } from './utils/registerServiceWorker';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
@@ -13,6 +15,9 @@ root.render(
     <App />
   </React.StrictMode>
 );
+
+// Register PWA Phase 1 Service Worker in production only (FEAT2-011)
+registerServiceWorker();
 
 // Optional production Web Vitals hook (Phase A2-5a: AUD2-OBS-005)
 reportWebVitals((metric) => {

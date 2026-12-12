@@ -82,6 +82,33 @@
   border-color: var(--fs-text-2);
 }
 
+.nav-cmdk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fs-surface-raised);
+  color: var(--fs-text-2);
+  border: 1px solid var(--fs-border-control);
+  border-radius: var(--fs-radius-md);
+  padding: 0.4rem 0.7rem;
+  font-size: var(--fs-text-xs);
+  cursor: pointer;
+}
+
+.nav-cmdk-btn:hover {
+  background: var(--fs-surface);
+  color: var(--fs-text);
+}
+
+.nav-cmdk-kbd {
+  padding: 1px 5px;
+  border-radius: var(--fs-radius-sm);
+  border: 1px solid var(--fs-border);
+  background: var(--fs-surface);
+  font-family: var(--fs-font-mono);
+  font-size: var(--fs-text-xs);
+}
+
 .navbar-links .nav-button {
   background: var(--fs-action-bg);
   color: var(--fs-action-text);

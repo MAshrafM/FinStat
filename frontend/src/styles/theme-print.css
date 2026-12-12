@@ -1,0 +1,44 @@
+/* frontend/src/styles/theme-print.css */
+/* Shared @media print rules across FinStat printable pages (FEAT2-009).
+   Imported after App in index.js with D22 high-specificity selectors so overrides win without !important. */
+
+@media print {
+  html[data-fs-theme] body .navbar,
+  html[data-fs-theme] body .sidebar,
+  html[data-fs-theme] body .mobile-toggle,
+  html[data-fs-theme] body .fs-skip-link,
+  html[data-fs-theme] body .dash-fab,
+  html[data-fs-theme] body .view-only-banner,
+  html[data-fs-theme] body .delegation-banner,
+  html[data-fs-theme] body .connection-banner,
+  html[data-fs-theme] body .no-print,
+  html[data-fs-theme] body .filter-section,
+  html[data-fs-theme] body .exp-facet-bar,
+  html[data-fs-theme] body .pagination-controls,
+  html[data-fs-theme] body .cmdk-backdrop {
+    display: none;
+  }
+
+  html[data-fs-theme] body .main-content {
+    margin-left: 0;
+    padding: 0;
+    max-width: none;
+    width: 100%;
+  }
+
+  html[data-fs-theme] body table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  html[data-fs-theme] body thead {
+    display: table-header-group;
+  }
+
+  html[data-fs-theme] body tr,
+  html[data-fs-theme] body .tax-kpi-card,
+  html[data-fs-theme] body .summary-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

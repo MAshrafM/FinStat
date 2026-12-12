@@ -42,19 +42,6 @@ const Dashboard = () => {
     setLauncher((prev) => ({ ...prev, open: false }));
   }, []);
 
-  // Command-palette style shortcut: Ctrl/Cmd + K.
-  useEffect(() => {
-    const handleShortcut = (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        openLauncher(canModify ? 'create' : 'explore');
-      }
-    };
-
-    window.addEventListener('keydown', handleShortcut);
-    return () => window.removeEventListener('keydown', handleShortcut);
-  }, [canModify, openLauncher]);
-
   return (
     <div className="dashboard-shell" data-testid="dashboard-page">
       <div className="dashboard-container">
