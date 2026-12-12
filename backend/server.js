@@ -112,6 +112,7 @@ app.use('/api/lending', require('./routes/lendingLoans'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/goals', require('./routes/goals'));
+app.use('/api/fractional-real-estate', require('./routes/fractionalRealEstate'));
 
 
 let serverInstance = null;

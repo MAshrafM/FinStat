@@ -1,6 +1,7 @@
 // frontend/src/pages/real-estate/RealEstateLogPage.js
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import FractionalTabView from './fractional/FractionalTabView';
 import {
   getRealEstates,
   getRealEstateSummary,
@@ -59,6 +60,11 @@ const formatSignedPercent = (pct, decimals = 2) => {
 
 const RealEstateLogPage = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'fractional' ? 'fractional' : 'whole';
+  const setActiveTab = (tab) => {
+    setSearchParams(tab === 'fractional' ? { tab: 'fractional' } : {});
+  };
   const { canModify } = useCanModify();
   const { showToast, addToast } = useToast();
   const notify = showToast || addToast;
@@ -196,6 +202,33 @@ const RealEstateLogPage = () => {
         </div>
       </header>
 
+      <div className="re-hub-tabs" role="tablist" aria-label="Real Estate Portfolio Sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'whole'}
+          className={`re-hub-tab-btn ${activeTab === 'whole' ? 'active' : ''}`}
+          onClick={() => setActiveTab('whole')}
+          data-testid="re-tab-whole"
+        >
+          Whole Properties
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'fractional'}
+          className={`re-hub-tab-btn ${activeTab === 'fractional' ? 'active' : ''}`}
+          onClick={() => setActiveTab('fractional')}
+          data-testid="re-tab-fractional"
+        >
+          Fractional Real Estate
+        </button>
+      </div>
+
+      {activeTab === 'fractional' ? (
+        <FractionalTabView />
+      ) : (
+        <>
       {/* Fetch Error State */}
       {fetchError && (
         <div className="re-error-card" role="alert">
@@ -650,6 +683,8 @@ const RealEstateLogPage = () => {
         onConfirm={handleConfirmDelete}
         onCancel={() => setPropertyToDelete(null)}
       />
+        </>
+      )}
     </div>
   );
 };
