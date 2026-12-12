@@ -165,19 +165,12 @@ describe('AUD2-FE-004: Double-Submit Protection Across All 9 Financial Forms & M
     const { promise, resolveFn } = pendingPromise();
     const onFormSubmit = jest.fn(() => promise);
 
-    render(
-      <CertificateForm
-        onFormSubmit={onFormSubmit}
-        initialData={{
-          name: 'Platinum 3Y',
-          bank: 'NBE',
-          period: '36',
-          amount: '50000',
-          interest: '20',
-          startDate: '2026-10-01',
-        }}
-      />
-    );
+    render(<CertificateForm onFormSubmit={onFormSubmit} />);
+
+    fireEvent.change(screen.getByLabelText(/certificate name/i), { target: { value: 'Platinum 3Y' } });
+    fireEvent.change(screen.getByLabelText(/period \(in months\)/i), { target: { value: '36' } });
+    fireEvent.change(screen.getByLabelText(/principal amount \(egp\)/i), { target: { value: '50000' } });
+    fireEvent.change(screen.getByLabelText(/annual interest rate \(%\)/i), { target: { value: '20' } });
 
     const submitBtn = screen.getByRole('button', { name: /create certificate/i });
     fireEvent.click(submitBtn);
