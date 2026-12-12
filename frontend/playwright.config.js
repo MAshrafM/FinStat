@@ -78,7 +78,7 @@ module.exports = defineConfig({
   webServer: [
     {
       command: process.env.CI
-        ? 'npx serve -s build -l 3000'
+        ? 'npx serve -s dist -l 3000'
         : 'npm start',
       port: 3000,
       reuseExistingServer: !process.env.CI,

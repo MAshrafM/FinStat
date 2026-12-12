@@ -1,4 +1,3 @@
-/* eslint-disable import/first */
 // frontend/src/pages/salary/__tests__/PaycheckFormPageAxe.test.js
 jest.mock('react-router-dom', () => {
   return require('../../../../node_modules/react-router/dist/development/index.js');
