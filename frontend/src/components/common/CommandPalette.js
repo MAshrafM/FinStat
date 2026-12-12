@@ -9,6 +9,7 @@ import './CommandPalette.css';
 
 const ROUTE_CATALOG = [
   { id: 'dashboard', group: 'Navigation', label: 'Dashboard', keywords: 'home overview net worth', path: '/dashboard' },
+  { id: 'goals', group: 'Navigation', label: 'Financial Goals', keywords: 'savings target emergency fund milestone', path: '/goals' },
   { id: 'portfolio', group: 'Navigation', label: 'Portfolio', keywords: 'investments stocks assets', path: '/portfolio' },
   { id: 'rebalancing', group: 'Navigation', label: 'Portfolio Rebalancing', keywords: 'weights allocation target', path: '/portfolio/rebalancing' },
   { id: 'expenditures', group: 'Navigation', label: 'Expenditure Log', keywords: 'spending transactions csv import', path: '/expenditures' },

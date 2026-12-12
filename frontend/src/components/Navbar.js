@@ -6,6 +6,7 @@ import { Eye, EyeOff, Search } from 'lucide-react';
 import { useCanModify } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import ProtectedAction from './common/ProtectedAction';
+import NotificationBell from './common/NotificationBell';
 import './Navbar.css';
 
 const addLogRoutes = [
@@ -44,6 +45,7 @@ const Navbar = ({ onOpenCommandPalette }) => {
             <kbd className="nav-cmdk-kbd">Ctrl K</kbd>
           </button>
         )}
+        <NotificationBell />
         <button
           type="button"
           className={`nav-privacy-btn ${privacyMode ? 'active' : ''}`}

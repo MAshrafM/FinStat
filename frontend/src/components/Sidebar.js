@@ -13,6 +13,7 @@ const HUB_DEFINITIONS = [
     icon: '📊',
     items: [
       { path: '/dashboard', icon: '📊', title: 'Dashboard', description: 'Main overview' },
+      { path: '/goals', icon: '🎯', title: 'Financial Goals', description: 'Savings targets & milestones' },
       { path: '/portfolio', icon: '📈', title: 'Portfolio', description: 'Unified investments & performance' },
       { path: '/portfolio/rebalancing', icon: '⚖️', title: 'Rebalancing', description: 'Target weights & suggestions' },
     ],
