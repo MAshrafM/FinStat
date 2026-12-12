@@ -1,0 +1,186 @@
+/* frontend/src/components/common/NotificationBell.css */
+[data-fs-theme] .notification-bell-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+[data-fs-theme] .nav-bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0.35rem 0.55rem;
+  background-color: var(--fs-surface);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+[data-fs-theme] .nav-bell-btn:hover {
+  background-color: var(--fs-row-hover);
+  border-color: var(--fs-border-strong);
+}
+
+[data-fs-theme] .nav-bell-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  padding: 0 0.3rem;
+  font-family: var(--fs-font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-pill);
+}
+
+[data-fs-theme] .notification-popover {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: 360px;
+  max-width: calc(100vw - 1.5rem);
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-lg);
+  z-index: 1200;
+  overflow: hidden;
+}
+
+[data-fs-theme] .notification-popover-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background-color: var(--fs-surface-raised);
+  border-bottom: 1px solid var(--fs-border);
+}
+
+[data-fs-theme] .notification-popover-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .notification-popover-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.74rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .notification-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background-color: var(--fs-surface);
+  color: var(--fs-text-3);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-sm);
+  cursor: pointer;
+}
+
+[data-fs-theme] .notification-close-btn:hover {
+  color: var(--fs-text);
+  background-color: var(--fs-row-hover);
+}
+
+[data-fs-theme] .notification-popover-body {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+[data-fs-theme] .notification-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fs-text-3);
+  text-align: center;
+}
+
+[data-fs-theme] .notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+[data-fs-theme] .notification-item {
+  border-bottom: 1px solid var(--fs-border);
+}
+
+[data-fs-theme] .notification-item:last-child {
+  border-bottom: 0;
+}
+
+[data-fs-theme] .notification-item-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  color: var(--fs-text);
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+[data-fs-theme] .notification-item-link:hover {
+  background-color: var(--fs-row-hover);
+}
+
+[data-fs-theme] .notification-item-icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .notification-item-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+[data-fs-theme] .notification-item-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--fs-text);
+  word-break: break-word;
+}
+
+[data-fs-theme] .notification-item-meta {
+  font-size: 0.75rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .notification-item-amount {
+  flex-shrink: 0;
+  font-family: var(--fs-font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fs-text);
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  [data-fs-theme] .notification-popover {
+    right: -2.5rem;
+    width: 310px;
+  }
+}

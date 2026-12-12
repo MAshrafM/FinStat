@@ -4,6 +4,26 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-8c-2` — Proactive Due-Date Notifications & Financial Goals (`FEAT2-008`)
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-8c-2-notifications-goals`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-8c-2-notifications-and-goals.md`](./plans/2026-12-12-phase-a2-8c-2-notifications-and-goals.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`FEAT2-008`)
+1. **Proactive Due-Date Notifications API & Navbar Bell**: Added `backend/services/notificationService.js`, `backend/routes/notifications.js` (`GET /api/notifications/upcoming?days=1..30` mounted at `/api/notifications`), `frontend/src/services/notificationService.js`, and `NotificationBell.js`/`.css` mounted in `Navbar.js` with `.fs-privacy-mask`, `Escape`/outside-click close, and verified deep-links (`/expenditures/bills`, `/credit-cards`, `/certificates/:id`, `/lending/loans/:id`).
+2. **Financial Goals CRUD & Tracker**: Added `backend/models/Goal.js` (soft-delete + integer piastres + `{ user: 1, deletedAt: 1, status: 1 }` index, auto-discovered by `syncIndexes.js`), `backend/validationSchemas/goalSchemas.js`, `backend/services/goalService.js` (single-round-trip pipeline `findOneAndUpdate` with `updatePipeline: true`, archived `409`, IDOR `404`, viewer `403`), `backend/routes/goals.js` (mounted at `/api/goals`), `frontend/src/services/goalService.js`, and `GoalsPage.js`/`.css` wired into `App.js`, `ProtectedRoute.js`, `Sidebar.js`, and `CommandPalette.js`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 8 touched/new backend files.
+- **Backend Jest (`--runInBand`, real `MongoMemoryReplSet`)**: **1/1 suite passed, 3/3 tests passed** (`notificationsAndGoals.test.js`; line coverage `notificationService.js` **92.06%**, `goalService.js` **89.74%** — both `>= 80%`).
+- **Frontend ESLint 8 (`--max-warnings=0`), Stylelint & All 6 `AGENTS.md` Guardrails**: **0 errors, 0 warnings**; `tokens.js --check --fonts`, `lint-tones.js` (69 page CSS / 72 total CSS, 0 violations, 0 undefined tokens), `lint-ratchet.js` (71 CSS files, 0 regressions), `testid-guard.js`, and `ui-coverage.js --assert-allowlist` (78 routes) all exited `0`.
+- **Frontend Jest 29 (`--runInBand`, 5 suites)**: **5/5 suites passed, 26/26 tests passed** (`NotificationsAndGoals.test.js` with 0 `jest-axe` violations, `App.test.js`, `SidebarNavbar.test.js`, `PrivacyMode.test.js`, `calculations.spec.js`).
+- **Vite Production Build (`npm run build`)**: Exited `0` (**2,051 modules transformed** in `13.88s`; `GoalsPage` chunk `3.05 kB` gzip).
+
+---
+
 ## Phase `A2-8c-1` — Shared Print Stylesheets, Global `Ctrl+K` Command Palette & PWA Phase 1 (`FEAT2-009`–`FEAT2-011`)
 
 - **Date**: 2026-12-12

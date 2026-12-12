@@ -109,6 +109,9 @@ const LendingDashboardPage = React.lazy(() => import('./pages/lending/LendingDas
 const PersonDetailPage = React.lazy(() => import('./pages/lending/PersonDetailPage'));
 const LoanDetailPage = React.lazy(() => import('./pages/lending/LoanDetailPage'));
 
+// Financial Goals
+const GoalsPage = React.lazy(() => import('./pages/goals/GoalsPage'));
+
 // Admin User Management
 const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'));
 
@@ -126,6 +129,7 @@ function App() {
               <Route path="/" element={<LandingPage />} />
               <Route element={<ProtectedRoute />}>
                 <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/goals" element={<GoalsPage />} />
                 <Route path="/portfolio" element={<Portfolio />} />
                 <Route path="/portfolio/rebalancing" element={<RebalancingPage />} />
                 <Route path="/reports/financial" element={<ComprehensiveReportPage />} />
