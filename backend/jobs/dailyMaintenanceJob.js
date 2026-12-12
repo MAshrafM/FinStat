@@ -1,6 +1,7 @@
 // backend/jobs/dailyMaintenanceJob.js
 const { runDailyRecurringScan } = require('./recurringJob');
 const { runDailyCertificatePayouts } = require('./certificatePayoutJob');
+const { runDailyNetWorthSnapshots } = require('../services/netWorthSnapshotService');
 const { logger } = require('../utils/logger');
 
 /**
@@ -37,12 +38,23 @@ async function runDailyMaintenance(asOfDate = new Date()) {
     certificateResult.errors.push({ fatal: err.message });
   }
 
+  // 3. Capture Daily Net Worth Snapshots (FEAT2-006)
+  let netWorthSnapshotResult = { processedCount: 0, errorCount: 0, snapshotDate: null };
+  try {
+    netWorthSnapshotResult = await runDailyNetWorthSnapshots(runTimestamp);
+  } catch (err) {
+    logger.error({ module: 'dailyMaintenanceJob', err }, 'Error during daily net worth snapshots');
+    netWorthSnapshotResult.errorCount += 1;
+  }
+
   logger.info(
     {
       module: 'dailyMaintenanceJob',
       recurringProcessed: recurringResult.processed,
       certificatesProcessed: certificateResult.processedCount,
       certificateErrors: certificateResult.errors.length,
+      netWorthSnapshotsProcessed: netWorthSnapshotResult.processedCount,
+      netWorthSnapshotErrors: netWorthSnapshotResult.errorCount,
     },
     'Finished combined daily maintenance run'
   );
@@ -52,6 +64,7 @@ async function runDailyMaintenance(asOfDate = new Date()) {
     timestamp: runTimestamp.toISOString(),
     recurring: recurringResult,
     certificatePayouts: certificateResult,
+    netWorthSnapshots: netWorthSnapshotResult,
   };
 }
 

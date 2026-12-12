@@ -15,8 +15,22 @@ const API_URL = `${BASE_API_URL}/dashboard`;
 export const getDashboardSummary = (options = {}) =>
   apiClient.get(`${API_URL}/summary`, options);
 
+export const getNetWorthHistory = (range = '90d', options = {}) =>
+  apiClient.get(`${API_URL}/net-worth-history?range=${encodeURIComponent(range)}`, {
+    suppressToast: true,
+    ...options,
+  });
+
+export const getCashFlowRunway = (days = 30, options = {}) =>
+  apiClient.get(`${API_URL}/cash-flow-runway?days=${encodeURIComponent(days)}`, {
+    suppressToast: true,
+    ...options,
+  });
+
 const dashboardService = {
   getDashboardSummary,
+  getNetWorthHistory,
+  getCashFlowRunway,
 };
 
 export default dashboardService;
