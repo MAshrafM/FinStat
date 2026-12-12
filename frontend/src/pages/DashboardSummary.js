@@ -7,6 +7,8 @@ import AssetAllocationDonut from './dashboard/AssetAllocationDonut';
 import HoldingsGrid from './dashboard/HoldingsGrid';
 import BudgetPulseCard from './dashboard/BudgetPulseCard';
 import SavingsForexCard from './dashboard/SavingsForexCard';
+import NetWorthTrendCard from './dashboard/NetWorthTrendCard';
+import CashFlowRunwayCard from './dashboard/CashFlowRunwayCard';
 import ReportsGrid from './dashboard/ReportsGrid';
 import Loading from '../components/ui/Loading';
 import './Dashboard.css';
@@ -83,6 +85,11 @@ const DashboardSummary = ({ onOpenLauncher = () => { } }) => {
           realEstates={calculations?.realEstates || []}
           realEstateTotalCurrent={calculations?.realEstateTotalCurrent || 0}
         />
+      </div>
+
+      <div className="dash-two-col">
+        <NetWorthTrendCard />
+        <CashFlowRunwayCard />
       </div>
 
       <ReportsGrid

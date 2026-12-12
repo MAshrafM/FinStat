@@ -4,6 +4,27 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-8b-2` — Historical `NetWorthSnapshot` & 30/90-Day Cash Flow Runway (`FEAT2-006`)
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-8b-2-networth-runway`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-8b-2-networth-snapshots-cashflow-runway.md`](./plans/2026-12-12-phase-a2-8b-2-networth-snapshots-cashflow-runway.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`FEAT2-006`)
+1. **`NetWorthSnapshot` Model & Daily Cron Step 3**: Created `backend/models/NetWorthSnapshot.js` (unique `{ user: 1, snapshotDate: 1 }` index, integer piastre fields), `backend/services/netWorthSnapshotService.js` (`captureNetWorthSnapshot`, `runDailyNetWorthSnapshots`, `getNetWorthHistory`), and integrated Step 3 into `backend/jobs/dailyMaintenanceJob.js` (preserving Vercel Hobby 2-cron limit).
+2. **30/90-Day Cash Flow Runway Service & Dashboard Endpoints**: Created `backend/services/cashFlowRunwayService.js` (integer piastre projection across liquid cash, active `RecurringBill`s, `CreditCard` statement dues, active `Certificate` payouts via `interestAccrual.js`, and 90-day `Paycheck` baseline) and `backend/validationSchemas/dashboardSchemas.js`; wired `GET /api/dashboard/net-worth-history` and `GET /api/dashboard/cash-flow-runway` in `backend/routes/dashboard.js`.
+3. **Frontend Dashboard Cards**: Extended `dashboardService.js`, created `NetWorthTrendCard.js` (D22 `chartTheme.js` Line chart, `30D`/`90D`/`1Y`/`All`) and `CashFlowRunwayCard.js` (`30 Days`/`90 Days`, status badge, upcoming events), and wired both into `DashboardSummary.js` (103 lines, `<= 120` invariant) + `Dashboard.css`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 7 backend files.
+- **Backend Real RS Jest (`netWorthSnapshotAndRunway.test.js` + `cronJobsBehaviorAndIdempotency.test.js`)**: **2/2 suites passed, 6/6 tests passed**; `netWorthSnapshotService.js` + `cashFlowRunwayService.js` **92.77% line coverage** (`154/166`), **100% function coverage** (`11/11`).
+- **Frontend ESLint 8 (`--max-warnings=0`) & All 6 `AGENTS.md` Guardrails**: **0 errors, 0 warnings**; `tokens.js --check --fonts`, `lint-tones.js` (65 page CSS / 68 total CSS, 0 violations), `lint-ratchet.js` (67 CSS files, 0 regressions), `testid-guard.js`, and `ui-coverage.js --assert-allowlist` (77 routes) all exited `0`.
+- **Frontend Jest 29 (`--runInBand`, 3 suites)**: **3/3 suites passed, 19/19 tests passed** (`DashboardAnalyticsCards.test.js` with 0 `jest-axe` violations, `DashboardSummary.test.js`, `calculations.spec.js`).
+- **Vite Production Build (`npm run build`)**: Exited `0` (**2,041 modules transformed**).
+
+---
+
 ## Phase `A2-8b-1` — Multi-Facet Expenditure Search & CSV/XLSX Statement Import (`FEAT2-005`)
 
 - **Date**: 2026-12-12
