@@ -2,7 +2,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { FaPlus } from 'react-icons/fa';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Search } from 'lucide-react';
 import { useCanModify } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import ProtectedAction from './common/ProtectedAction';
@@ -17,7 +17,7 @@ const addLogRoutes = [
   'certificates',
   'currency',
 ];
-const Navbar = () => {
+const Navbar = ({ onOpenCommandPalette }) => {
   const location = useLocation();
   const currentPath = location.pathname.replace(/^\//, '');
   const { isViewer } = useCanModify();
@@ -31,6 +31,19 @@ const Navbar = () => {
         {isViewer && <span className="role-badge role-badge-viewer">Read-Only</span>}
       </div>
       <div className="navbar-links">
+        {typeof onOpenCommandPalette === 'function' && (
+          <button
+            type="button"
+            className="nav-cmdk-btn"
+            data-testid="command-palette-trigger"
+            aria-label="Open quick navigation palette (Ctrl+K)"
+            onClick={onOpenCommandPalette}
+          >
+            <Search size={15} aria-hidden="true" />
+            <span className="nav-cmdk-text">Quick Jump</span>
+            <kbd className="nav-cmdk-kbd">Ctrl K</kbd>
+          </button>
+        )}
         <button
           type="button"
           className={`nav-privacy-btn ${privacyMode ? 'active' : ''}`}

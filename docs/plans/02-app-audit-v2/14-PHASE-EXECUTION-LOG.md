@@ -4,6 +4,25 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-8c-1` — Shared Print Stylesheets, Global `Ctrl+K` Command Palette & PWA Phase 1 (`FEAT2-009`–`FEAT2-011`)
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-8c-1-print-cmdk-pwa`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-8c-1-print-cmdk-pwa.md`](./plans/2026-12-12-phase-a2-8c-1-print-cmdk-pwa.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`FEAT2-009`, `FEAT2-010`, `FEAT2-011`)
+1. **Shared Print Stylesheets (`FEAT2-009`)**: Created `frontend/src/styles/theme-print.css` (imported after `App` in `index.js` with D22 `html[data-fs-theme] body ...` specificity, zero `!important`) and added `Print` buttons to `StatementCyclePage.js`, `PaycheckLog.js`, and `PersonDetailPage.js`.
+2. **Global `Ctrl+K` Command Palette (`FEAT2-010`)**: Created `CommandPalette.js` & `CommandPalette.css` (role/viewer-gated route catalog, keyboard nav & focus restore, debounced live expenditure search with `.fs-privacy-mask`), wired global `Ctrl+K` toggle in `ProtectedRoute.js` + trigger in `Navbar.js`, and removed duplicate local `Ctrl+K` listener in `Dashboard.js`.
+3. **PWA Installability Phase 1 (`FEAT2-011`)**: Aligned `frontend/public/manifest.json` (`#101114`, `/dashboard`), deleted duplicate `frontend/public/site.webmanifest`, created `frontend/public/sw.js` (strictly bypassing `/api/*`), and added production-only `registerServiceWorker.js` (`updatefound` -> `app:sw-updated`).
+
+### Verification Results (Local)
+- **Frontend ESLint 8 (`--max-warnings=0`) & All 6 `AGENTS.md` Guardrails**: **0 errors, 0 warnings** across all 11 linted `.js` files; `tokens.js --check --fonts`, `lint-tones.js` (67 page CSS / 70 total CSS, 0 violations), `lint-ratchet.js` (69 CSS files, 0 regressions), `testid-guard.js`, and `ui-coverage.js --assert-allowlist` (77 routes) all exited `0`.
+- **Frontend Jest 29 (`--runInBand`, 7 suites)**: **7/7 suites passed, 35/35 tests passed** (`CommandPalette.test.js` with 0 `jest-axe` violations, `registerServiceWorker.test.js`, `ProtectedRoute.test.js`, `App.test.js`, `SidebarNavbar.test.js`, `DashboardSummary.test.js`, `calculations.spec.js`).
+- **Vite Production Build (`npm run build`)**: Exited `0` (**2,045 modules transformed** in `19.87s`; `dist/manifest.json` & `dist/sw.js` verified present).
+
+---
+
 ## Phase `A2-8b-2` — Historical `NetWorthSnapshot` & 30/90-Day Cash Flow Runway (`FEAT2-006`)
 
 - **Date**: 2026-12-12

@@ -1,5 +1,6 @@
 // frontend/src/pages/lending/PersonDetailPage.js
 import React, { useState, useEffect, useCallback } from 'react';
+import { Printer } from 'lucide-react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import {
@@ -201,7 +202,16 @@ const PersonDetailPage = () => {
           <h1>{person.name}</h1>
           {person.note && <p className="lending-subtitle">{person.note}</p>}
         </div>
-        <div className="lending-header-actions">
+        <div className="lending-header-actions no-print">
+          <button
+            type="button"
+            className="fs-btn fs-btn-secondary lending-action-btn"
+            onClick={() => window.print()}
+            aria-label="Print lending statement"
+          >
+            <Printer size={15} aria-hidden="true" />
+            Print
+          </button>
           <button
             type="button"
             className="fs-btn fs-btn-secondary lending-action-btn"

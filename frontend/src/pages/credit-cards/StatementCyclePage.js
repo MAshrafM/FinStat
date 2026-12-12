@@ -1,5 +1,6 @@
 // frontend/src/pages/credit-cards/StatementCyclePage.js
 import React, { useState, useEffect, useCallback } from 'react';
+import { Printer } from 'lucide-react';
 import CreditCardSubNav from '../../components/creditCards/CreditCardSubNav';
 import { getCards, getStatementCycles } from '../../services/creditCardService';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -99,7 +100,16 @@ const StatementCyclePage = () => {
         </div>
 
         {cards.length > 0 && (
-          <div className="sc-card-selector">
+          <div className="sc-card-selector no-print">
+            <button
+              type="button"
+              className="fs-btn fs-btn-secondary"
+              onClick={() => window.print()}
+              aria-label="Print statement cycle"
+            >
+              <Printer size={15} aria-hidden="true" />
+              Print
+            </button>
             <label htmlFor="sc-card-select" className="sc-selector-label">
               Select Card:
             </label>
