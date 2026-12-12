@@ -145,7 +145,8 @@
 @media (max-width: 768px) {
   .navbar {
     margin-left: 0;
-    padding: 0.85rem 1rem 0.85rem 58px;
+    padding: 0.65rem 0.75rem 0.65rem 54px;
+    gap: 6px;
   }
 
   .sidebar-toggle {
@@ -158,18 +159,39 @@
   }
 
   .navbar-brand a {
-    font-size: var(--fs-text-lg);
+    font-size: var(--fs-text-base);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .navbar-links .nav-button {
-    padding: 0.4rem 0.8rem;
-    font-size: var(--fs-text-xs);
+  .navbar-links {
+    gap: 6px;
+    flex-shrink: 0;
   }
 
+  .nav-cmdk-text,
+  .nav-cmdk-kbd,
+  .nav-privacy-label,
   .nav-button-text {
     display: none;
+  }
+
+  .nav-cmdk-btn,
+  .nav-privacy-btn {
+    padding: 0.42rem;
+    min-width: 34px;
+    min-height: 34px;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .navbar-links .nav-button {
+    padding: 0.42rem 0.55rem;
+    min-width: 34px;
+    min-height: 34px;
+    justify-content: center;
+    gap: 0;
+    font-size: var(--fs-text-xs);
   }
 }

@@ -43,6 +43,7 @@ jest.mock('../../../services/goalService', () => ({
 describe('Phase A2-8c-2: NotificationBell & GoalsPage (R2, R4, NFR2, NFR3)', () => {
   beforeEach(() => {
     mockCanModify = true;
+    window.localStorage.clear();
     jest.clearAllMocks();
   });
 
@@ -96,6 +97,15 @@ describe('Phase A2-8c-2: NotificationBell & GoalsPage (R2, R4, NFR2, NFR3)', () 
     expect(screen.getByText(/450/)).toHaveClass('fs-privacy-mask');
 
     expect(await axe(container)).toHaveNoViolations();
+
+    // Mark single item as read -> unread count drops from 2 to 1
+    fireEvent.click(screen.getByTestId('mark-read-bill-1'));
+    expect(screen.getByTestId('notification-bell-badge')).toHaveTextContent('1');
+    expect(screen.getByTestId('notification-item-bill-1')).toHaveClass('is-read');
+
+    // Mark all read -> badge disappears completely
+    fireEvent.click(screen.getByTestId('mark-all-read-btn'));
+    expect(screen.queryByTestId('notification-bell-badge')).not.toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('notification-popover')).not.toBeInTheDocument();
