@@ -1789,3 +1789,40 @@
   }
 }
 
+/* Multi-Facet Search & Filter Bar (FEAT2-005) */
+html[data-fs-theme] .exp-facet-bar {
+  display: grid;
+  grid-template-columns: 2fr repeat(4, minmax(120px, 1fr)) repeat(2, minmax(95px, 0.8fr)) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+}
+
+html[data-fs-theme] .exp-facet-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+html[data-fs-theme] .exp-facet-actions {
+  display: flex;
+  align-items: flex-end;
+}
+
+@media (max-width: 1024px) {
+  html[data-fs-theme] .exp-facet-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  html[data-fs-theme] .exp-facet-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+

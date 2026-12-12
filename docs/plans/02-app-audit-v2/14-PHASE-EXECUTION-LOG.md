@@ -4,6 +4,27 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-8b-1` — Multi-Facet Expenditure Search & CSV/XLSX Statement Import (`FEAT2-005`)
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-8b-1-expenditure-import`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-8b-1-expenditure-search-csv-import.md`](./plans/2026-12-12-phase-a2-8b-1-expenditure-search-csv-import.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`FEAT2-005`)
+1. **Backend Multi-Facet Search & Filters**: Extended `querySchema` in `backend/validationSchemas/expenditureSchemas.js` and `listExpenditures()` in `backend/services/ledgerService.js` with `search` (`escapeRegex`, max 100 chars), `startDate`, `endDate`, `category`, `paymentMethod`, `minAmount`, and `maxAmount` (plus bounds validation).
+2. **Backend CSV/XLSX Statement Import**: Created `backend/services/statementImportService.js` and registered `POST /api/expenditures/import/preview` (pre-upload `requireCanModify` `403`, 5 MB in-memory `multer` -> `413`, CSV/ExcelJS bounded parsing, `ruleEngine.evaluateRules()` auto-categorization, duplicate flagging) and `POST /api/expenditures/import/commit` (`importCommitSchema` `1..200` `W`/`T` rows, `idempotency`, ACID `executeInTransaction()` + `acquireUserLedgerLock()`, disjoint `< earliestDate` / `>= earliestDate` chronological balance & `*InPiastres` propagation).
+3. **Frontend Filter Bar & Import Wizard**: Updated `expenditureService.js` and `ExpenditureLogPage.js` with responsive multi-facet filter bar (`data-testid="expenditure-filter-bar"`) + Clear Filters, and created `StatementImportModal.js` & `StatementImportModal.css` (`useSubmitGuard` + `Idempotency-Key`, duplicates unchecked by default, editable category/method).
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 5 backend files.
+- **Backend Real RS Jest (`tests/integration/expenditureSearchAndImport.test.js`)**: **3/3 tests passed** (T1 multi-facet search/regex escaping/bounds/tenant isolation; T2 CSV & XLSX preview, `ruleEngine`, dedupe, `400` `.txt`, `413` `>5MB`, `403` viewer; T3 ACID commit with same-day boundary & `*InPiastres` parity, `>200` cap, `403` viewer); `statementImportService.js` **89.7% line coverage** (`244/272`), **96.55% function coverage**.
+- **Frontend ESLint 8 (`--max-warnings=0`) & All 6 `AGENTS.md` Guardrails**: **0 errors, 0 warnings**; `tokens.js --check --fonts`, `lint-tones.js` (65 page CSS / 68 total CSS, 0 violations), `lint-ratchet.js` (67 CSS files, 0 regressions), `testid-guard.js`, and `ui-coverage.js --assert-allowlist` (77 routes) all exited `0`.
+- **Frontend Jest 29 (`--runInBand`, 2 suites)**: **2/2 suites passed, 13/13 tests passed** (`ExpenditureSearchAndImport.test.js` with 0 `jest-axe` violations + `calculations.spec.js`).
+- **Vite Production Build (`npm run build`)**: Exited `0` (**2,039 modules transformed** in `18.87s`).
+
+---
+
 ## Phase `A2-8a` — Product Enhancements: Quick Wins (`FEAT2-001`–`FEAT2-004`)
 
 - **Date**: 2026-12-12

@@ -1,0 +1,176 @@
+/* frontend/src/pages/expenditure/StatementImportModal.css */
+
+html[data-fs-theme] .import-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--fs-z-modal);
+  background: var(--fs-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+html[data-fs-theme] .import-modal-card {
+  width: 100%;
+  max-width: 960px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+html[data-fs-theme] .import-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--fs-border);
+  padding-bottom: 12px;
+}
+
+html[data-fs-theme] .import-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .import-modal-title-wrap h2 {
+  margin: 0;
+  font-size: var(--fs-text-lg);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .import-modal-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--fs-radius-md);
+  border: 1px solid var(--fs-border);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+  font-size: var(--fs-text-sm);
+}
+
+html[data-fs-theme] .import-upload-form,
+html[data-fs-theme] .import-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+html[data-fs-theme] .import-upload-help {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text-2);
+  line-height: 1.5;
+}
+
+html[data-fs-theme] .import-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-fs-theme] .import-pill {
+  padding: 4px 10px;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--fs-weight-medium);
+}
+
+html[data-fs-theme] .import-preview-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+html[data-fs-theme] .import-selected-count {
+  margin-left: auto;
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+}
+
+html[data-fs-theme] .import-preview-table-wrap {
+  max-height: 400px;
+  overflow-y: auto;
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+}
+
+html[data-fs-theme] .import-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+html[data-fs-theme] .import-preview-table th,
+html[data-fs-theme] .import-preview-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--fs-border);
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .import-preview-table th {
+  background: var(--fs-surface-raised);
+  color: var(--fs-text-2);
+  font-weight: var(--fs-weight-semibold);
+}
+
+html[data-fs-theme] .import-row-duplicate {
+  opacity: 0.72;
+}
+
+html[data-fs-theme] .import-desc-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html[data-fs-theme] .import-dup-badge,
+html[data-fs-theme] .import-rule-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border);
+  background: var(--fs-surface-raised);
+  color: var(--fs-text-2);
+  font-size: var(--fs-text-xs);
+}
+
+html[data-fs-theme] .import-inline-select {
+  min-width: 110px;
+  padding: 4px 6px;
+  font-size: var(--fs-text-xs);
+}
+
+html[data-fs-theme] .import-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fs-border);
+}
+
+@media (max-width: 768px) {
+  html[data-fs-theme] .import-modal-card {
+    padding: 16px;
+  }
+
+  html[data-fs-theme] .import-selected-count {
+    margin-left: 0;
+  }
+}

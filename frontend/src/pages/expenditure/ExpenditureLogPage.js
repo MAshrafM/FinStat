@@ -13,6 +13,8 @@ import { BASE_API_URL } from '../../config/api';
 import UndoToast from '../../components/common/UndoToast';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { FaPencilAlt, FaTrash, FaUniversity, FaMoneyBillWave, FaCreditCard, FaWallet, FaPlus } from 'react-icons/fa';
+import { Upload, X } from 'lucide-react';
+import StatementImportModal from './StatementImportModal';
 import '../../components/Table.css'; // Reuse table styles
 import './Expenditure.css'; // Load expenditure styles
 import PaginationControls from '../../components/PaginationControls';
@@ -73,6 +75,15 @@ const ExpenditureLogPage = () => {
   const [expenditures, setExpenditures] = useState([]);
   const [processedExpenditures, setProcessedExpenditures] = useState([]);
   const [selectedType, setSelectedType] = useState('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterPaymentMethod, setFilterPaymentMethod] = useState('all');
+  const [filterStartDate, setFilterStartDate] = useState('');
+  const [filterEndDate, setFilterEndDate] = useState('');
+  const [filterMinAmount, setFilterMinAmount] = useState('');
+  const [filterMaxAmount, setFilterMaxAmount] = useState('');
+  const [showImportModal, setShowImportModal] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
@@ -170,9 +181,53 @@ const ExpenditureLogPage = () => {
     }
   };
 
-  const loadExpenditures = useCallback((page, typeFilter) => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const hasFacetFilters = Boolean(
+    debouncedSearch ||
+      filterCategory !== 'all' ||
+      filterPaymentMethod !== 'all' ||
+      filterStartDate ||
+      filterEndDate ||
+      filterMinAmount !== '' ||
+      filterMaxAmount !== ''
+  );
+
+  const hasAnyActiveFilter = selectedType !== 'all' || hasFacetFilters || Boolean(searchInput.trim());
+
+  const handleClearAllFilters = () => {
+    setSelectedType('all');
+    setSearchInput('');
+    setDebouncedSearch('');
+    setFilterCategory('all');
+    setFilterPaymentMethod('all');
+    setFilterStartDate('');
+    setFilterEndDate('');
+    setFilterMinAmount('');
+    setFilterMaxAmount('');
+    setSelectedIds(new Set());
+    setCurrentPage(1);
+  };
+
+  const loadExpenditures = useCallback((page, typeFilter, facets = null) => {
     setIsLoading(true);
-    getExpenditures(page, 25, typeFilter)
+    const filterArg =
+      facets &&
+      (facets.search ||
+        (facets.category && facets.category !== 'all') ||
+        (facets.paymentMethod && facets.paymentMethod !== 'all') ||
+        facets.startDate ||
+        facets.endDate ||
+        facets.minAmount !== '' ||
+        facets.maxAmount !== '')
+        ? { type: typeFilter, ...facets }
+        : typeFilter;
+    getExpenditures(page, 25, filterArg)
       .then(response => {
         const list = Array.isArray(response?.data) ? response.data : (Array.isArray(response) ? response : []);
         setExpenditures(list);
@@ -202,9 +257,29 @@ const ExpenditureLogPage = () => {
   }, []);
 
   useEffect(() => {
-    loadExpenditures(currentPage, selectedType);
+    loadExpenditures(currentPage, selectedType, {
+      search: debouncedSearch,
+      category: filterCategory,
+      paymentMethod: filterPaymentMethod,
+      startDate: filterStartDate,
+      endDate: filterEndDate,
+      minAmount: filterMinAmount,
+      maxAmount: filterMaxAmount,
+    });
     loadLatestHolding();
-  }, [currentPage, selectedType, loadExpenditures, loadLatestHolding]);
+  }, [
+    currentPage,
+    selectedType,
+    debouncedSearch,
+    filterCategory,
+    filterPaymentMethod,
+    filterStartDate,
+    filterEndDate,
+    filterMinAmount,
+    filterMaxAmount,
+    loadExpenditures,
+    loadLatestHolding,
+  ]);
 
   useEffect(() => {
     if (!Array.isArray(expenditures) || expenditures.length === 0) {
@@ -272,6 +347,17 @@ const ExpenditureLogPage = () => {
       <div className="page-header">
         <h1>Expenditure Log</h1>
         <div className="page-header-actions">
+          <ProtectedAction hide={true}>
+            <button
+              type="button"
+              className="fs-btn fs-btn-secondary"
+              data-testid="open-statement-import-btn"
+              onClick={() => setShowImportModal(true)}
+            >
+              <Upload size={14} aria-hidden="true" />
+              Import CSV / XLSX
+            </button>
+          </ProtectedAction>
           <ProtectedAction tooltip="View-only access">
             <Button
               as={Link}
@@ -320,6 +406,130 @@ const ExpenditureLogPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Multi-Facet Search & Filter Bar (FEAT2-005) */}
+      <section className="exp-facet-bar" data-testid="expenditure-filter-bar" aria-label="Search and filter expenditures">
+        <div className="exp-facet-field exp-facet-search">
+          <label htmlFor="exp-search-input" className="fs-label">Search</label>
+          <input
+            id="exp-search-input"
+            type="search"
+            className="fs-input"
+            placeholder="Search description or category..."
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+        </div>
+        <div className="exp-facet-field">
+          <label htmlFor="exp-filter-category" className="fs-label">Category</label>
+          <select
+            id="exp-filter-category"
+            className="fs-select"
+            value={filterCategory}
+            onChange={(e) => {
+              setFilterCategory(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">All Categories</option>
+            {EXPENDITURE_CATEGORIES.map((cat) => (
+              <option key={cat.name} value={cat.name}>{cat.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="exp-facet-field">
+          <label htmlFor="exp-filter-method" className="fs-label">Payment Method</label>
+          <select
+            id="exp-filter-method"
+            className="fs-select"
+            value={filterPaymentMethod}
+            onChange={(e) => {
+              setFilterPaymentMethod(e.target.value);
+              setCurrentPage(1);
+            }}
+          >
+            <option value="all">All Methods</option>
+            <option value="Bank">Bank</option>
+            <option value="Cash">Cash</option>
+            <option value="Prepaid">Prepaid</option>
+            <option value="Credit Card">Credit Card</option>
+          </select>
+        </div>
+        <div className="exp-facet-field">
+          <label htmlFor="exp-filter-start" className="fs-label">From Date</label>
+          <input
+            id="exp-filter-start"
+            type="date"
+            className="fs-input"
+            value={filterStartDate}
+            onChange={(e) => {
+              setFilterStartDate(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+        </div>
+        <div className="exp-facet-field">
+          <label htmlFor="exp-filter-end" className="fs-label">To Date</label>
+          <input
+            id="exp-filter-end"
+            type="date"
+            className="fs-input"
+            value={filterEndDate}
+            onChange={(e) => {
+              setFilterEndDate(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+        </div>
+        <div className="exp-facet-field exp-facet-amount">
+          <label htmlFor="exp-filter-min" className="fs-label">Min EGP</label>
+          <input
+            id="exp-filter-min"
+            type="number"
+            min="0"
+            step="any"
+            className="fs-input"
+            placeholder="0"
+            value={filterMinAmount}
+            onChange={(e) => {
+              setFilterMinAmount(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+        </div>
+        <div className="exp-facet-field exp-facet-amount">
+          <label htmlFor="exp-filter-max" className="fs-label">Max EGP</label>
+          <input
+            id="exp-filter-max"
+            type="number"
+            min="0"
+            step="any"
+            className="fs-input"
+            placeholder="Any"
+            value={filterMaxAmount}
+            onChange={(e) => {
+              setFilterMaxAmount(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+        </div>
+        {hasAnyActiveFilter && (
+          <div className="exp-facet-actions">
+            <button
+              type="button"
+              className="fs-btn fs-btn-secondary"
+              data-testid="clear-all-filters-btn"
+              onClick={handleClearAllFilters}
+            >
+              <X size={14} aria-hidden="true" />
+              Clear Filters
+            </button>
+          </div>
+        )}
+      </section>
 
       {/* Filter Section */}
       <div className="filter-section">
@@ -743,6 +953,24 @@ const ExpenditureLogPage = () => {
         duration={10}
         onUndo={handleUndoDelete}
         onDismiss={() => setDeletedUndoItem(null)}
+      />
+
+      <StatementImportModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onImportSuccess={() => {
+          setCurrentPage(1);
+          loadExpenditures(1, selectedType, {
+            search: debouncedSearch,
+            category: filterCategory,
+            paymentMethod: filterPaymentMethod,
+            startDate: filterStartDate,
+            endDate: filterEndDate,
+            minAmount: filterMinAmount,
+            maxAmount: filterMaxAmount,
+          });
+          loadLatestHolding();
+        }}
       />
     </div>
   );

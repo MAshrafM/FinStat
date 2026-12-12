@@ -240,18 +240,127 @@ const updateSchema = z
 const paramsSchema = paramsIdSchema;
 
 /**
- * Query schema for expenditure list & filters
+ * Optional numeric query filter preprocessor (empty string -> undefined)
  */
-const querySchema = paginationQuerySchema.extend({
-  type: sanitizeQueryParam(z.string({ message: 'Type filter must be a string' }).trim().optional()),
-  isRecurring: z
-    .preprocess((val) => {
-      if (val === 'true' || val === true) return true;
-      if (val === 'false' || val === false) return false;
-      return undefined;
-    }, z.boolean().optional())
-    .optional(),
-});
+const optionalNonNegativeQueryNumber = (fieldLabel) =>
+  z.preprocess(
+    (val) => {
+      if (val === undefined || val === null || val === '') return undefined;
+      return val;
+    },
+    z.coerce
+      .number({ message: `${fieldLabel} must be a valid number` })
+      .min(0, `${fieldLabel} cannot be negative`)
+      .optional()
+  );
+
+/**
+ * Optional date query filter preprocessor (empty string -> undefined)
+ */
+const optionalQueryDate = () =>
+  z.preprocess(
+    (val) => {
+      if (val === undefined || val === null || val === '') return undefined;
+      return val;
+    },
+    dateStringSchema.optional()
+  );
+
+/**
+ * Query schema for expenditure list & multi-facet filters (FEAT2-005)
+ */
+const querySchema = paginationQuerySchema
+  .extend({
+    type: sanitizeQueryParam(z.string({ message: 'Type filter must be a string' }).trim().optional()),
+    search: sanitizeQueryParam(
+      z.string({ message: 'Search query must be a string' }).trim().max(100, 'Search query cannot exceed 100 characters').optional()
+    ),
+    startDate: optionalQueryDate(),
+    endDate: optionalQueryDate(),
+    category: sanitizeQueryParam(
+      z.string({ message: 'Category filter must be a string' }).trim().max(100, 'Category cannot exceed 100 characters').optional()
+    ),
+    paymentMethod: z
+      .preprocess(
+        (val) => (val === '' || val === null ? undefined : val),
+        z
+          .enum(ALLOWED_PAYMENT_METHODS, {
+            message: `Payment method must be one of: ${ALLOWED_PAYMENT_METHODS.join(', ')}`,
+          })
+          .optional()
+      )
+      .optional(),
+    minAmount: optionalNonNegativeQueryNumber('minAmount'),
+    maxAmount: optionalNonNegativeQueryNumber('maxAmount'),
+    isRecurring: z
+      .preprocess((val) => {
+        if (val === 'true' || val === true) return true;
+        if (val === 'false' || val === false) return false;
+        return undefined;
+      }, z.boolean().optional())
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.minAmount !== undefined && data.maxAmount !== undefined && data.minAmount > data.maxAmount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['minAmount'],
+        message: 'minAmount cannot be greater than maxAmount',
+      });
+    }
+    if (data.startDate && data.endDate) {
+      const start = new Date(data.startDate);
+      const end = new Date(data.endDate);
+      if (start.getTime() > end.getTime()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['startDate'],
+          message: 'startDate cannot be after endDate',
+        });
+      }
+    }
+  });
+
+/**
+ * Statement CSV/XLSX import commit schema (FEAT2-005)
+ * Strictly accepts W/T rows capped at 1..200 per ACID commit.
+ */
+const importRowSchema = z
+  .object({
+    date: dateStringSchema,
+    description: z
+      .string({ message: 'Description is required' })
+      .trim()
+      .min(1, 'Description cannot be empty')
+      .max(500, 'Description cannot exceed 500 characters'),
+    transactionValue: z
+      .number({ message: 'transactionValue must be a valid number' })
+      .positive('transactionValue must be greater than 0'),
+    transactionType: z.enum(['W', 'T'], {
+      message: 'Statement import transactionType must be W or T',
+    }).default('W'),
+    paymentMethod: z
+      .enum(ALLOWED_PAYMENT_METHODS, {
+        message: `Payment method must be one of: ${ALLOWED_PAYMENT_METHODS.join(', ')}`,
+      })
+      .default('Bank'),
+    category: z
+      .string({ message: 'Category must be a string' })
+      .trim()
+      .min(1, 'Category cannot be empty')
+      .max(100, 'Category cannot exceed 100 characters')
+      .default('Other'),
+  })
+  .strict();
+
+const importCommitSchema = z
+  .object({
+    rows: z
+      .array(importRowSchema, { message: 'rows must be an array of valid import records' })
+      .min(1, 'At least one row is required to import')
+      .max(200, 'Cannot import more than 200 rows in a single commit'),
+  })
+  .strict();
 
 /**
  * Bulk category reassignment schema [GAP-008]
@@ -371,4 +480,6 @@ module.exports = {
   updateRecurringBillSchema,
   payRecurringBillSchema,
   queryUpcomingBillsSchema,
+  importRowSchema,
+  importCommitSchema,
 };
