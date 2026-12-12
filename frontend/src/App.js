@@ -12,6 +12,7 @@ import { Loading } from './components/ui';
 import './App.css';
 
 const LandingPage = React.lazy(() => import('./pages/LandingPage'));
+const NotFoundPage = React.lazy(() => import('./pages/NotFoundPage'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const Portfolio = React.lazy(() => import('./pages/portfolio/PortfolioDashboard'));
 
@@ -101,6 +102,7 @@ const CorporateActionWizard = React.lazy(() => import('./pages/trades/CorporateA
 const CorporateActionsList = React.lazy(() => import('./pages/trades/CorporateActionsList'));
 const RebalancingPage = React.lazy(() => import('./pages/portfolio/RebalancingPage'));
 const ComprehensiveReportPage = React.lazy(() => import('./pages/reports/ComprehensiveReportPage'));
+const TaxSummaryReportPage = React.lazy(() => import('./pages/reports/TaxSummaryReportPage'));
 
 // Lending Tracker (P2P Personal Loans & Receivables)
 const LendingDashboardPage = React.lazy(() => import('./pages/lending/LendingDashboardPage'));
@@ -121,12 +123,13 @@ function App() {
               <Router>
             <React.Suspense fallback={<Loading variant="route" text="Loading application..." />}>
             <Routes>
-              <Route path="*" element={<LandingPage />} />
+              <Route path="/" element={<LandingPage />} />
               <Route element={<ProtectedRoute />}>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/portfolio" element={<Portfolio />} />
                 <Route path="/portfolio/rebalancing" element={<RebalancingPage />} />
                 <Route path="/reports/financial" element={<ComprehensiveReportPage />} />
+                <Route path="/reports/tax-summary" element={<TaxSummaryReportPage />} />
                 <Route path="/summary" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/settings" element={<SettingsPage />} />
@@ -211,6 +214,7 @@ function App() {
                 <Route path="/lending/persons/:id" element={<PersonDetailPage />} />
                 <Route path="/lending/loans/:id" element={<LoanDetailPage />} />
               </Route>
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </React.Suspense>
           </Router>
