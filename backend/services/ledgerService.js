@@ -14,6 +14,7 @@ const { evaluateRules } = require('../utils/ruleEngine');
 const { validateSplits } = require('../utils/splitValidator');
 const { resolveExchangeRate } = require('../utils/exchangeRateResolver');
 const { isBridgeRecord } = require('../utils/incomeBridge');
+const { escapeRegex } = require('../utils/requestHelpers');
 const {
   BadRequestError,
   NotFoundError,
@@ -124,12 +125,51 @@ const listExpenditures = async ({ userId, query = {} }) => {
     mongoQuery.isRecurring = query.isRecurring;
   }
   if (query.type && query.type !== 'all') {
-    if (['Prepaid', 'Bank', 'Cash'].includes(query.type)) {
+    if (['Prepaid', 'Bank', 'Cash', 'Credit Card'].includes(query.type)) {
       mongoQuery.paymentMethod = query.type;
     } else if (['W', 'T', 'S', 'na'].includes(query.type)) {
       mongoQuery.transactionType = query.type;
     } else {
       mongoQuery.categories = query.type;
+    }
+  }
+
+  // Multi-facet filters (FEAT2-005)
+  if (query.search) {
+    const safeSearch = escapeRegex(String(query.search).trim().slice(0, 100));
+    if (safeSearch) {
+      mongoQuery.$or = [
+        { description: { $regex: safeSearch, $options: 'i' } },
+        { categories: { $regex: safeSearch, $options: 'i' } },
+      ];
+    }
+  }
+  if (query.category && query.category !== 'all') {
+    mongoQuery.categories = query.category;
+  }
+  if (query.paymentMethod && query.paymentMethod !== 'all') {
+    mongoQuery.paymentMethod = query.paymentMethod;
+  }
+  if (query.startDate || query.endDate) {
+    mongoQuery.date = {};
+    if (query.startDate) {
+      const start = new Date(query.startDate);
+      start.setUTCHours(0, 0, 0, 0);
+      mongoQuery.date.$gte = start;
+    }
+    if (query.endDate) {
+      const end = new Date(query.endDate);
+      end.setUTCHours(23, 59, 59, 999);
+      mongoQuery.date.$lte = end;
+    }
+  }
+  if (query.minAmount !== undefined || query.maxAmount !== undefined) {
+    mongoQuery.transactionValue = {};
+    if (query.minAmount !== undefined) {
+      mongoQuery.transactionValue.$gte = Number(query.minAmount);
+    }
+    if (query.maxAmount !== undefined) {
+      mongoQuery.transactionValue.$lte = Number(query.maxAmount);
     }
   }
 

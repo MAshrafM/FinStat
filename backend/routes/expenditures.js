@@ -1,11 +1,13 @@
 // backend/routes/expenditures.js
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
 const asyncHandler = require('../utils/asyncHandler');
 const ledgerService = require('../services/ledgerService');
+const statementImportService = require('../services/statementImportService');
 const {
   createSchema,
   updateSchema,
@@ -17,8 +19,25 @@ const {
   updateRecurringBillSchema,
   payRecurringBillSchema,
   queryUpcomingBillsSchema,
+  importCommitSchema,
 } = require('../validationSchemas/expenditureSchemas');
 const { getValidated } = require('../utils/requestHelpers');
+
+const statementUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+const requireCanModify = (req, res, next) => {
+  if (!req.canModify) {
+    return res.status(403).json({
+      success: false,
+      msg: 'View-only access: modifications are not permitted',
+      message: 'View-only access: modifications are not permitted',
+    });
+  }
+  return next();
+};
 
 // @route   GET api/expenditures/recurring
 // @desc    Get all active expenditures marked as recurring
@@ -101,6 +120,52 @@ router.post('/bulk-delete', auth, validate({ body: bulkDeleteSchema }), idempote
   });
   res.json(result);
 }));
+
+// @route   POST api/expenditures/import/preview
+// @desc    Parse CSV/XLSX statement in-memory, auto-categorize via ruleEngine, and flag likely duplicates (FEAT2-005)
+router.post(
+  '/import/preview',
+  auth,
+  requireCanModify,
+  statementUpload.single('file'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        msg: 'No statement file uploaded. Please attach a .csv or .xlsx file.',
+        message: 'No statement file uploaded. Please attach a .csv or .xlsx file.',
+      });
+    }
+    const result = await statementImportService.previewStatementImport({
+      userId: req.effectiveUserId,
+      buffer: req.file.buffer,
+      originalname: req.file.originalname,
+      mimetype: req.file.mimetype,
+    });
+    return res.json(result);
+  })
+);
+
+// @route   POST api/expenditures/import/commit
+// @desc    Atomically commit reviewed statement rows inside an ACID transaction (FEAT2-005)
+router.post(
+  '/import/commit',
+  auth,
+  validate({ body: importCommitSchema }),
+  idempotency,
+  asyncHandler(async (req, res) => {
+    const { rows } = getValidated(req, 'body');
+    const result = await statementImportService.commitStatementImport({
+      userId: req.effectiveUserId,
+      rows,
+      canModify: req.canModify,
+      onBeforeCommit: res.locals.completeIdempotency
+        ? (session, payload) => res.locals.completeIdempotency(session, 201, payload)
+        : null,
+    });
+    res.status(201).json(result);
+  })
+);
 
 // ==========================================
 // RECURRING BILLS & SCHEDULER [FEAT-005, GAP-009]
