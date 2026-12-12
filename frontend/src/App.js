@@ -85,6 +85,7 @@ const EditCurrencyPage = React.lazy(() => import('./pages/currency/EditCurrencyP
 const RealEstateLogPage = React.lazy(() => import('./pages/real-estate/RealEstateLogPage'));
 const AddRealEstatePage = React.lazy(() => import('./pages/real-estate/AddRealEstatePage'));
 const EditRealEstatePage = React.lazy(() => import('./pages/real-estate/EditRealEstatePage'));
+const FractionalDetailPage = React.lazy(() => import('./pages/real-estate/fractional/FractionalDetailPage'));
 
 // Credit Cards
 const CreditCardPage = React.lazy(() => import('./pages/credit-cards/CreditCardPage'));
@@ -208,6 +209,7 @@ function App() {
                 <Route path="/real-estate" element={<RealEstateLogPage />} />
                 <Route path="/real-estate/new" element={<AddRealEstatePage />} />
                 <Route path="/real-estate/edit/:id" element={<EditRealEstatePage />} />
+                <Route path="/real-estate/fractional/:id" element={<FractionalDetailPage />} />
                 <Route path="/credit-cards" element={<CreditCardPage />} />
                 <Route path="/credit-cards/statements" element={<StatementCyclePage />} />
                 <Route path="/credit-cards/debt-payoff" element={<DebtPayoffPage />} />

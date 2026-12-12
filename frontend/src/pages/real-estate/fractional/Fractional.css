@@ -1,0 +1,339 @@
+/* frontend/src/pages/real-estate/fractional/Fractional.css */
+[data-fs-theme] .re-hub-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  margin-bottom: 1.25rem;
+  background-color: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+}
+
+[data-fs-theme] .re-hub-tab-btn {
+  padding: 0.45rem 0.9rem;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text-3);
+  border: 1px solid var(--fs-surface-raised);
+  border-radius: var(--fs-radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+[data-fs-theme] .re-hub-tab-btn.active {
+  background-color: var(--fs-surface);
+  color: var(--fs-text);
+  border-color: var(--fs-border-strong);
+}
+
+[data-fs-theme] .fractional-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fractional-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+[data-fs-theme] .fractional-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+[data-fs-theme] .fractional-pill {
+  padding: 0.38rem 0.75rem;
+  background-color: var(--fs-surface);
+  color: var(--fs-text-3);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+[data-fs-theme] .fractional-pill.active {
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border-color: var(--fs-border-strong);
+}
+
+[data-fs-theme] .fractional-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+[data-fs-theme] .fractional-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 1rem;
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+}
+
+[data-fs-theme] .fractional-kpi-label {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fractional-kpi-val {
+  font-family: var(--fs-font-mono);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fractional-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+[data-fs-theme] .fractional-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.15rem;
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+}
+
+[data-fs-theme] .fractional-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fractional-card-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fractional-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+[data-fs-theme] .fractional-chip {
+  display: inline-block;
+  padding: 0.16rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text-2);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-pill);
+}
+
+[data-fs-theme] .fractional-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+[data-fs-theme] .fractional-metric-label {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fractional-metric-value {
+  font-family: var(--fs-font-mono);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fractional-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--fs-border);
+}
+
+[data-fs-theme] .fractional-link-btn,
+[data-fs-theme] .fractional-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.75rem;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+[data-fs-theme] .fractional-link-btn:hover,
+[data-fs-theme] .fractional-secondary-btn:hover {
+  background-color: var(--fs-row-hover);
+  border-color: var(--fs-border-strong);
+}
+
+[data-fs-theme] .fractional-disclaimer {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  font-size: 0.76rem;
+  color: var(--fs-text-3);
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+}
+
+[data-fs-theme] .fractional-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: var(--fs-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1200;
+}
+
+[data-fs-theme] .fractional-modal {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.25rem;
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-lg);
+}
+
+[data-fs-theme] .fractional-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+[data-fs-theme] .fractional-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+[data-fs-theme] .fractional-field.full-span {
+  grid-column: 1 / -1;
+}
+
+[data-fs-theme] .fractional-field label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fractional-field input,
+[data-fs-theme] .fractional-field select {
+  padding: 0.5rem 0.65rem;
+  background-color: var(--fs-surface-raised);
+  color: var(--fs-text);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  font-size: 0.86rem;
+}
+
+[data-fs-theme] .fractional-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 1.1rem;
+}
+
+[data-fs-theme] .fractional-detail-page {
+  padding: 1.5rem;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fractional-section-card {
+  padding: 1.15rem;
+  background-color: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+[data-fs-theme] .fractional-section-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fractional-event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+[data-fs-theme] .fractional-event-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background-color: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  flex-wrap: wrap;
+}
+
+[data-fs-theme] .fractional-inline-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  align-items: end;
+}
+
+@media (max-width: 768px) {
+  [data-fs-theme] .fractional-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-fs-theme] .fractional-cards-grid,
+  [data-fs-theme] .fractional-form-grid,
+  [data-fs-theme] .fractional-inline-form {
+    grid-template-columns: 1fr;
+  }
+
+  [data-fs-theme] .fractional-detail-page {
+    padding: 1rem;
+  }
+}
