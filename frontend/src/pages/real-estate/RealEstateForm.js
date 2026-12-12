@@ -175,8 +175,7 @@ const RealEstateForm = ({
       currentValuation: Number(formData.currentValuation),
       sellingPrice: formData.sellingPrice ? Number(formData.sellingPrice) : 0,
       sellingDate: formData.sellingDate ? formData.sellingDate : undefined,
-      syncToLedger: effectiveSync,
-      ...(effectiveSync ? { paymentMethod } : {}),
+      ...(effectiveSync ? { syncToLedger: true, paymentMethod } : {}),
     };
 
     onSubmit(payload);
