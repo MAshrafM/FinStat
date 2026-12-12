@@ -1,6 +1,11 @@
 // frontend/src/pages/reports/__tests__/ComprehensiveReportPage.test.js
+jest.mock('react-router-dom', () => {
+  return require('../../../../node_modules/react-router/dist/development/index.js');
+}, { virtual: true });
+
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { axe } from 'jest-axe';
 import ComprehensiveReportPage, { chartCommonOptions } from '../ComprehensiveReportPage';
 import apiClient from '../../../services/apiClient';
@@ -111,9 +116,11 @@ describe('ComprehensiveReportPage Component Tests [FEAT-003]', () => {
 
   const renderComponent = () => {
     return render(
-      <AuthProvider>
-        <ComprehensiveReportPage />
-      </AuthProvider>
+      <MemoryRouter>
+        <AuthProvider>
+          <ComprehensiveReportPage />
+        </AuthProvider>
+      </MemoryRouter>
     );
   };
 
