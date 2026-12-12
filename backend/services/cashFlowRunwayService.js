@@ -5,6 +5,7 @@ const RecurringBill = require('../models/RecurringBill');
 const CreditCard = require('../models/CreditCard');
 const Certificate = require('../models/Certificate');
 const Paycheck = require('../models/Paycheck');
+const FractionalProperty = require('../models/FractionalProperty');
 const { computeAllCardSummaries } = require('./creditCardService');
 const { addMonthsClamped, calculateNextPayoutDate } = require('../utils/interestAccrual');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
@@ -48,7 +49,7 @@ async function getCashFlowRunway(userId, days = 30, now = new Date()) {
   const windowEnd = new Date(windowStart.getTime() + horizonDays * 24 * 60 * 60 * 1000);
   const paycheckLookbackStart = new Date(windowStart.getTime() - 90 * 24 * 60 * 60 * 1000);
 
-  const [latestExp, bills, cards, certificates, recentPaychecks] = await Promise.all([
+  const [latestExp, bills, cards, certificates, recentPaychecks, fractionalProps] = await Promise.all([
     Expenditure.findOne({ user: userObjectId, deletedAt: null })
       .sort({ date: -1, _id: -1 })
       .select('bank cash prepaid runningBalances')
@@ -70,6 +71,16 @@ async function getCashFlowRunway(userId, days = 30, now = new Date()) {
     })
       .select('netSalary netPay netSalaryInPiastres netPayInPiastres payDate date')
       .lean(),
+    typeof FractionalProperty?.find === 'function'
+      ? FractionalProperty.find({
+          user: userObjectId,
+          deletedAt: null,
+          fundingType: 'installment',
+          status: { $ne: 'exited' },
+        })
+          .select('propertyName installments')
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   const bankP = toPiastres(latestExp?.runningBalances?.bank ?? latestExp?.bank ?? 0);
@@ -80,6 +91,26 @@ async function getCashFlowRunway(userId, days = 30, now = new Date()) {
   let inflowsInPiastres = 0;
   let outflowsInPiastres = 0;
   const events = [];
+
+  // 1b. Pending Nawy Shares Installments (Outflows)
+  for (const prop of Array.isArray(fractionalProps) ? fractionalProps : []) {
+    for (const inst of prop.installments || []) {
+      if (inst.status !== 'pending' || !inst.dueDate) continue;
+      const dueDate = new Date(inst.dueDate);
+      if (Number.isNaN(dueDate.getTime()) || dueDate < windowStart || dueDate > windowEnd) continue;
+      const amtP = Math.round(Number(inst.amountInPiastres || 0));
+      if (amtP <= 0) continue;
+      outflowsInPiastres += amtP;
+      events.push({
+        date: toUtcDateKey(dueDate),
+        type: 'fractional_installment',
+        direction: 'outflow',
+        label: `Nawy Installment: ${prop.propertyName}`,
+        amount: fromPiastres(amtP),
+        amountInPiastres: amtP,
+      });
+    }
+  }
 
   // 1. Recurring Bills (Outflows)
   for (const bill of bills) {

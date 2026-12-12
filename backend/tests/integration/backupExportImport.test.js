@@ -187,7 +187,8 @@ describe('Backup Export & Import Integration Tests [MF-SEC-006]', () => {
 
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(res.body);
-      expect(wb.worksheets.length).toBe(22);
+      const { COLLECTIONS_TO_EXPORT } = require('../../utils/backupExporter');
+      expect(wb.worksheets.length).toBe(COLLECTIONS_TO_EXPORT.length);
 
       const expSheet = wb.getWorksheet('expenditures');
       expect(expSheet).toBeDefined();

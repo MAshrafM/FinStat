@@ -4,6 +4,7 @@ const RecurringBill = require('../models/RecurringBill');
 const CreditCard = require('../models/CreditCard');
 const Certificate = require('../models/Certificate');
 const Loan = require('../models/Loan');
+const FractionalProperty = require('../models/FractionalProperty');
 require('../models/Person'); // Ensure Person schema is registered for populate
 const { computeAllCardSummaries } = require('./creditCardService');
 const { fromPiastres } = require('../utils/currencyUtils');
@@ -45,7 +46,7 @@ async function getUpcomingNotifications(userId, days = 7, now = new Date()) {
   const windowEnd = new Date(addDays(todayStart, days).getTime() + MS_PER_DAY - 1);
   const certWindowEnd = new Date(addDays(todayStart, CERT_LOOKAHEAD_DAYS).getTime() + MS_PER_DAY - 1);
 
-  const [bills, cards, certificates, loans] = await Promise.all([
+  const [bills, cards, certificates, loans, fractionalProps] = await Promise.all([
     RecurringBill.find({
       user: userObjectId,
       isActive: true,
@@ -73,6 +74,16 @@ async function getUpcomingNotifications(userId, days = 7, now = new Date()) {
     })
       .populate('person', 'name')
       .lean(),
+    typeof FractionalProperty?.find === 'function'
+      ? FractionalProperty.find({
+          user: userObjectId,
+          deletedAt: null,
+          fundingType: 'installment',
+          status: { $ne: 'exited' },
+        })
+          .select('propertyName installments')
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   const cardSummaries = cards.length > 0 ? await computeAllCardSummaries(cards, userObjectId, now) : [];
@@ -162,6 +173,28 @@ async function getUpcomingNotifications(userId, days = 7, now = new Date()) {
       dueDate: new Date(lastActivityMs).toISOString(),
       link: `/lending/loans/${loan._id}`,
     });
+  }
+
+  // 5. Pending Nawy Shares Installments (overdue or due within `days`)
+  for (const prop of Array.isArray(fractionalProps) ? fractionalProps : []) {
+    for (const inst of prop.installments || []) {
+      if (inst.status !== 'pending' || !inst.dueDate) continue;
+      const dueDate = new Date(inst.dueDate);
+      if (Number.isNaN(dueDate.getTime()) || dueDate > windowEnd) continue;
+      const isOverdue = dueDate < todayStart;
+      items.push({
+        id: `frac-inst-${inst._id}`,
+        type: 'fractional_installment',
+        severity: isOverdue ? 'overdue' : 'upcoming',
+        title: isOverdue
+          ? `Overdue installment: ${prop.propertyName}`
+          : `Upcoming installment: ${prop.propertyName}`,
+        subtitle: 'Nawy Shares Installment',
+        amount: fromPiastres(inst.amountInPiastres || 0),
+        dueDate: dueDate.toISOString(),
+        link: `/real-estate/fractional/${prop._id}`,
+      });
+    }
   }
 
   items.sort((a, b) => {

@@ -28,6 +28,17 @@ function assertCanModify(canModify) {
   }
 }
 
+function clearPortfolioCache(userId) {
+  try {
+    const { invalidatePortfolioCache } = require('../utils/portfolioService');
+    if (typeof invalidatePortfolioCache === 'function') {
+      invalidatePortfolioCache(userId);
+    }
+  } catch (_err) {
+    // Ignore if portfolioService unavailable in isolated unit test
+  }
+}
+
 /**
  * Adds `months` to a UTC date with end-of-month clamping (e.g., Jan 31 + 1m -> Feb 28/29).
  */
@@ -304,6 +315,7 @@ async function createFractionalProperty({ userId, data, canModify, onBeforeCommi
     { userId: userObjectId, acquireLedgerLock: shouldSync }
   );
 
+  clearPortfolioCache(userId);
   logger.info(
     { propertyId: created._id.toString(), provider: created.provider, fundingType },
     'Created fractional real estate position'
@@ -330,6 +342,7 @@ async function updateFractionalProperty({ userId, id, data, canModify }) {
   }
 
   await doc.save();
+  clearPortfolioCache(userId);
   return computeFractionalMetrics(doc);
 }
 
@@ -404,7 +417,10 @@ async function addRentalPayout({ userId, id, data, canModify, onBeforeCommit = n
       return serialized;
     },
     { userId: userObjectId, acquireLedgerLock: shouldSync }
-  );
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
 }
 
 async function deleteRentalPayout({ userId, id, rentalId, canModify }) {
@@ -436,7 +452,10 @@ async function deleteRentalPayout({ userId, id, rentalId, canModify }) {
       return computeFractionalMetrics(doc);
     },
     { userId: userObjectId, acquireLedgerLock: true }
-  );
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
 }
 
 async function payInstallment({ userId, id, installmentId, data = {}, canModify, onBeforeCommit = null }) {
@@ -494,7 +513,10 @@ async function payInstallment({ userId, id, installmentId, data = {}, canModify,
       return serialized;
     },
     { userId: userObjectId, acquireLedgerLock: shouldSync }
-  );
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
 }
 
 async function updateInstallment({ userId, id, installmentId, data, canModify }) {
@@ -522,6 +544,7 @@ async function updateInstallment({ userId, id, installmentId, data, canModify })
   if (data.note !== undefined) inst.note = data.note;
 
   await doc.save();
+  clearPortfolioCache(userId);
   return computeFractionalMetrics(doc);
 }
 
@@ -638,7 +661,10 @@ async function recordExit({ userId, id, data, canModify, onBeforeCommit = null }
       return serialized;
     },
     { userId: userObjectId, acquireLedgerLock: shouldSync }
-  );
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
 }
 
 async function deleteFractionalProperty({ userId, id, canModify }) {
@@ -677,6 +703,7 @@ async function deleteFractionalProperty({ userId, id, canModify }) {
     { userId: userObjectId, acquireLedgerLock: true }
   );
 
+  clearPortfolioCache(userId);
   logger.info({ propertyId: id }, 'Soft-deleted fractional real estate position');
   return { id, deleted: true };
 }

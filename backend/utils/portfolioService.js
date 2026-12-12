@@ -6,6 +6,8 @@ const Gold = require('../models/Gold');
 const Certificate = require('../models/Certificate');
 const Currency = require('../models/Currency');
 const RealEstate = require('../models/RealEstate');
+const FractionalProperty = require('../models/FractionalProperty');
+const { computeFractionalMetrics } = require('../services/fractionalRealEstateService');
 const Expenditure = require('../models/Expenditure');
 
 const User = require('../models/User');
@@ -433,6 +435,45 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
     });
   }
 
+  // 6b. FRACTIONAL REAL ESTATE (SAFE by Madinet Masr & Nawy Shares — rolled into 'Real Estate')
+  let fractionalProps = [];
+  if (typeof FractionalProperty?.find === 'function') {
+    const rawFrac = await runLean(
+      FractionalProperty.find({ user: userObjectId, deletedAt: null, status: { $ne: 'exited' } })
+    );
+    fractionalProps = Array.isArray(rawFrac) ? rawFrac : [];
+  }
+
+  for (const frac of fractionalProps) {
+    const m = computeFractionalMetrics(frac).metrics;
+    const totalCost = m.activeCostBasis;
+    const currentValue = m.netWorthEquity;
+    const unrealizedPnL = m.unrealizedGain;
+    const unrealizedPnLPercentage = totalCost > 0 ? (unrealizedPnL / totalCost) * 100 : 0;
+    const quantity = m.remainingShares > 0 ? m.remainingShares : 1;
+    const avgBuyPrice = quantity > 0 ? totalCost / quantity : totalCost;
+    const currentPrice = quantity > 0 ? currentValue / quantity : currentValue;
+
+    holdings.push({
+      id: `frac_${frac._id}`,
+      name: `${frac.propertyName}${frac.location ? ` (${frac.location})` : ''}`,
+      symbol: frac.provider === 'SAFE_Madinet_Masr' ? 'SAFE' : 'Nawy Shares',
+      assetType: 'Real Estate',
+      category: 'Real Estate',
+      quantity,
+      unitLabel: 'Shares',
+      avgBuyPrice: Number(avgBuyPrice.toFixed(2)),
+      currentPrice: Number(currentPrice.toFixed(2)),
+      totalCost: Number(totalCost.toFixed(2)),
+      currentValue: Number(currentValue.toFixed(2)),
+      unrealizedPnL: Number(unrealizedPnL.toFixed(2)),
+      unrealizedPnLPercentage: Number(unrealizedPnLPercentage.toFixed(2)),
+      priceStatus: 'manual',
+      sourceUrl: `/real-estate/fractional/${frac._id}`,
+      updatedAt: frac.updatedAt || new Date(),
+    });
+  }
+
   // ----------------------------------------------------
   // 7. LIQUID CASH & BANK BALANCES (Expenditure Ledger)
   // ----------------------------------------------------
@@ -624,6 +665,48 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
     }
   }
 
+  // 6b. Fractional Real Estate (all non-deleted positions including status: 'exited' for XIRR accuracy)
+  let fracCashFlowDocs = [];
+  if (typeof FractionalProperty?.find === 'function') {
+    const rawFracCf = await runLean(
+      FractionalProperty.find({ user: userObjectId, deletedAt: null })
+    );
+    fracCashFlowDocs = Array.isArray(rawFracCf) ? rawFracCf : [];
+  }
+  for (const frac of fracCashFlowDocs) {
+    const initialOutflow =
+      frac.fundingType === 'installment'
+        ? fromPiastres(frac.downPaymentInPiastres || 0)
+        : fromPiastres(frac.totalContractPriceInPiastres || 0);
+    if (initialOutflow > 0 && frac.purchaseDate) {
+      cashFlows.push({ amount: -Math.abs(initialOutflow), date: new Date(frac.purchaseDate) });
+    }
+    for (const inst of frac.installments || []) {
+      if (inst.status === 'paid' && inst.amountInPiastres > 0) {
+        cashFlows.push({
+          amount: -Math.abs(fromPiastres(inst.amountInPiastres)),
+          date: new Date(inst.paidDate || inst.dueDate),
+        });
+      }
+    }
+    for (const r of frac.rentalPayouts || []) {
+      if (r.netPayoutInPiastres > 0 && r.date) {
+        cashFlows.push({
+          amount: Math.abs(fromPiastres(r.netPayoutInPiastres)),
+          date: new Date(r.date),
+        });
+      }
+    }
+    for (const ex of frac.exits || []) {
+      if (ex.netProceedsInPiastres > 0 && ex.date) {
+        cashFlows.push({
+          amount: Math.abs(fromPiastres(ex.netProceedsInPiastres)),
+          date: new Date(ex.date),
+        });
+      }
+    }
+  }
+
   // 7. Terminal Portfolio Valuation (Today's positive valuation)
   if (totalTerminalValue > 0) {
     cashFlows.push({
@@ -701,6 +784,19 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
       ? realEstateSold[0].totalSell - realEstateSold[0].totalPaid
       : 0;
 
+  // Fractional Real Estate realized P&L + SAFE net rental income (including status: 'exited')
+  let fractionalRealizedPnL = 0;
+  if (typeof FractionalProperty?.find === 'function') {
+    const rawFracPnl = await runLean(
+      FractionalProperty.find({ user: userObjectId, deletedAt: null })
+    );
+    const safeFracPnl = Array.isArray(rawFracPnl) ? rawFracPnl : [];
+    for (const frac of safeFracPnl) {
+      const m = computeFractionalMetrics(frac).metrics;
+      fractionalRealizedPnL += m.realizedPnL + m.cumulativeNetRent;
+    }
+  }
+
   // Mutual Fund realized P&L (sells + coupons via costBasisEngine, AUD2-FUNC-006)
   const rawMfTrades = await runLean(MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const mfGroupMap = new Map();
@@ -728,7 +824,9 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
     }
   }
 
-  return Number((stockRealizedPnL + mfRealizedPnL + goldRealizedPnL + realEstateRealizedPnL).toFixed(2));
+  return Number(
+    (stockRealizedPnL + mfRealizedPnL + goldRealizedPnL + realEstateRealizedPnL + fractionalRealizedPnL).toFixed(2)
+  );
 }
 
 /**

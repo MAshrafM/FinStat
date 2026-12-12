@@ -492,6 +492,54 @@ const ComprehensiveReportPage = () => {
           </table>
         </div>
       </section>
+
+      {report?.realEstateBreakdown?.fractional?.count > 0 && (
+        <section
+          className="report-section report-section-break"
+          data-testid="real-estate-fractional-breakdown"
+        >
+          <h2 className="report-section-title">🏘️ Real Estate Breakdown (Whole vs. Fractional)</h2>
+          <div
+            className="report-table-card"
+            tabIndex={0}
+            role="region"
+            aria-label="Real estate whole vs fractional breakdown table"
+          >
+            <table className="report-table">
+              <thead>
+                <tr>
+                  <th scope="col">Segment</th>
+                  <th scope="col" className="numeric">Positions</th>
+                  <th scope="col" className="numeric">Capital Invested</th>
+                  <th scope="col" className="numeric">Net Worth Equity</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Whole Properties</td>
+                  <td className="numeric fs-num">{report.realEstateBreakdown.whole?.count || 0}</td>
+                  <td className="numeric fs-num fs-privacy-mask">
+                    {formatCurrency(report.realEstateBreakdown.whole?.acquisitionCost || 0)}
+                  </td>
+                  <td className="numeric fs-num fs-privacy-mask">
+                    {formatCurrency(report.realEstateBreakdown.whole?.marketValue || 0)}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Fractional Real Estate (SAFE &amp; Nawy Shares)</td>
+                  <td className="numeric fs-num">{report.realEstateBreakdown.fractional.count}</td>
+                  <td className="numeric fs-num fs-privacy-mask">
+                    {formatCurrency(report.realEstateBreakdown.fractional.paidCapital || 0)}
+                  </td>
+                  <td className="numeric fs-num fs-privacy-mask">
+                    {formatCurrency(report.realEstateBreakdown.fractional.netWorthEquity || 0)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 };
