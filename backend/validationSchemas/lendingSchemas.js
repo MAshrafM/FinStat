@@ -35,6 +35,8 @@ const createLoanSchema = z
       .min(1, 'Amount must be at least 1 piastre'),
     date: z.coerce.date({ message: 'Valid date is required' }),
     note: z.string().trim().max(1000).optional().default(''),
+    syncToLedger: z.boolean().optional(),
+    paymentMethod: z.enum(['Bank', 'Cash', 'Prepaid']).optional(),
   })
   .strict();
 
@@ -54,6 +56,8 @@ const addTransactionSchema = z
       .min(1, 'Amount must be at least 1 piastre'),
     date: z.coerce.date({ message: 'Valid date is required' }),
     note: z.string().trim().max(300).optional().default(''),
+    syncToLedger: z.boolean().optional(),
+    paymentMethod: z.enum(['Bank', 'Cash', 'Prepaid']).optional(),
   })
   .strict();
 

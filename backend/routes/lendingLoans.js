@@ -1,8 +1,13 @@
 // backend/routes/lendingLoans.js
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Loan = require('../models/Loan');
 const Person = require('../models/Person');
+const {
+  createExpenditureFromLoanTransaction,
+  reverseIncomeExpenditure,
+} = require('../utils/incomeBridge');
 const {
   normalizeMiddayUTC,
   computeRunningBalance,
@@ -61,7 +66,10 @@ router.post(
     const body = getValidated(req, 'body');
 
     const normalizedDate = normalizeMiddayUTC(body.date);
+    const shouldSync = Boolean(body.syncToLedger);
+    const paymentMethod = body.paymentMethod || 'Bank';
     const initialTx = {
+      _id: new mongoose.Types.ObjectId(),
       type: 'borrow',
       amountInPiastres: body.initialAmountInPiastres,
       date: normalizedDate,
@@ -92,11 +100,26 @@ router.post(
         { session }
       );
 
+      if (shouldSync && created.transactions[0]) {
+        const exp = await createExpenditureFromLoanTransaction({
+          loan: created,
+          transaction: created.transactions[0],
+          personName: person.name,
+          paymentMethod,
+          userId: req.effectiveUserId,
+          session,
+        });
+        if (exp) {
+          created.transactions[0].linkedExpenditureId = exp._id;
+          await created.save({ session });
+        }
+      }
+
       if (res.locals.completeIdempotency) {
         await res.locals.completeIdempotency(session, 201, { success: true, data: created });
       }
       return created;
-    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
+    }, { userId: req.effectiveUserId, acquireLedgerLock: shouldSync });
 
     res.status(201).json({
       success: true,
@@ -261,17 +284,25 @@ router.delete(
     checkCanModify(req);
     const { id } = getValidated(req, 'params');
 
-    const loan = await Loan.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
+    await executeInTransaction(async (session) => {
+      const loan = await Loan.findOne({
+        _id: id,
+        user: req.effectiveUserId,
+        deletedAt: null,
+      }).session(session);
 
-    if (!loan) {
-      throw new NotFoundError('Loan not found');
-    }
+      if (!loan) {
+        throw new NotFoundError('Loan not found');
+      }
 
-    await loan.softDelete();
+      for (const tx of loan.transactions || []) {
+        if (tx.linkedExpenditureId) {
+          await reverseIncomeExpenditure(tx.linkedExpenditureId, req.effectiveUserId, session);
+        }
+      }
+
+      await loan.softDelete(session);
+    }, { userId: req.effectiveUserId, acquireLedgerLock: true });
 
     res.status(200).json({
       success: true,
@@ -292,12 +323,17 @@ router.post(
     const { id } = getValidated(req, 'params');
     const body = getValidated(req, 'body');
 
+    const shouldSync = Boolean(body.syncToLedger);
+    const paymentMethod = body.paymentMethod || 'Bank';
+
     const loan = await executeInTransaction(async (session) => {
       const doc = await Loan.findOne({
         _id: id,
         user: req.effectiveUserId,
         deletedAt: null,
-      }).session(session);
+      })
+        .populate('person', 'name')
+        .session(session);
 
       if (!doc) {
         throw new NotFoundError('Loan not found');
@@ -306,12 +342,29 @@ router.post(
       validateNewTransaction(doc, body);
 
       const normalizedDate = normalizeMiddayUTC(body.date);
+      const txId = new mongoose.Types.ObjectId();
       doc.transactions.push({
+        _id: txId,
         type: body.type,
         amountInPiastres: body.amountInPiastres,
         date: normalizedDate,
         note: body.note || '',
       });
+
+      const pushedTx = doc.transactions[doc.transactions.length - 1];
+      if (shouldSync && pushedTx) {
+        const exp = await createExpenditureFromLoanTransaction({
+          loan: doc,
+          transaction: pushedTx,
+          personName: doc.person?.name || 'Borrower',
+          paymentMethod,
+          userId: req.effectiveUserId,
+          session,
+        });
+        if (exp) {
+          pushedTx.linkedExpenditureId = exp._id;
+        }
+      }
 
       recalculateLoanStatus(doc);
       await doc.save({ session });
@@ -320,7 +373,7 @@ router.post(
         await res.locals.completeIdempotency(session, 201, { success: true, data: doc });
       }
       return doc;
-    }, { userId: req.effectiveUserId, acquireLedgerLock: false });
+    }, { userId: req.effectiveUserId, acquireLedgerLock: shouldSync });
 
     res.status(201).json({
       success: true,
@@ -339,26 +392,33 @@ router.delete(
     checkCanModify(req);
     const { id, txId } = getValidated(req, 'params');
 
-    const loan = await Loan.findOne({
-      _id: id,
-      user: req.effectiveUserId,
-      deletedAt: null,
-    });
+    const loan = await executeInTransaction(async (session) => {
+      const doc = await Loan.findOne({
+        _id: id,
+        user: req.effectiveUserId,
+        deletedAt: null,
+      }).session(session);
 
-    if (!loan) {
-      throw new NotFoundError('Loan not found');
-    }
+      if (!doc) {
+        throw new NotFoundError('Loan not found');
+      }
 
-    const txExists = (loan.transactions || []).some((t) => t._id.toString() === txId.toString());
-    if (!txExists) {
-      throw new NotFoundError('Transaction not found on loan');
-    }
+      const targetTx = (doc.transactions || []).find((t) => t._id.toString() === txId.toString());
+      if (!targetTx) {
+        throw new NotFoundError('Transaction not found on loan');
+      }
 
-    validateTransactionDeletion(loan.transactions, txId);
+      validateTransactionDeletion(doc.transactions, txId);
 
-    loan.transactions = loan.transactions.filter((t) => t._id.toString() !== txId.toString());
-    recalculateLoanStatus(loan);
-    await loan.save();
+      if (targetTx.linkedExpenditureId) {
+        await reverseIncomeExpenditure(targetTx.linkedExpenditureId, req.effectiveUserId, session);
+      }
+
+      doc.transactions = doc.transactions.filter((t) => t._id.toString() !== txId.toString());
+      recalculateLoanStatus(doc);
+      await doc.save({ session });
+      return doc;
+    }, { userId: req.effectiveUserId, acquireLedgerLock: true });
 
     res.status(200).json({
       success: true,

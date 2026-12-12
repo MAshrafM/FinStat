@@ -20,6 +20,8 @@ const createSchema = z.object({
     dateStringSchema.optional()
   ),
   notes: z.string().trim().optional().default(''),
+  syncToLedger: z.boolean().optional(),
+  paymentMethod: z.enum(['Bank', 'Cash', 'Prepaid']).optional(),
 }).strict();
 
 const updateSchema = z.object({
@@ -40,6 +42,8 @@ const updateSchema = z.object({
     dateStringSchema.optional()
   ),
   notes: optionalString('Notes'),
+  syncToLedger: z.boolean().optional(),
+  paymentMethod: z.enum(['Bank', 'Cash', 'Prepaid']).optional(),
 }).strict();
 
 const querySchema = z.object({

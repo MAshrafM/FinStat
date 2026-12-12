@@ -38,7 +38,7 @@ Consult these before modifying any production code:
 | Folder | Purpose | Key Entry Point |
 | :--- | :--- | :--- |
 | **`ai-context/`** | AI coding agent onboarding, architectural invariants, blast-radius index, and safe-change workflow. | [`ai-context/PROJECT_CONTEXT.md`](./ai-context/PROJECT_CONTEXT.md) |
-| **`architecture/`** | Ground-truth specs for system overview, frontend design system (§8), REST APIs, MongoDB schemas, security, and testing. | [`architecture/README.md`](./architecture/README.md) |
+| **`architecture/`** | Ground-truth specs for system overview, frontend design system (§8), REST APIs, MongoDB schemas, security, testing, and [`MULTI_BANK_ACCOUNTS_DESIGN.md`](./architecture/MULTI_BANK_ACCOUNTS_DESIGN.md). | [`architecture/README.md`](./architecture/README.md) |
 | **`modules/`** | Deep-dive specs and pre-modification safety checklists across all 23 FinStat business subsystems. | [`architecture/module-registry.md`](./architecture/module-registry.md) |
 | **`operations/`** | Production SLAs, backup/restore procedures, Atlas PITR, and emergency incident runbooks. | [`operations/DISASTER_RECOVERY.md`](./operations/DISASTER_RECOVERY.md) |
 
@@ -49,7 +49,7 @@ Consult these before modifying any production code:
 | Initiative | Status | Scope Summary | Entry Point |
 | :--- | :---: | :--- | :--- |
 | **01. Multi-Theme Expansion** | `Complete` (`v1.8`) | Shipped **Dark**, **Light**, **Blue Glass Metamorph**, and **Green Glass Metamorph** themes on top of the D22 `data-fs-theme` architecture, CSP-safe anti-FOWT bootstrap, `/settings` picker, reactive charts, and scoped glassmorphism (`MT-1`–`MT-6A`). | [`plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md`](./plans/01-multi-theme-expansion/MULTI-THEME-ACTION-PLAN.md) |
-| **02. Application Audit v2** | Planned | Conduct a second full-stack audit post-overhauls to identify remaining gaps, performance/bundle bottlenecks, UX friction, security drift, and high-value product opportunities. | [`plans/02-app-audit-v2/README.md`](./plans/02-app-audit-v2/README.md) |
+| **02. Application Audit v2** | `Complete` | Completed all 8 Audit v2 phases (`A2-1`–`A2-8c-3`), resolving security, ACID, DB performance, frontend resilience, Vite migration, observability, and all 12 product features (`FEAT2-001`–`FEAT2-012`). | [`plans/02-app-audit-v2/README.md`](./plans/02-app-audit-v2/README.md) |
 
 See [`plans/README.md`](./plans/README.md) for how new initiatives are structured, tracked, and verified.
 
