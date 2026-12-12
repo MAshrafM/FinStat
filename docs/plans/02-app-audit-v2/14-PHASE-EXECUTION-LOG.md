@@ -4,6 +4,27 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-7b` — Frontend CRA → Vite 6 Migration & CVE Clearance
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-7b-vite-migration`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-7b-cra-to-vite-migration.md`](./plans/2026-12-12-phase-a2-7b-cra-to-vite-migration.md)
+- **Status**: Completed & Merged to `main`
+
+### Scope Delivered (`AUD2-SEC-002`)
+1. **Removed `react-scripts@5.0.1` & Cleared High/Critical CVEs**: Uninstalled CRA and installed Vite 6 (`@vitejs/plugin-react`), standalone Jest 29 + Babel 7, and standalone ESLint 8 plugins; ran `npm audit fix` to reach **0 critical, 0 high** vulnerabilities (down from 96 total: 4 critical, 37 high); added blocking `npm audit --audit-level=high` step to `frontend-build` in `.github/workflows/ci.yml`.
+2. **Vite 6 Build Pipeline & Dual Env Shim**: Added `frontend/vite.config.js` (JSX-in-`.js`, port `3000`, `outDir: 'dist'`, `envPrefix: ['VITE_', 'REACT_APP_']`), moved `frontend/public/index.html` → `frontend/index.html` (`/` paths + `/src/index.js` entry), and added `frontend/src/config/env.js` (wired into `api.js` + covered by `env.test.js`).
+3. **Standalone Jest 29 + Babel 7 & Standalone ESLint 8**: Added `frontend/jest.config.js`, `frontend/babel.config.js` (inline `transformImportMetaEnv` visitor), and `frontend/src/__mocks__/fileMock.js` keeping all 109 Jest suites runnable without `react-scripts` (native Vitest rewrite deferred to a future follow-up initiative); migrated `frontend/.eslintrc.json` off `eslint-config-react-app` while preserving all `AGENTS.md` anti-slop rules and removing 4 obsolete `import/first` comments in salary test files.
+4. **Deployment & E2E Config Alignment**: Updated `frontend/vercel.json` (`framework: "vite"`, `outputDirectory: "dist"`, SPA rewrite, preserving `git.deploymentEnabled: false`), `frontend/playwright.config.js` (`serve -s dist -l 3000`), and `.gitignore` (`frontend/dist`).
+
+### Verification Results (Local)
+- **Security Audit (`cd frontend && npm audit --audit-level=high`)**: Exited `0` (**0 critical, 0 high** vulnerabilities).
+- **Production Build & Runtime Browser Smoke (`npm run build` + `vite preview` + Playwright Edge channel)**: `vite v6.4.6` transformed 2,032 modules into `frontend/dist/` in 33.50s; headless browser smoke returned `{"status":200,"theme":"dark","manifestStatus":200,"pageErrors":[]}`.
+- **Standalone Jest 29 (`--no-cache --runInBand --coverage --coverageReporters=text-summary`)**: **8/8 suites passed, 55/55 tests passed** (`env.test.js`, `calculations.spec.js`, `expectNoA11yViolations.test.js`, `App.test.js`, `chartTheme.test.js`, `apiClient.test.js`, `DashboardSummary.test.js`, `PaycheckFormPage.test.js`); explicit CI `npm test` commands passed (`calculations.spec.js` 11/11, `expectNoA11yViolations.test.js` 2/2).
+- **Standalone ESLint 8 + All `AGENTS.md` Guardrails**: **0 errors, 0 warnings** (`--max-warnings=0`) on all changed/core files and **0 errors** across the entire production `src/` tree; `tokens.js --check`, `tokens.js --check --fonts`, `lint-tones.js`, `lint-ratchet.js`, `testid-guard.js`, `ui-coverage.js --assert-allowlist`, and `verify-baseline-manifest.js` (`334/334 baselines verified successfully`) all exited `0`.
+
+---
+
 ## Phase `A2-7a` — Architecture Cleanup, Service Extraction & Monolith Decomposition
 
 - **Date**: 2026-12-11

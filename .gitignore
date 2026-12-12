@@ -1,6 +1,8 @@
 # Ignore the backend node_modules folder
 backend/node_modules
 frontend/node_modules
+frontend/dist
+frontend/build
 
 # Ignore environment files (for storing secrets)
 .vs
