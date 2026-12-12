@@ -12,6 +12,8 @@ const AddTransactionForm = ({
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().substring(0, 10));
   const [note, setNote] = useState('');
+  const [syncToLedger, setSyncToLedger] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('Bank');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -42,6 +44,8 @@ const AddTransactionForm = ({
         amountInPiastres,
         date,
         note: note.trim(),
+        syncToLedger,
+        ...(syncToLedger ? { paymentMethod } : {}),
       });
       onClose();
     } catch (err) {
@@ -129,6 +133,37 @@ const AddTransactionForm = ({
                 maxLength={300}
               />
             </div>
+
+            <div className="lending-form-group">
+              <label htmlFor="tx-sync-ledger">
+                <input
+                  id="tx-sync-ledger"
+                  type="checkbox"
+                  checked={syncToLedger}
+                  onChange={(e) => setSyncToLedger(e.target.checked)}
+                  disabled={isLoading}
+                  data-testid="lending-sync-ledger-checkbox"
+                />{' '}
+                Record in Cash Ledger
+              </label>
+            </div>
+
+            {syncToLedger && (
+              <div className="lending-form-group">
+                <label htmlFor="tx-payment-method">Payment Method</label>
+                <select
+                  id="tx-payment-method"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  disabled={isLoading}
+                  data-testid="lending-payment-method-select"
+                >
+                  <option value="Bank">Bank</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Prepaid">Prepaid</option>
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="lending-modal-footer">

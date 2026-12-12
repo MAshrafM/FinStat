@@ -4,6 +4,27 @@ This log records execution milestones, verification results, and branch/PR metad
 
 ---
 
+## Phase `A2-8c-3` — Optional Lending & Real Estate Ledger Bridges + Multi-Bank Account Design (`FEAT2-007`)
+
+- **Date**: 2026-12-12
+- **Branch**: `phase-a2-8c-3-ledger-bridges-multibank`
+- **Governed Plan (Tier T2)**: [`docs/plans/02-app-audit-v2/plans/2026-12-12-phase-a2-8c-3-ledger-bridges-and-multibank-design.md`](./plans/2026-12-12-phase-a2-8c-3-ledger-bridges-and-multibank-design.md)
+- **Status**: Completed & Merged to `main` — **Completes Application Audit v2 (`A2-1`–`A2-8c-3`)**
+
+### Scope Delivered (`FEAT2-007`)
+1. **Optional Lending & Real Estate Ledger Bridges**: Added nullable `linkedLoanId`, `linkedLoanTransactionId`, `linkedRealEstateId` (+ partial indexes) to `Expenditure.js`, `linkedExpenditureId` to `LoanTransaction.js`, `linkedPurchaseExpenditureId`/`linkedSaleExpenditureId` to `RealEstate.js`, `createExpenditureFromLoanTransaction`/`createExpenditureFromRealEstatePurchase`/`createExpenditureFromRealEstateSale` + updated shared `isBridgeRecord()` in `incomeBridge.js`, and opt-in `syncToLedger`/`paymentMethod` across `lendingSchemas.js`, `realEstateSchemas.js`, `lendingLoans.js`, and `realEstates.js` with unconditional `acquireLedgerLock: true` reversal on deletes.
+2. **Frontend Opt-In Toggles**: Added accessible "Record in Cash Ledger" checkbox + conditional Payment Method selector to `AddTransactionForm.js` and `RealEstateForm.js` (edit-mode toggle restricted to `status === 'Sold' && !initialData.linkedSaleExpenditureId`).
+3. **Multi-Bank Account Architecture Design**: Authored `docs/architecture/MULTI_BANK_ACCOUNTS_DESIGN.md` and linked it in `docs/README.md`.
+
+### Verification Results (Local)
+- **Backend ESLint 9 (`--max-warnings=0`)**: **0 errors, 0 warnings** across all 9 touched/new backend files.
+- **Backend Jest (`--runInBand`, 6 suites)**: **6/6 suites passed, 40/40 tests passed** (`lendingAndRealEstateBridges.test.js` real RS, `lendingLoansApi.test.js`, `realEstateApi.test.js`, `searchEscaping.test.js`, `realEstateSchemas.test.js`, `remainingSchemas.test.js`).
+- **Frontend ESLint 8 (`--max-warnings=0`) & All 6 `AGENTS.md` Guardrails**: **0 errors, 0 warnings**; `tokens.js --check --fonts`, `lint-tones.js` (69 page / 72 total CSS, 0 violations), `lint-ratchet.js` (71 CSS, 0 regressions), `testid-guard.js`, and `ui-coverage.js --assert-allowlist` (78 routes) all exited `0`.
+- **Frontend Jest 29 (`--runInBand`, 2 suites)**: **2/2 suites passed, 13/13 tests passed** (`LedgerBridgeToggles.test.js` with 0 `jest-axe` violations, `calculations.spec.js`).
+- **Vite Production Build (`npm run build`)**: Exited `0` (**2,051 modules transformed** in `29.55s`).
+
+---
+
 ## Phase `A2-8c-2` — Proactive Due-Date Notifications & Financial Goals (`FEAT2-008`)
 
 - **Date**: 2026-12-12

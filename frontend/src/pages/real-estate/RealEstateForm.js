@@ -119,6 +119,8 @@ const RealEstateForm = ({
   const [formData, setFormData] = useState(() => buildFormState(initialData));
   const [formErrors, setFormErrors] = useState({});
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [syncToLedger, setSyncToLedger] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('Bank');
 
   useEffect(() => {
     if (initialData && Object.keys(initialData).length > 0) {
@@ -163,6 +165,9 @@ const RealEstateForm = ({
     setFormErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
+    const showLedgerToggle = !isEditing || (formData.status === 'Sold' && !initialData?.linkedSaleExpenditureId);
+    const effectiveSync = showLedgerToggle && syncToLedger;
+
     const payload = {
       ...formData,
       area: formData.area ? Number(formData.area) : 0,
@@ -170,6 +175,8 @@ const RealEstateForm = ({
       currentValuation: Number(formData.currentValuation),
       sellingPrice: formData.sellingPrice ? Number(formData.sellingPrice) : 0,
       sellingDate: formData.sellingDate ? formData.sellingDate : undefined,
+      syncToLedger: effectiveSync,
+      ...(effectiveSync ? { paymentMethod } : {}),
     };
 
     onSubmit(payload);
@@ -433,6 +440,40 @@ const RealEstateForm = ({
             onChange={handleChange}
           />
         </div>
+
+        {/* Optional Cash Ledger Bridge Toggle */}
+        {(!isEditing || (formData.status === 'Sold' && !initialData?.linkedSaleExpenditureId)) && (
+          <div className="re-field-group">
+            <label className="re-field-label" htmlFor="re-sync-ledger">
+              <input
+                id="re-sync-ledger"
+                type="checkbox"
+                checked={syncToLedger}
+                onChange={(e) => setSyncToLedger(e.target.checked)}
+                data-testid="re-sync-ledger-checkbox"
+              />{' '}
+              {isEditing ? 'Record Sale Proceeds in Cash Ledger' : 'Record Purchase in Cash Ledger'}
+            </label>
+            {syncToLedger && (
+              <div className="re-field-group">
+                <label className="re-field-label" htmlFor="re-payment-method">
+                  Payment Method
+                </label>
+                <select
+                  id="re-payment-method"
+                  className="re-field-select"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  data-testid="re-payment-method-select"
+                >
+                  <option value="Bank">Bank</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Prepaid">Prepaid</option>
+                </select>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="re-form-actions">

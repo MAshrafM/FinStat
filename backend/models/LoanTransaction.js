@@ -23,6 +23,11 @@ const LoanTransactionSchema = new mongoose.Schema(
       maxlength: [300, 'Transaction note cannot exceed 300 characters'],
       default: '',
     },
+    linkedExpenditureId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Expenditure',
+      default: null,
+    },
   },
   {
     timestamps: true,

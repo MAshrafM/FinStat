@@ -18,6 +18,11 @@ const {
 const { getValidated, escapeRegex, clampListLimit } = require('../utils/requestHelpers');
 const { toPiastres } = require('../utils/currencyUtils');
 const { invalidatePortfolioCache } = require('../utils/portfolioService');
+const {
+  createExpenditureFromRealEstatePurchase,
+  createExpenditureFromRealEstateSale,
+  reverseIncomeExpenditure,
+} = require('../utils/incomeBridge');
 
 // @route   GET api/real-estates
 // @desc    Get all active real estate properties
@@ -111,21 +116,38 @@ router.post('/', auth, validate({ body: createSchema }), idempotency, asyncHandl
   if (!req.canModify) {
     throw new ForbiddenError('Viewers have read-only access');
   }
-  const validatedBody = getValidated(req, 'body');
+  const { syncToLedger, paymentMethod, ...propertyFields } = getValidated(req, 'body');
+  const shouldSync = Boolean(syncToLedger);
+  const targetMethod = paymentMethod || 'Bank';
+
   const newProperty = await executeInTransaction(async (session) => {
     const doc = new RealEstate({
-      ...validatedBody,
+      ...propertyFields,
       user: req.effectiveUserId,
-      purchasePriceInPiastres: toPiastres(validatedBody.purchasePrice),
-      currentValuationInPiastres: toPiastres(validatedBody.currentValuation),
-      sellingPriceInPiastres: toPiastres(validatedBody.sellingPrice || 0),
+      purchasePriceInPiastres: toPiastres(propertyFields.purchasePrice),
+      currentValuationInPiastres: toPiastres(propertyFields.currentValuation),
+      sellingPriceInPiastres: toPiastres(propertyFields.sellingPrice || 0),
     });
     await doc.save({ session });
+
+    if (shouldSync) {
+      const exp = await createExpenditureFromRealEstatePurchase({
+        property: doc,
+        paymentMethod: targetMethod,
+        userId: req.effectiveUserId,
+        session,
+      });
+      if (exp) {
+        doc.linkedPurchaseExpenditureId = exp._id;
+        await doc.save({ session });
+      }
+    }
+
     if (res.locals.completeIdempotency) {
       await res.locals.completeIdempotency(session, 201, doc);
     }
     return doc;
-  }, { userId: req.effectiveUserId, acquireLedgerLock: false });
+  }, { userId: req.effectiveUserId, acquireLedgerLock: shouldSync });
   invalidatePortfolioCache(req.effectiveUserId);
   res.status(201).json(newProperty);
 }));
@@ -148,7 +170,9 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const validatedBody = getValidated(req, 'body');
+  const { syncToLedger, paymentMethod, ...validatedBody } = getValidated(req, 'body');
+  const shouldSync = Boolean(syncToLedger);
+  const targetMethod = paymentMethod || 'Bank';
 
   const updateData = { ...validatedBody };
   if (validatedBody.purchasePrice !== undefined) {
@@ -161,14 +185,36 @@ router.put('/:id', auth, validate({ params: paramsSchema, body: updateSchema }),
     updateData.sellingPriceInPiastres = toPiastres(validatedBody.sellingPrice);
   }
 
-  const property = await RealEstate.findOneAndUpdate(
-    { _id: id, user: req.effectiveUserId, deletedAt: null },
-    { $set: updateData },
-    { new: true, runValidators: true }
-  );
-  if (!property) {
-    throw new NotFoundError('Property not found');
-  }
+  const property = await executeInTransaction(async (session) => {
+    const updated = await RealEstate.findOneAndUpdate(
+      { _id: id, user: req.effectiveUserId, deletedAt: null },
+      { $set: updateData },
+      { returnDocument: 'after', runValidators: true, ...(session ? { session } : {}) }
+    );
+    if (!updated) {
+      throw new NotFoundError('Property not found');
+    }
+
+    if (
+      shouldSync &&
+      updated.status === 'Sold' &&
+      updated.sellingPriceInPiastres > 0 &&
+      !updated.linkedSaleExpenditureId
+    ) {
+      const exp = await createExpenditureFromRealEstateSale({
+        property: updated,
+        paymentMethod: targetMethod,
+        userId: req.effectiveUserId,
+        session,
+      });
+      if (exp) {
+        updated.linkedSaleExpenditureId = exp._id;
+        await updated.save(session ? { session } : undefined);
+      }
+    }
+
+    return updated;
+  }, { userId: req.effectiveUserId, acquireLedgerLock: shouldSync });
   invalidatePortfolioCache(req.effectiveUserId);
   res.json(property);
 }));
@@ -180,11 +226,20 @@ router.delete('/:id', auth, validate({ params: paramsSchema }), asyncHandler(asy
     throw new ForbiddenError('Viewers have read-only access');
   }
   const { id } = getValidated(req, 'params');
-  const property = await RealEstate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
-  if (!property) {
-    throw new NotFoundError('Property not found');
-  }
-  await property.softDelete();
+  await executeInTransaction(async (session) => {
+    const query = RealEstate.findOne({ _id: id, user: req.effectiveUserId, deletedAt: null });
+    const property = session && typeof query.session === 'function' ? await query.session(session) : await query;
+    if (!property) {
+      throw new NotFoundError('Property not found');
+    }
+    if (property.linkedPurchaseExpenditureId) {
+      await reverseIncomeExpenditure(property.linkedPurchaseExpenditureId, req.effectiveUserId, session);
+    }
+    if (property.linkedSaleExpenditureId) {
+      await reverseIncomeExpenditure(property.linkedSaleExpenditureId, req.effectiveUserId, session);
+    }
+    await property.softDelete(session);
+  }, { userId: req.effectiveUserId, acquireLedgerLock: true });
   invalidatePortfolioCache(req.effectiveUserId);
   res.json({ msg: 'Property deleted successfully' });
 }));

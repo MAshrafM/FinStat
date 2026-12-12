@@ -69,6 +69,16 @@ const RealEstateSchema = new mongoose.Schema({
     trim: true,
     default: '',
   },
+  linkedPurchaseExpenditureId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Expenditure',
+    default: null,
+  },
+  linkedSaleExpenditureId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Expenditure',
+    default: null,
+  },
 }, {
   timestamps: true,
 });
