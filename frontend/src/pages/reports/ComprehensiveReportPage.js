@@ -163,23 +163,27 @@ const ComprehensiveReportPage = () => {
     };
   }, [report, palette]);
 
-  // 3. Asset Allocation Doughnut Chart
+  // 3. Asset Allocation Doughnut Chart (live canonical holdings; fallback to report sections)
   const assetAllocationData = useMemo(() => {
+    const alloc = report?.assetAllocation;
     const inv = report?.investments || {};
     const curr = report?.currency || {};
-    const liquidCash = report?.kpi?.liquidAssets || 0;
 
-    const equities = inv.equities?.totalBuyValue || 0;
-    const mutualFunds = inv.mutualFunds?.totalSubscriptions || 0;
-    const certificates = inv.certificates?.totalPrincipalHeld || 0;
-    const gold = inv.gold?.totalCost || 0;
-    const realEstate = inv.realEstate?.currentMarketValue || 0;
-    const forex = curr.totalForexValuationEGP || 0;
-    const receivables = (report?.loans?.totalOutstanding || 0) / 100;
+    const equities = alloc ? (alloc.equities || 0) : (inv.equities?.totalBuyValue || 0);
+    const mutualFunds = alloc ? (alloc.mutualFunds || 0) : (inv.mutualFunds?.totalSubscriptions || 0);
+    const certificates = alloc ? (alloc.certificates || 0) : (inv.certificates?.totalPrincipalHeld || 0);
+    const gold = alloc ? (alloc.gold || 0) : (inv.gold?.totalCost || 0);
+    const realEstate = alloc ? (alloc.realEstate || 0) : (inv.realEstate?.currentMarketValue || 0);
+    const forexAndCash = alloc
+      ? (alloc.forex || 0) + (alloc.liquidCash || 0)
+      : (report?.kpi?.liquidAssets ?? curr.totalForexValuationEGP ?? 0);
+    const receivables = alloc
+      ? (alloc.receivables || 0)
+      : (report?.kpi?.totalReceivables ?? report?.loans?.totalOutstanding ?? 0);
 
     // eslint-disable-next-line no-restricted-syntax -- 'Gold' is an asset domain category label, not a CSS color
     const labels = ['Equities', 'Mutual Funds', 'Certificates', 'Gold', 'Real Estate', 'Forex & Cash', 'Receivables'];
-    const data = [equities, mutualFunds, certificates, gold, realEstate, forex + liquidCash, receivables];
+    const data = [equities, mutualFunds, certificates, gold, realEstate, forexAndCash, receivables];
     const colors = labels.map((_, idx) => palette.greys[idx % palette.greys.length]);
 
     return {
@@ -354,7 +358,7 @@ const ComprehensiveReportPage = () => {
         <div className="kpi-stat-card">
           <div className="kpi-stat-label">Total Receivables</div>
           <div className="kpi-stat-value fs-num">
-            {formatCurrency((report?.loans?.totalOutstanding || 0) / 100)}
+            {formatCurrency(kpi.totalReceivables ?? report?.loans?.totalOutstanding ?? 0)}
           </div>
         </div>
       </section>
@@ -478,7 +482,9 @@ const ComprehensiveReportPage = () => {
                 report.loans.topDebtors.map((d, idx) => (
                   <tr key={d.personId || idx}>
                     <td>{d.personName}</td>
-                    <td className="numeric fs-num">{formatCurrency((d.balanceInPiastres || 0) / 100)}</td>
+                    <td className="numeric fs-num">
+                      {formatCurrency(d.balance !== undefined ? d.balance : (d.balanceInPiastres || 0) / 100)}
+                    </td>
                   </tr>
                 ))
               ) : (

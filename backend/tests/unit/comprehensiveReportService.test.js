@@ -575,4 +575,125 @@ describe('Comprehensive Financial Report Service Unit Tests [FEAT-003]', () => {
     expect(diningSpend).toBeDefined();
     expect(diningSpend.totalSpent).toBe(3000);
   });
+
+  test('Test 12 (Canonical Net Worth Parity & Sold Asset Exclusions): reconciles Net Worth with Liquid + Invested + Receivables - Liabilities and excludes sold Gold/RealEstate', async () => {
+    const Person = require('../../models/Person');
+    const Loan = require('../../models/Loan');
+
+    // Liquid cash: 25,000 EGP bank + 5,000 EGP cash = 30,000 EGP
+    await Expenditure.create({
+      user: userId,
+      date: new Date('2025-05-01T12:00:00.000Z'),
+      transactionValue: 1000,
+      transactionValueInPiastres: 100000,
+      transactionType: 'W',
+      paymentMethod: 'Bank',
+      categories: ['Groceries'],
+      runningBalances: { bank: 25000, cash: 5000, prepaid: 0 },
+      runningBalancesInPiastres: { bank: 2500000, cash: 500000, prepaid: 0 },
+    });
+
+    // Active Certificate: 100,000 EGP
+    await Certificate.create({
+      user: userId,
+      name: 'CD 3Y',
+      amount: 100000,
+      interest: 20,
+      period: 36,
+      startDate: new Date('2025-01-01'),
+      maturityDate: new Date('2028-01-01'),
+      status: 'active',
+    });
+
+    // Sold Gold (must subtract paid cost so totalCost === 0 and endHoldingGrams === 0)
+    await Gold.create({
+      user: userId,
+      item: 'Sold Coin',
+      karat: 21,
+      weight: 8,
+      price: 3000,
+      paid: 24000,
+      status: 'sold',
+      date: new Date('2025-01-10'),
+      sellingDate: new Date('2025-03-10'),
+    });
+
+    // Sold Real Estate (must be excluded from currentMarketValue) + Owned Real Estate (2,000,000)
+    await RealEstate.create([
+      {
+        user: userId,
+        name: 'Sold Flat',
+        type: 'Residential',
+        purchasePrice: 1000000,
+        currentValuation: 1500000,
+        purchaseDate: new Date('2024-01-01'),
+        sellingDate: new Date('2025-04-01'),
+        status: 'Sold',
+      },
+      {
+        user: userId,
+        name: 'Owned Villa',
+        type: 'Residential',
+        purchasePrice: 1800000,
+        currentValuation: 2000000,
+        purchaseDate: new Date('2024-06-01'),
+        status: 'Owned',
+      },
+    ]);
+
+    // Receivable: 10,000 EGP (1,000,000 piastres)
+    const person = await Person.create({ user: userId, name: 'Debtor X' });
+    await Loan.create({
+      user: userId,
+      person: person._id,
+      status: 'Active',
+      transactions: [{ type: 'borrow', amountInPiastres: 1000000, date: new Date('2025-02-01') }],
+    });
+
+    // Credit Card Liability: 4,000 EGP
+    const card = await CreditCard.create({
+      user: userId,
+      name: 'CIB Card',
+      bank: 'CIB',
+      billingCycleDay: 1,
+      paymentDueDay: 25,
+      limit: 50000,
+    });
+    await CardTransaction.create({
+      user: userId,
+      card: card._id,
+      description: 'Electronics',
+      type: 'Purchase',
+      amount: 4000,
+      amountInPiastres: 400000,
+      paidAmount: 0,
+      paidAmountInPiastres: 0,
+      status: 'Due',
+      date: new Date('2025-05-05'),
+    });
+
+    const report = await generateComprehensiveReport(userId, { startYear: 2025, endYear: 2025 });
+
+    // Sold gold cost & sold property excluded
+    expect(report.investments.gold.endHoldingGrams).toBe(0);
+    expect(report.investments.gold.totalCost).toBe(0);
+    expect(report.investments.realEstate.currentMarketValue).toBe(2000000);
+    expect(report.realEstateBreakdown.whole.count).toBe(1);
+
+    // Canonical KPI reconciliation: 30,000 + 2,100,000 + 10,000 - 4,000 = 2,136,000
+    expect(report.kpi.liquidAssets).toBe(30000);
+    expect(report.kpi.investedAssets).toBe(2100000);
+    expect(report.kpi.totalReceivables).toBe(10000);
+    expect(report.kpi.totalLiabilities).toBe(4000);
+    expect(report.kpi.netWorth).toBe(2136000);
+
+    // topDebtors EGP balance populated
+    expect(report.loans.topDebtors[0].balance).toBe(10000);
+
+    // Live assetAllocation matches canonical holdings
+    expect(report.assetAllocation.liquidCash).toBe(30000);
+    expect(report.assetAllocation.certificates).toBe(100000);
+    expect(report.assetAllocation.realEstate).toBe(2000000);
+    expect(report.assetAllocation.receivables).toBe(10000);
+  });
 });

@@ -346,6 +346,7 @@ async function generateComprehensiveReport(userId, options = {}) {
     }
     if (sellDate && sellDate <= periodEnd) {
       endHoldingGrams = Math.max(0, endHoldingGrams - weight);
+      totalGoldPurchasesCost = Math.max(0, totalGoldPurchasesCost - paid);
       if (sellDate >= periodStart) {
         periodGoldSoldGrams += weight;
       }
@@ -408,8 +409,11 @@ async function generateComprehensiveReport(userId, options = {}) {
     $or: [{ status: { $ne: 'Sold' } }, { sellingDate: { $gte: periodStart } }],
   }).lean();
 
-  const wholeRealEstateAcquisitionCost = properties.reduce((sum, p) => sum + (Number(p.purchasePrice) || 0), 0);
-  const wholeRealEstateMarketValue = properties.reduce((sum, p) => sum + (Number(p.currentValuation) || 0), 0);
+  const activeProperties = properties.filter(
+    (p) => p.status !== 'Sold' || (p.sellingDate && new Date(p.sellingDate) > periodEnd)
+  );
+  const wholeRealEstateAcquisitionCost = activeProperties.reduce((sum, p) => sum + (Number(p.purchasePrice) || 0), 0);
+  const wholeRealEstateMarketValue = activeProperties.reduce((sum, p) => sum + (Number(p.currentValuation) || 0), 0);
 
   let fractionalProperties = [];
   if (typeof FractionalProperty?.find === 'function') {
@@ -426,19 +430,35 @@ async function generateComprehensiveReport(userId, options = {}) {
   let fractionalNetWorthEquity = 0;
   let fractionalCumulativeNetRent = 0;
   let fractionalRealizedPnL = 0;
+  let periodFractionalNetRent = 0;
+  let periodFractionalRealizedPnL = 0;
   for (const frac of fractionalProperties) {
     const m = computeFractionalMetrics(frac).metrics;
     fractionalPaidCapital += m.paidToDate;
     fractionalNetWorthEquity += m.netWorthEquity;
     fractionalCumulativeNetRent += m.cumulativeNetRent;
     fractionalRealizedPnL += m.realizedPnL;
+    for (const rp of frac.rentalPayouts || []) {
+      const rpDate = rp.date ? new Date(rp.date) : null;
+      if (rpDate && rpDate >= periodStart && rpDate <= periodEnd) {
+        const net = rp.netPayoutInPiastres !== undefined ? fromPiastres(rp.netPayoutInPiastres) : (Number(rp.netPayout) || 0);
+        periodFractionalNetRent += net;
+      }
+    }
+    for (const ex of frac.exits || []) {
+      const exDate = ex.date ? new Date(ex.date) : null;
+      if (exDate && exDate >= periodStart && exDate <= periodEnd) {
+        const pnl = ex.realizedPnLInPiastres !== undefined ? fromPiastres(ex.realizedPnLInPiastres) : (Number(ex.realizedPnL) || 0);
+        periodFractionalRealizedPnL += pnl;
+      }
+    }
   }
 
   const totalRealEstateAcquisitionCost = Number((wholeRealEstateAcquisitionCost + fractionalPaidCapital).toFixed(2));
   const totalRealEstateMarketValue = Number((wholeRealEstateMarketValue + fractionalNetWorthEquity).toFixed(2));
   const realEstateBreakdown = {
     whole: {
-      count: properties.length,
+      count: activeProperties.length,
       acquisitionCost: Number(wholeRealEstateAcquisitionCost.toFixed(2)),
       marketValue: Number(wholeRealEstateMarketValue.toFixed(2)),
     },
@@ -552,10 +572,19 @@ async function generateComprehensiveReport(userId, options = {}) {
   const investedAssets = useCanonical ? canonical.investedMarketValue : legacyInvestedAssets;
   const liquidAssets = useCanonical ? canonical.totalLiquidAssets : legacyLiquidAssets;
   const totalLiabilities = useCanonical ? canonical.totalLiabilities : legacyTotalLiabilities;
+  const totalReceivables = useCanonical ? canonical.lendingReceivables : receivables;
   const netWorth = useCanonical ? canonical.netWorth : legacyNetWorth;
 
-  const totalGrossIncome = totalGrossSalary + totalDividendIncome + tradeRealizedGains + totalCouponIncome + mfRealizedGains;
-  const totalExpenses = totalSpent + totalTax + totalInsurance + totalMartyrsFund;
+  const totalGrossIncome = Number((
+    totalGrossSalary
+    + totalDividendIncome
+    + tradeRealizedGains
+    + totalCouponIncome
+    + mfRealizedGains
+    + periodFractionalNetRent
+    + periodFractionalRealizedPnL
+  ).toFixed(2));
+  const totalExpenses = Number((totalSpent + totalTax + totalInsurance + totalMartyrsFund).toFixed(2));
   const savingsRate = totalGrossIncome > 0 ? Number(((totalGrossIncome - totalExpenses) / totalGrossIncome * 100).toFixed(1)) : 0;
 
   return {
@@ -570,11 +599,13 @@ async function generateComprehensiveReport(userId, options = {}) {
       liquidAssets,
       investedAssets,
       totalLiabilities,
+      totalReceivables,
       totalGrossIncome,
       totalExpenses,
       savingsRate,
       totalCapitalDeployed,
     },
+    assetAllocation: canonical.assetAllocation,
     payroll: {
       totalGrossSalary,
       totalNetPay,
@@ -649,7 +680,7 @@ async function generateComprehensiveReport(userId, options = {}) {
       topDebtors: Array.isArray(loansSummary.topDebtors)
         ? loansSummary.topDebtors.map((d) => ({
             ...d,
-            balance: d.balance !== undefined ? fromPiastres(d.balance) : d.balance,
+            balance: fromPiastres(d.balanceInPiastres !== undefined ? d.balanceInPiastres : (d.balance || 0)),
           }))
         : [],
     },

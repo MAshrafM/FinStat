@@ -258,13 +258,28 @@ describe('ComprehensiveReportPage Component Tests [FEAT-003]', () => {
   test('8. renders Peer-to-Peer Loans & Receivables section and 6th slice in Asset Allocation chart [FEAT-005]', async () => {
     const reportWithLoans = {
       ...mockReportData,
+      kpi: {
+        ...mockReportData.kpi,
+        totalReceivables: 10000,
+      },
+      assetAllocation: {
+        equities: 100000,
+        mutualFunds: 40000,
+        certificates: 200000,
+        // eslint-disable-next-line no-restricted-syntax -- 'gold' is an asset category
+        gold: 150000,
+        realEstate: 750000,
+        forex: 50000,
+        liquidCash: 50000,
+        receivables: 10000,
+      },
       loans: {
-        totalBorrowed: 1500000,
-        totalRepaid: 500000,
-        totalOutstanding: 1000000,
+        totalBorrowed: 15000,
+        totalRepaid: 5000,
+        totalOutstanding: 10000,
         activeLoansCount: 2,
         topDebtors: [
-          { personId: 'p1', personName: 'Ahmed Borrower', balanceInPiastres: 1000000 },
+          { personId: 'p1', personName: 'Ahmed Borrower', balance: 10000, balanceInPiastres: 1000000 },
         ],
       },
     };
@@ -277,18 +292,21 @@ describe('ComprehensiveReportPage Component Tests [FEAT-003]', () => {
       expect(screen.getByText('Comprehensive Financial Report')).toBeInTheDocument();
     });
 
-    // Check KPI Ribbon Total Receivables
+    // Check KPI Ribbon Total Receivables displays full EGP value (not divided by 100 twice)
     expect(screen.getByText('Total Receivables')).toBeInTheDocument();
+    expect(screen.getAllByText(/EGP\s+10,000\.00/).length).toBeGreaterThanOrEqual(2);
 
     // Check Section Title
     expect(screen.getByText(/Peer-to-Peer Loans & Receivables/i)).toBeInTheDocument();
     expect(screen.getByText('Ahmed Borrower')).toBeInTheDocument();
 
-    // Check Doughnut Chart received Receivables label
+    // Check Doughnut Chart received Receivables label and exact canonical EGP value
     const doughnut = screen.getAllByTestId('doughnut-chart')[0];
     expect(doughnut).toBeInTheDocument();
     const chartData = JSON.parse(doughnut.textContent);
     expect(chartData.labels).toContain('Receivables');
+    const recIdx = chartData.labels.indexOf('Receivables');
+    expect(chartData.datasets[0].data[recIdx]).toBe(10000);
   });
 
   test('9. renders Capital Deployed KPI stat card when totalCapitalDeployed is present [FEAT-002]', async () => {

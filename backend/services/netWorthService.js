@@ -9,10 +9,11 @@ const { logger } = require('../utils/logger');
 
 /**
  * Evaluates the USE_CANONICAL_NET_WORTH feature flag dynamically per call (AUD2-FUNC-002).
- * Defaults to false so production runs a 7-day shadow-read window before flipping.
+ * Enabled by default so Dashboard, Comprehensive Report, and FX Purchasing Power share one
+ * canonical Net Worth calculation; set USE_CANONICAL_NET_WORTH=false to run shadow-read mode.
  */
 function isCanonicalNetWorthEnabled() {
-  return process.env.USE_CANONICAL_NET_WORTH === 'true';
+  return process.env.USE_CANONICAL_NET_WORTH !== 'false';
 }
 
 /**
@@ -120,9 +121,26 @@ async function computeCanonicalNetWorth(
 
   // 2. Invested market values (strictly excluding assetType === 'Cash' to prevent double-counting)
   const safeHoldings = Array.isArray(resolvedHoldings) ? resolvedHoldings : [];
-  const investedMarketValueInPiastres = safeHoldings
-    .filter((h) => h && h.assetType !== 'Cash')
-    .reduce((sum, h) => sum + toPiastres(h.currentValue || 0), 0);
+  const allocationPiastres = {
+    equities: 0,
+    mutualFunds: 0,
+    certificates: 0,
+    gold: 0,
+    realEstate: 0,
+    forex: 0,
+  };
+  let investedMarketValueInPiastres = 0;
+  for (const h of safeHoldings) {
+    if (!h || h.assetType === 'Cash') continue;
+    const val = toPiastres(h.currentValue || 0);
+    investedMarketValueInPiastres += val;
+    if (h.assetType === 'Stock') allocationPiastres.equities += val;
+    else if (h.assetType === 'Mutual Fund') allocationPiastres.mutualFunds += val;
+    else if (h.assetType === 'Certificate') allocationPiastres.certificates += val;
+    else if (h.assetType === 'Gold') allocationPiastres.gold += val;
+    else if (h.assetType === 'Real Estate') allocationPiastres.realEstate += val;
+    else if (h.assetType === 'Currency') allocationPiastres.forex += val;
+  }
 
   // 3. Lending receivables & borrowed loan liabilities (Loan schema is receivables-only; borrowed hook forward-compatible)
   const lendingReceivablesInPiastres = Math.round(Number(loansSummary?.totalOutstanding || 0));
@@ -154,6 +172,16 @@ async function computeCanonicalNetWorth(
     totalLiabilities: fromPiastres(totalLiabilitiesInPiastres),
     netWorth: fromPiastres(netWorthInPiastres),
     netWorthInPiastres,
+    assetAllocation: {
+      equities: fromPiastres(allocationPiastres.equities),
+      mutualFunds: fromPiastres(allocationPiastres.mutualFunds),
+      certificates: fromPiastres(allocationPiastres.certificates),
+      gold: fromPiastres(allocationPiastres.gold),
+      realEstate: fromPiastres(allocationPiastres.realEstate),
+      forex: fromPiastres(allocationPiastres.forex),
+      liquidCash: fromPiastres(Math.max(0, totalLiquidAssetsInPiastres)),
+      receivables: fromPiastres(lendingReceivablesInPiastres),
+    },
   };
 }
 

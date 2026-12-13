@@ -156,7 +156,7 @@ const GoalsPage = () => {
         <ProtectedAction hide={true}>
           <button
             type="button"
-            className="fs-btn-primary goals-new-btn"
+            className="fs-btn fs-btn-primary goals-new-btn"
             data-testid="toggle-create-goal-btn"
             onClick={() => setShowCreateForm((prev) => !prev)}
           >
@@ -278,14 +278,14 @@ const GoalsPage = () => {
               <div className="goals-form-actions">
                 <button
                   type="button"
-                  className="goals-secondary-btn"
+                  className="fs-btn fs-btn-secondary"
                   onClick={() => setShowCreateForm(false)}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="fs-btn-primary"
+                  className="fs-btn fs-btn-primary"
                   disabled={createGuard.isSubmitting}
                   data-testid="submit-create-goal-btn"
                 >
@@ -389,7 +389,7 @@ const GoalsPage = () => {
                       />
                       <button
                         type="submit"
-                        className="fs-btn-primary"
+                        className="fs-btn fs-btn-primary"
                         disabled={contributeGuard.isSubmitting}
                         data-testid={`confirm-contribute-${goal._id}`}
                       >
@@ -397,7 +397,7 @@ const GoalsPage = () => {
                       </button>
                       <button
                         type="button"
-                        className="goals-secondary-btn"
+                        className="fs-btn fs-btn-secondary"
                         onClick={() => {
                           setContributeGoalId(null);
                           setContributeAmount('');
@@ -411,7 +411,7 @@ const GoalsPage = () => {
                       {goal.status !== 'archived' && (
                         <button
                           type="button"
-                          className="goals-secondary-btn"
+                          className="fs-btn fs-btn-secondary"
                           data-testid={`contribute-btn-${goal._id}`}
                           onClick={() => {
                             setContributeGoalId(goal._id);
@@ -424,7 +424,7 @@ const GoalsPage = () => {
                       )}
                       <button
                         type="button"
-                        className="goals-delete-btn negative"
+                        className="fs-btn fs-btn-secondary goals-delete-btn negative"
                         data-testid={`delete-goal-${goal._id}`}
                         aria-label={`Delete goal ${goal.name}`}
                         onClick={() => handleDeleteGoal(goal._id)}
