@@ -81,7 +81,7 @@ class ErrorBoundary extends React.Component {
             <div className="error-boundary-actions">
               <button
                 type="button"
-                className="error-boundary-btn error-boundary-btn-primary"
+                className="fs-btn fs-btn-primary error-boundary-btn error-boundary-btn-primary"
                 onClick={this.handleReload}
               >
                 <RotateCcw size={16} />
@@ -90,7 +90,7 @@ class ErrorBoundary extends React.Component {
               {!chunkError && isRouteVariant && (
                 <button
                   type="button"
-                  className="error-boundary-btn error-boundary-btn-secondary"
+                  className="fs-btn fs-btn-secondary error-boundary-btn error-boundary-btn-secondary"
                   onClick={this.handleRetryRender}
                 >
                   Try Again
@@ -98,7 +98,7 @@ class ErrorBoundary extends React.Component {
               )}
               <button
                 type="button"
-                className="error-boundary-btn error-boundary-btn-secondary"
+                className="fs-btn fs-btn-secondary error-boundary-btn error-boundary-btn-secondary"
                 onClick={this.handleGoHome}
               >
                 <Home size={16} />

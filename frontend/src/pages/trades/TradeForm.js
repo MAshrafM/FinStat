@@ -399,7 +399,7 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                 />
             </div>
 
-            <button type="submit" className="action-button btn fs-btn-primary" disabled={isSubmitting}>
+            <button type="submit" className="fs-btn fs-btn-primary action-button" disabled={isSubmitting}>
                 {isSubmitting ? 'Saving...' : `${isEdit ? 'Update' : 'Create'} Trade`}
             </button>
         </form>

@@ -13,7 +13,7 @@ import { Line } from 'react-chartjs-2';
 import { TrendingUp } from 'lucide-react';
 import * as dashboardService from '../../services/dashboardService';
 import { formatCurrency } from '../../utils/formatters';
-import { useChartPalette, useChartTheme, withAlpha } from '../../styles/chartTheme';
+import { useChartPalette, useChartTheme, withAlpha, createPrivacyTooltipCallbacks } from '../../styles/chartTheme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
@@ -93,9 +93,9 @@ const NetWorthTrendCard = () => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          callbacks: {
+          callbacks: createPrivacyTooltipCallbacks({
             label: (ctx) => formatCurrency(ctx.parsed?.y || 0),
-          },
+          }),
         },
       },
       scales: {

@@ -251,7 +251,7 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                     <div className="rollup-metric-card">
                       <div className="rollup-metric-label">Consolidated Net Worth</div>
                       <div
-                        className="rollup-metric-value metric-networth"
+                        className="rollup-metric-value metric-networth fs-privacy-mask"
                         data-testid="consolidated-net-worth"
                       >
                         {formatCurrency(rollupData?.consolidatedNetWorth)}
@@ -259,13 +259,13 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                     </div>
                     <div className="rollup-metric-card">
                       <div className="rollup-metric-label">Consolidated Assets</div>
-                      <div className="rollup-metric-value metric-assets">
+                      <div className="rollup-metric-value metric-assets fs-privacy-mask">
                         {formatCurrency(rollupData?.consolidatedAssets)}
                       </div>
                     </div>
                     <div className="rollup-metric-card">
                       <div className="rollup-metric-label">Consolidated Liabilities</div>
-                      <div className="rollup-metric-value metric-debts">
+                      <div className="rollup-metric-value metric-debts fs-privacy-mask">
                         {formatCurrency(rollupData?.consolidatedDebts)}
                       </div>
                     </div>
@@ -306,10 +306,10 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                             </span>
                           </div>
                           <div className="member-card-right">
-                            <div className="member-networth-val">
+                            <div className="member-networth-val fs-privacy-mask">
                               {formatCurrency(member.netWorth)}
                             </div>
-                            <span style={{ fontSize: '10px', color: '#64748b' }}>
+                            <span className="rollup-member-assets fs-privacy-mask" style={{ fontSize: '10px', color: '#64748b' }}>
                               Assets {formatCurrency(member.totalAssets)}
                             </span>
                           </div>

@@ -142,7 +142,7 @@ const CorporateActionsList = () => {
           <button
             type="button"
             onClick={fetchActions}
-            className="ca-btn ca-btn-secondary"
+            className="fs-btn fs-btn-secondary ca-btn ca-btn-secondary"
             title="Refresh action list"
           >
             <RefreshCw size={16} /> Refresh
@@ -150,7 +150,7 @@ const CorporateActionsList = () => {
           <ProtectedAction tooltip="View-only access">
             <Link
               to="/corporate-actions/wizard"
-              className="ca-btn ca-btn-primary"
+              className="fs-btn fs-btn-primary ca-btn ca-btn-primary"
               title="Launch Action Wizard"
             >
               <Plus size={16} /> Launch Action Wizard
@@ -173,7 +173,7 @@ const CorporateActionsList = () => {
             Record stock splits and bonus distributions to automatically adjust share quantities and prices for pre-event trades.
           </p>
           <ProtectedAction tooltip="View-only access">
-            <Link to="/corporate-actions/wizard" className="ca-btn ca-btn-primary ca-btn-lg">
+            <Link to="/corporate-actions/wizard" className="fs-btn fs-btn-primary ca-btn ca-btn-primary ca-btn-lg">
               <Plus size={18} /> Apply First Corporate Action
             </Link>
           </ProtectedAction>
@@ -309,7 +309,7 @@ const CorporateActionsList = () => {
             <div className="ca-modal-actions">
               <button
                 type="button"
-                className="ca-btn ca-btn-secondary"
+                className="fs-btn fs-btn-secondary ca-btn ca-btn-secondary"
                 onClick={closeModal}
                 disabled={deletingId !== null}
               >
@@ -318,7 +318,7 @@ const CorporateActionsList = () => {
               <ProtectedAction tooltip="View-only access">
                 <button
                   type="button"
-                  className="ca-btn fs-btn-danger"
+                  className="fs-btn fs-btn-danger ca-btn"
                   onClick={handleConfirmDelete}
                   disabled={deletingId !== null}
                 >
