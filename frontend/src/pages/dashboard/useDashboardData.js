@@ -137,29 +137,31 @@ export const useDashboardData = () => {
     const currObj = ab.currency || findAlloc('Currency');
     const reObj = ab.realEstate || findAlloc('Real Estate');
 
-    const goldPaid = safeNumber(goldObj.invested);
-    const goldCurrent = safeNumber(goldObj.current);
+    const pickInvested = (obj) =>
+      safeNumber(obj?.invested !== undefined ? obj.invested : obj?.investedAmount);
+    const pickCurrent = (obj) =>
+      safeNumber(obj?.current !== undefined ? obj.current : obj?.currentValue);
 
-    const certAmount = safeNumber(certObj.current || savingsForexSummary.totalCertValue);
+    const goldPaid = pickInvested(goldObj);
+    const goldCurrent = pickCurrent(goldObj);
+
+    const certAmount = safeNumber(pickCurrent(certObj) || savingsForexSummary.totalCertValue);
     const certReturns = safeNumber(
       certObj.expectedReturns || savingsForexSummary.totalCertExpectedReturns || certAmount
     );
 
-    const mfAmount = safeNumber(mfObj.invested);
-    const mfValue = safeNumber(mfObj.current);
+    const mfAmount = pickInvested(mfObj);
+    const mfValue = pickCurrent(mfObj);
     const mfProfit = mfValue - mfAmount;
 
-    const stockAmount = safeNumber(stockObj.invested);
-    const stockCurrent = safeNumber(stockObj.current);
+    const stockAmount = pickInvested(stockObj);
+    const stockCurrent = pickCurrent(stockObj);
 
     const bankBalance = safeNumber(nw.liquidBank);
     const cashBalance = safeNumber(nw.liquidCash);
     const prepaidBalance = safeNumber(nw.liquidPrepaid);
     const brokerCash = safeNumber(nw.brokerCash);
-    const totalLiquidCash =
-      nw.totalLiquidAssets !== undefined
-        ? safeNumber(nw.totalLiquidAssets)
-        : bankBalance + cashBalance + prepaidBalance + brokerCash;
+    const totalLiquidCash = bankBalance + cashBalance + prepaidBalance;
 
     const creditAvailable = safeNumber(cc.totalAvailable);
     const creditOutstanding =
@@ -167,18 +169,18 @@ export const useDashboardData = () => {
         ? safeNumber(cc.totalOutstanding)
         : safeNumber(nw.creditCardLiabilities);
 
-    const currencyTotalPrice = safeNumber(currObj.invested);
+    const currencyTotalPrice = pickInvested(currObj);
     const currencyCurrentValue = safeNumber(
-      currObj.current || savingsForexSummary.totalForexValue
+      pickCurrent(currObj) || savingsForexSummary.totalForexValue
     );
 
     const realEstateTotalPaid =
-      reObj.invested !== undefined
-        ? safeNumber(reObj.invested)
+      reObj.invested !== undefined || reObj.investedAmount !== undefined
+        ? pickInvested(reObj)
         : realEstates.reduce((sum, item) => sum + safeNumber(item.purchasePrice), 0);
     const realEstateTotalCurrent =
-      reObj.current !== undefined
-        ? safeNumber(reObj.current)
+      reObj.current !== undefined || reObj.currentValue !== undefined
+        ? pickCurrent(reObj)
         : realEstates.reduce((sum, item) => sum + safeNumber(item.currentValuation), 0);
 
     const lendingReceivables =
@@ -330,8 +332,8 @@ export const useDashboardData = () => {
         name: 'Bank & Credit',
         subtitle: 'Cash and card accounts',
         icon: FaLandmark,
-        current: c.totalLiquidCash,
-        invested: c.totalLiquidCash,
+        current: c.bankBalance,
+        invested: c.bankBalance,
         metaLabel: 'Credit available',
         metaValue: c.creditAvailable,
         delta: null,

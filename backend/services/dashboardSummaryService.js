@@ -143,29 +143,29 @@ async function getDashboardSummary(userId, now = new Date()) {
 
   const assetBreakdown = {
     stocks: {
-      invested: Number(stockAlloc.invested || 0),
-      current: Number(stockAlloc.current || 0),
+      invested: Number(stockAlloc.investedAmount || 0),
+      current: Number(stockAlloc.currentValue || 0),
     },
     mutualFunds: {
-      invested: Number(mfAlloc.invested || 0),
-      current: Number(mfAlloc.current || 0),
+      invested: Number(mfAlloc.investedAmount || 0),
+      current: Number(mfAlloc.currentValue || 0),
     },
     gold: {
-      invested: Number(goldAlloc.invested || 0),
-      current: Number(goldAlloc.current || 0),
+      invested: Number(goldAlloc.investedAmount || 0),
+      current: Number(goldAlloc.currentValue || 0),
     },
     certificates: {
-      invested: Number(certAlloc.invested || totalCertValue),
-      current: Number(certAlloc.current || totalCertValue),
+      invested: Number(certAlloc.investedAmount || totalCertValue),
+      current: Number(certAlloc.currentValue || totalCertValue),
       expectedReturns: totalCertExpectedReturns,
     },
     currency: {
-      invested: Number(currAlloc.invested || totalForexCost.toFixed(2)),
-      current: Number(currAlloc.current || totalForexValue.toFixed(2)),
+      invested: Number(currAlloc.investedAmount || totalForexCost.toFixed(2)),
+      current: Number(currAlloc.currentValue || totalForexValue.toFixed(2)),
     },
     realEstate: {
-      invested: Number(reAlloc.invested || 0),
-      current: Number(reAlloc.current || 0),
+      invested: Number(reAlloc.investedAmount || 0),
+      current: Number(reAlloc.currentValue || 0),
     },
   };
 

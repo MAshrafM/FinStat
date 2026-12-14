@@ -145,4 +145,43 @@ describe('Phase A3-1a (U2): useDashboardData Consolidated Summary Hook Tests', (
     expect(result.current.error).toBe('Network down');
     consoleSpy.mockRestore();
   });
+
+  test('7. maps portfolio.allocations (investedAmount/currentValue) and keeps Bank & Credit isolated from negative brokerCash', async () => {
+    dashboardSvc.getDashboardSummary.mockResolvedValueOnce(
+      buildSummaryResponse({
+        assetBreakdown: undefined,
+        netWorth: {
+          liquidBank: 25000,
+          liquidCash: 5000,
+          liquidPrepaid: 1000,
+          brokerCash: -80000,
+          totalLiquidAssets: -49000,
+          lendingReceivables: 0,
+          creditCardLiabilities: 2000,
+          totalAssets: 500000,
+          netWorth: 498000,
+        },
+        portfolio: {
+          allocations: [
+            { assetType: 'Stock', investedAmount: 40000, currentValue: 55000 },
+            { assetType: 'Mutual Fund', investedAmount: 20000, currentValue: 24000 },
+            { assetType: 'Gold', investedAmount: 30000, currentValue: 42000 },
+            { assetType: 'Real Estate', investedAmount: 300000, currentValue: 350000 },
+          ],
+        },
+      })
+    );
+
+    const { result } = renderHook(() => useDashboardData());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.calculations.stockCurrent).toBe(55000);
+    expect(result.current.calculations.mfValue).toBe(24000);
+    expect(result.current.calculations.goldCurrent).toBe(42000);
+    expect(result.current.calculations.realEstateTotalCurrent).toBe(350000);
+
+    const bankHolding = result.current.holdings.find((h) => h.key === 'bank');
+    expect(bankHolding.current).toBe(25000);
+    expect(result.current.calculations.totalLiquidCash).toBe(31000);
+  });
 });
