@@ -2,9 +2,11 @@
 const axios = require('axios');
 const MarketPriceCache = require('../models/MarketPriceCache');
 
-// In-memory cache store
+// In-memory cache store & in-flight coalescer (AUDIT-V3 W1a U4)
 const memoryCache = new Map();
+const inFlightRequests = new Map();
 const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_DEADLINE_MS = 3500; // Total cold-fetch deadline budget (R1b-3)
 
 const HTTP_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
@@ -19,16 +21,29 @@ const HTTP_HEADERS = {
 function getFromMemory(key) {
   const cached = memoryCache.get(key);
   if (cached && (Date.now() - cached.timestamp < cached.ttl)) {
-    return { data: cached.data, isLive: true, isStale: false, source: 'memory-cache', timestamp: cached.timestamp };
+    return {
+      data: cached.data,
+      isLive: true,
+      isStale: false,
+      priceStatus: 'fresh',
+      priceTimestamp: cached.timestamp,
+      source: 'memory-cache',
+      timestamp: cached.timestamp,
+    };
   }
   return null;
 }
 
 /**
- * Save to in-memory cache and asynchronously persist to MongoDB
+ * Save to in-memory cache and asynchronously persist to MongoDB.
+ * Enforces timestamp overwrite guard so a late/timed-out fetch can never overwrite a newer entry.
  */
-async function saveToCache(key, data, source = 'live', ttl = DEFAULT_TTL_MS) {
-  const now = Date.now();
+async function saveToCache(key, data, source = 'live', ttl = DEFAULT_TTL_MS, fetchedAt = Date.now()) {
+  const existing = memoryCache.get(key);
+  if (existing && fetchedAt < existing.timestamp) {
+    return false;
+  }
+  const now = fetchedAt;
   memoryCache.set(key, { data, timestamp: now, ttl, source });
 
   // Asynchronously persist to DB without blocking caller
@@ -37,14 +52,15 @@ async function saveToCache(key, data, source = 'live', ttl = DEFAULT_TTL_MS) {
       MarketPriceCache.findOneAndUpdate(
         { key },
         { data, source, updatedAt: new Date(now) },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-      ).catch((err) => {
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+      ).catch(() => {
         // Silently handle DB caching error if DB is disconnected in tests
       });
     }
-  } catch (e) {
+  } catch (_e) {
     // Ignore db cache write errors
   }
+  return true;
 }
 
 /**
@@ -58,6 +74,8 @@ async function getDurableFallback(key) {
       data: expiredMemory.data,
       isLive: false,
       isStale: true,
+      priceStatus: 'stale',
+      priceTimestamp: expiredMemory.timestamp,
       source: 'stale-memory',
       timestamp: expiredMemory.timestamp,
     };
@@ -68,16 +86,19 @@ async function getDurableFallback(key) {
     if (MarketPriceCache && MarketPriceCache.findOne) {
       const doc = await MarketPriceCache.findOne({ key });
       if (doc && doc.data) {
+        const ts = doc.updatedAt ? new Date(doc.updatedAt).getTime() : Date.now();
         return {
           data: doc.data,
           isLive: false,
           isStale: true,
+          priceStatus: 'stale',
+          priceTimestamp: ts,
           source: 'mongodb-cache',
-          timestamp: doc.updatedAt ? new Date(doc.updatedAt).getTime() : Date.now(),
+          timestamp: ts,
         };
       }
     }
-  } catch (err) {
+  } catch (_err) {
     // DB not reachable
   }
 
@@ -85,108 +106,244 @@ async function getDurableFallback(key) {
 }
 
 /**
- * Get Stock Market Prices
+ * Shared coalesced fetch runner with:
+ * - Cold-start fresh MongoDB cache check (avoids blocking serverless cold starts)
+ * - In-flight request coalescing per cacheKey
+ * - Shared AbortController with total deadlineMs (default 3.5s)
+ * - Independent per-subscriber AbortSignal & zero-subscriber upstream abort
  */
-async function getStockPrices({ forceRefresh = false } = {}) {
-  const cacheKey = 'stocks';
+async function runCoalescedFetch(
+  cacheKey,
+  fetcherFn,
+  { forceRefresh = false, signal = null, emptyData = [], deadlineMs = DEFAULT_DEADLINE_MS } = {}
+) {
+  if (signal && signal.aborted) {
+    const err = new Error('Aborted');
+    err.name = 'AbortError';
+    throw err;
+  }
+
   if (!forceRefresh) {
     const mem = getFromMemory(cacheKey);
     if (mem) return mem;
-  }
 
-  // Tier 1: Mubasher EGX Live Prices
-  try {
-    const response = await axios.get('https://english.mubasher.info/api/1/stocks/prices?country=eg', {
-      headers: HTTP_HEADERS,
-      timeout: 8000,
-    });
-    const data = response.data;
-    const isValidPayload = Array.isArray(data)
-      ? data.length > 0
-      : Boolean(data && ((Array.isArray(data.prices) && data.prices.length > 0) || (Array.isArray(data.data) && data.data.length > 0)));
-    if (!isValidPayload) {
-      throw new Error('Invalid or empty stock price payload');
+    // Cold-start MongoDB fresh-window check (< DEFAULT_TTL_MS)
+    try {
+      if (MarketPriceCache && MarketPriceCache.findOne) {
+        const doc = await MarketPriceCache.findOne({ key: cacheKey });
+        if (doc && doc.data && doc.updatedAt) {
+          const ts = new Date(doc.updatedAt).getTime();
+          if (Date.now() - ts < DEFAULT_TTL_MS) {
+            memoryCache.set(cacheKey, { data: doc.data, timestamp: ts, ttl: DEFAULT_TTL_MS, source: doc.source || 'mongodb-fresh' });
+            return {
+              data: doc.data,
+              isLive: true,
+              isStale: false,
+              priceStatus: 'fresh',
+              priceTimestamp: ts,
+              source: 'mongodb-fresh',
+              timestamp: ts,
+            };
+          }
+        }
+      }
+    } catch (_e) {
+      // Non-fatal: proceed to live fetch
     }
-    await saveToCache(cacheKey, data, 'mubasher-live');
-    return { data, isLive: true, isStale: false, source: 'live', timestamp: Date.now() };
-  } catch (err) {
-    // Try Tier 2: TradingView Egypt Scanner
   }
 
-  // Tier 2: TradingView Egypt Scanner (Open EGX endpoint)
-  try {
-    const tvRes = await axios.post(
-      'https://scanner.tradingview.com/egypt/scan',
-      {
-        filter: [{ left: 'exchange', operation: 'equal', right: 'EGX' }],
-        options: { lang: 'en' },
-        symbols: { query: { types: [] }, tickers: [] },
-        columns: ['name', 'close', 'change', 'volume'],
-        range: [0, 500],
+  let entry = !forceRefresh ? inFlightRequests.get(cacheKey) : null;
+
+  if (!entry) {
+    const controller = new AbortController();
+    const startedAt = Date.now();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, deadlineMs);
+    if (typeof timer.unref === 'function') timer.unref();
+
+    const basePromise = (async () => {
+      try {
+        const result = await fetcherFn(controller.signal, () => Math.max(200, deadlineMs - (Date.now() - startedAt)));
+        if (result) {
+          const ts = result.timestamp || Date.now();
+          await saveToCache(cacheKey, result.data, result.source || 'live', DEFAULT_TTL_MS, ts);
+          return {
+            ...result,
+            priceStatus: 'fresh',
+            priceTimestamp: ts,
+            timestamp: ts,
+          };
+        }
+      } catch (_err) {
+        // Fall through to durable fallback
+      } finally {
+        clearTimeout(timer);
+        if (inFlightRequests.get(cacheKey) === entry) {
+          inFlightRequests.delete(cacheKey);
+        }
+      }
+
+      const fallback = await getDurableFallback(cacheKey);
+      if (fallback) return fallback;
+      const now = Date.now();
+      return {
+        data: emptyData,
+        isLive: false,
+        isStale: true,
+        priceStatus: 'unavailable',
+        priceTimestamp: now,
+        source: 'fallback-empty',
+        timestamp: now,
+      };
+    })();
+
+    entry = { controller, promise: basePromise, subscribers: 0, startedAt };
+    if (!forceRefresh) {
+      inFlightRequests.set(cacheKey, entry);
+    }
+  }
+
+  entry.subscribers += 1;
+
+  if (!signal) {
+    try {
+      return await entry.promise;
+    } finally {
+      entry.subscribers = Math.max(0, entry.subscribers - 1);
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      entry.subscribers = Math.max(0, entry.subscribers - 1);
+      if (entry.subscribers === 0) {
+        entry.controller.abort();
+        if (inFlightRequests.get(cacheKey) === entry) {
+          inFlightRequests.delete(cacheKey);
+        }
+      }
+      const err = new Error('Aborted');
+      err.name = 'AbortError';
+      reject(err);
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    entry.promise.then(
+      (res) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        entry.subscribers = Math.max(0, entry.subscribers - 1);
+        resolve(res);
       },
-      {
-        headers: {
-          ...HTTP_HEADERS,
-          'Content-Type': 'application/json',
-        },
-        timeout: 8000,
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        entry.subscribers = Math.max(0, entry.subscribers - 1);
+        reject(err);
       }
     );
-    const rows = tvRes?.data?.data;
-    if (Array.isArray(rows) && rows.length > 0) {
-      const normalized = rows
-        .filter((row) => row && Array.isArray(row.d) && row.d[0] && Number(row.d[1]) > 0)
-        .map((row) => ({
-          code: row.d[0],
-          symbol: row.d[0],
-          value: Number(row.d[1]),
-          price: Number(row.d[1]),
-          change: row.d[2] != null ? Number(row.d[2]) : 0,
-          volume: row.d[3] != null ? Number(row.d[3]) : 0,
-        }));
-      if (normalized.length > 0) {
-        await saveToCache(cacheKey, normalized, 'tradingview-live');
-        return { data: normalized, isLive: true, isStale: false, source: 'tradingview-live', timestamp: Date.now() };
-      }
-    }
-  } catch (err) {
-    // Try Tier 3: Durable fallback (stale memory / MongoDB cache)
-  }
+  });
+}
 
-  // Tier 3: Durable fallback
-  const fallback = await getDurableFallback(cacheKey);
-  if (fallback) return fallback;
-  // Default empty array if nothing cached
-  return { data: [], isLive: false, isStale: true, source: 'fallback-empty', timestamp: Date.now() };
+/**
+ * Get Stock Market Prices
+ */
+async function getStockPrices({ forceRefresh = false, signal = null, deadlineMs = DEFAULT_DEADLINE_MS } = {}) {
+  return runCoalescedFetch(
+    'stocks',
+    async (upstreamSignal, getRemainingMs) => {
+      // Tier 1: Mubasher EGX Live Prices
+      try {
+        const response = await axios.get('https://english.mubasher.info/api/1/stocks/prices?country=eg', {
+          headers: HTTP_HEADERS,
+          timeout: Math.min(2200, getRemainingMs()),
+          signal: upstreamSignal,
+        });
+        const data = response.data;
+        const isValidPayload = Array.isArray(data)
+          ? data.length > 0
+          : Boolean(data && ((Array.isArray(data.prices) && data.prices.length > 0) || (Array.isArray(data.data) && data.data.length > 0)));
+        if (isValidPayload) {
+          return { data, isLive: true, isStale: false, source: 'live', timestamp: Date.now() };
+        }
+      } catch (_err) {
+        if (upstreamSignal.aborted) return null;
+      }
+
+      // Tier 2: TradingView Egypt Scanner (Open EGX endpoint)
+      try {
+        const tvRes = await axios.post(
+          'https://scanner.tradingview.com/egypt/scan',
+          {
+            filter: [{ left: 'exchange', operation: 'equal', right: 'EGX' }],
+            options: { lang: 'en' },
+            symbols: { query: { types: [] }, tickers: [] },
+            columns: ['name', 'close', 'change', 'volume'],
+            range: [0, 500],
+          },
+          {
+            headers: {
+              ...HTTP_HEADERS,
+              'Content-Type': 'application/json',
+            },
+            timeout: Math.min(2000, getRemainingMs()),
+            signal: upstreamSignal,
+          }
+        );
+        const rows = tvRes?.data?.data;
+        if (Array.isArray(rows) && rows.length > 0) {
+          const normalized = rows
+            .filter((row) => row && Array.isArray(row.d) && row.d[0] && Number(row.d[1]) > 0)
+            .map((row) => ({
+              code: row.d[0],
+              symbol: row.d[0],
+              value: Number(row.d[1]),
+              price: Number(row.d[1]),
+              change: row.d[2] != null ? Number(row.d[2]) : 0,
+              volume: row.d[3] != null ? Number(row.d[3]) : 0,
+            }));
+          if (normalized.length > 0) {
+            return { data: normalized, isLive: true, isStale: false, source: 'tradingview-live', timestamp: Date.now() };
+          }
+        }
+      } catch (_err) {
+        // Fall through to durable fallback
+      }
+      return null;
+    },
+    { forceRefresh, signal, emptyData: [], deadlineMs }
+  );
 }
 
 /**
  * Get Mutual Fund Latest Price
  */
-async function getFundPrice(fundName, { forceRefresh = false } = {}) {
+async function getFundPrice(fundName, { forceRefresh = false, signal = null, deadlineMs = DEFAULT_DEADLINE_MS } = {}) {
   if (!fundName) {
-    return { data: null, isLive: false, isStale: false, source: 'invalid-name', timestamp: Date.now() };
+    const now = Date.now();
+    return { data: null, isLive: false, isStale: false, priceStatus: 'unavailable', priceTimestamp: now, source: 'invalid-name', timestamp: now };
   }
 
   const cacheKey = `fund_${fundName.trim().toLowerCase()}`;
-  if (!forceRefresh) {
-    const mem = getFromMemory(cacheKey);
-    if (mem) return mem;
-  }
-
-  try {
-    const response = await axios.get(`https://english.mubasher.info/api/1/funds?country=eg&name=${encodeURIComponent(fundName)}`, {
-      headers: HTTP_HEADERS,
-      timeout: 8000,
-    });
-    const data = response.data;
-    await saveToCache(cacheKey, data, 'mubasher-funds-live');
-    return { data, isLive: true, isStale: false, source: 'live', timestamp: Date.now() };
-  } catch (err) {
-    const fallback = await getDurableFallback(cacheKey);
-    if (fallback) return fallback;
-    return { data: { rows: [] }, isLive: false, isStale: true, source: 'fallback-empty', timestamp: Date.now() };
-  }
+  return runCoalescedFetch(
+    cacheKey,
+    async (upstreamSignal, getRemainingMs) => {
+      const response = await axios.get(`https://english.mubasher.info/api/1/funds?country=eg&name=${encodeURIComponent(fundName)}`, {
+        headers: HTTP_HEADERS,
+        timeout: Math.min(3000, getRemainingMs()),
+        signal: upstreamSignal,
+      });
+      return { data: response.data, isLive: true, isStale: false, source: 'live', timestamp: Date.now() };
+    },
+    { forceRefresh, signal, emptyData: { rows: [] }, deadlineMs }
+  );
 }
 
 /**
@@ -219,164 +376,114 @@ function parseIsaghaPrices(html) {
 /**
  * Get Gold Prices per gram for 24, 21, and 18 Karat
  */
-async function getGoldPrices({ forceRefresh = false } = {}) {
-  const cacheKey = 'gold';
-  if (!forceRefresh) {
-    const mem = getFromMemory(cacheKey);
-    if (mem) return mem;
-  }
-
-  // Tier 1: iSagha Egyptian Gold Market Live Prices
-  try {
-    const isaghaRes = await axios.get('https://market.isagha.com/prices', {
-      headers: {
-        ...HTTP_HEADERS,
-        Referer: 'https://market.isagha.com/',
-      },
-      timeout: 8000,
-    });
-    const parsedPrices = parseIsaghaPrices(isaghaRes.data);
-    if (parsedPrices && (parsedPrices['24'] > 0 || parsedPrices['21'] > 0)) {
-      await saveToCache(cacheKey, parsedPrices, 'isagha-live');
-      return { data: parsedPrices, isLive: true, isStale: false, source: 'isagha-live', timestamp: Date.now() };
-    }
-  } catch (err) {
-    // Try Tier 2: Global Spot (USD) + Live Currency Exchange Rate
-  }
-
-  // Tier 2: Global Gold Spot (XAU/USD) + Live Currency Exchange Rate
-  try {
-    const spotRes = await axios.get('https://api.gold-api.com/price/XAU', {
-      headers: HTTP_HEADERS,
-      timeout: 5000,
-    });
-    const spotUsd = spotRes.data && Number(spotRes.data.price);
-    if (spotUsd && spotUsd > 0) {
-      let usdRate = 53.8;
+async function getGoldPrices({ forceRefresh = false, signal = null, deadlineMs = DEFAULT_DEADLINE_MS } = {}) {
+  return runCoalescedFetch(
+    'gold',
+    async (upstreamSignal, getRemainingMs) => {
+      // Tier 1: iSagha Egyptian Gold Market Live Prices
       try {
-        const cibRes = await getCurrencyRates({ forceRefresh: false });
-        const rates = cibRes.data && (cibRes.data.rates || cibRes.data);
-        if (Array.isArray(rates)) {
-          const usdObj = rates.find((r) => (r.currencyID || r.currencyCode) === 'USD');
-          if (usdObj && (usdObj.sellRate || usdObj.buyRate)) {
-            usdRate = Number(usdObj.sellRate || usdObj.buyRate);
+        const isaghaRes = await axios.get('https://market.isagha.com/prices', {
+          headers: { ...HTTP_HEADERS, Referer: 'https://market.isagha.com/' },
+          timeout: Math.min(2000, getRemainingMs()),
+          signal: upstreamSignal,
+        });
+        const parsedPrices = parseIsaghaPrices(isaghaRes.data);
+        if (parsedPrices && (parsedPrices['24'] > 0 || parsedPrices['21'] > 0)) {
+          return { data: parsedPrices, isLive: true, isStale: false, source: 'isagha-live', timestamp: Date.now() };
+        }
+      } catch (_err) {
+        if (upstreamSignal.aborted) return null;
+      }
+
+      // Tier 2: Global Gold Spot (XAU/USD) + Live Currency Exchange Rate
+      try {
+        const [spotRes, cibRes] = await Promise.all([
+          axios.get('https://api.gold-api.com/price/XAU', {
+            headers: HTTP_HEADERS,
+            timeout: Math.min(1800, getRemainingMs()),
+            signal: upstreamSignal,
+          }),
+          getCurrencyRates({ forceRefresh: false, deadlineMs: Math.min(1500, getRemainingMs()) }).catch(() => ({ data: [] })),
+        ]);
+        const spotUsd = spotRes.data && Number(spotRes.data.price);
+        if (spotUsd && spotUsd > 0) {
+          let usdRate = 53.8;
+          const rates = cibRes.data && (cibRes.data.rates || cibRes.data);
+          if (Array.isArray(rates)) {
+            const usdObj = rates.find((r) => (r.currencyID || r.currencyCode) === 'USD');
+            if (usdObj && (usdObj.sellRate || usdObj.buyRate)) {
+              usdRate = Number(usdObj.sellRate || usdObj.buyRate);
+            }
+          }
+          const price24 = Math.round((spotUsd / 31.1034768) * usdRate * 100) / 100;
+          const price21 = Math.round(price24 * (21 / 24) * 100) / 100;
+          const price18 = Math.round(price24 * (18 / 24) * 100) / 100;
+          return { data: { '24': price24, '21': price21, '18': price18 }, isLive: true, isStale: false, source: 'spot-calculated-live', timestamp: Date.now() };
+        }
+      } catch (_err) {
+        if (upstreamSignal.aborted) return null;
+      }
+
+      // Tier 3: DahabZaman / DahabMasr
+      try {
+        const fallResponse = await axios.get('https://dahabzaman.eg/en/GoldPrice/GetcurrentPriceList', {
+          headers: { ...HTTP_HEADERS, Referer: 'https://dahabzaman.eg' },
+          timeout: Math.min(1200, getRemainingMs()),
+          signal: upstreamSignal,
+        });
+        if (fallResponse.data) {
+          const d = fallResponse.data;
+          const item24 = d['1'] || d['24'] || {};
+          const item21 = d['2'] || d['21'] || {};
+          const item18 = d['3'] || d['18'] || {};
+          const pricePerGram = {
+            '24': Number(item24.SellPrice || item24.price || (typeof item24 === 'number' ? item24 : 0)),
+            '21': Number(item21.SellPrice || item21.price || (typeof item21 === 'number' ? item21 : 0)),
+            '18': Number(item18.SellPrice || item18.price || (typeof item18 === 'number' ? item18 : 0)),
+          };
+          if (pricePerGram['24'] > 0 || pricePerGram['21'] > 0) {
+            return { data: pricePerGram, isLive: true, isStale: false, source: 'dahabzaman-live', timestamp: Date.now() };
           }
         }
-      } catch (rateErr) {
-        // use default fallback usdRate
+      } catch (_err) {
+        // Fall through
       }
-      // 1 troy ounce = 31.1034768 grams
-      const price24 = Math.round((spotUsd / 31.1034768) * usdRate * 100) / 100;
-      const price21 = Math.round(price24 * (21 / 24) * 100) / 100;
-      const price18 = Math.round(price24 * (18 / 24) * 100) / 100;
-      const calculatedPrices = { '24': price24, '21': price21, '18': price18 };
-      await saveToCache(cacheKey, calculatedPrices, 'spot-calculated-live');
-      return { data: calculatedPrices, isLive: true, isStale: false, source: 'spot-calculated-live', timestamp: Date.now() };
-    }
-  } catch (err) {
-    // Try Tier 3: Legacy DahabZaman / DahabMasr formats
-  }
 
-  // Tier 3: DahabZaman Live API (Legacy)
-  try {
-    const fallResponse = await axios.get('https://dahabzaman.eg/en/GoldPrice/GetcurrentPriceList', {
-      headers: {
-        ...HTTP_HEADERS,
-        Referer: 'https://dahabzaman.eg',
-      },
-      timeout: 3000,
-    });
-    if (fallResponse.data) {
-      const d = fallResponse.data;
-      const item24 = d['1'] || d['24'] || {};
-      const item21 = d['2'] || d['21'] || {};
-      const item18 = d['3'] || d['18'] || {};
-
-      const pricePerGram = {
-        '24': Number(item24.SellPrice || item24.price || (typeof item24 === 'number' ? item24 : 0)),
-        '21': Number(item21.SellPrice || item21.price || (typeof item21 === 'number' ? item21 : 0)),
-        '18': Number(item18.SellPrice || item18.price || (typeof item18 === 'number' ? item18 : 0)),
-      };
-
-      if (pricePerGram['24'] > 0 || pricePerGram['21'] > 0) {
-        await saveToCache(cacheKey, pricePerGram, 'dahabzaman-live');
-        return { data: pricePerGram, isLive: true, isStale: false, source: 'dahabzaman-live', timestamp: Date.now() };
-      }
-    }
-  } catch (err) {
-    // DahabZaman failed
-  }
-
-  // Tier 3b: DahabMasr (Legacy)
-  try {
-    const response = await axios.get('https://dahabmasr.com/api/price/fetch', {
-      headers: {
-        ...HTTP_HEADERS,
-        Referer: 'https://dahabmasr.com/',
-      },
-      timeout: 3000,
-    });
-
-    if (Array.isArray(response.data) && response.data.length > 0) {
-      const data = response.data[0];
-      const pricePerGram = {
-        '24': Number(data.LocalSellPrice24 || data.Sell24 || 0),
-        '21': Number(data.Sell || data.Sell21 || 0),
-        '18': Number(data.LocalSellPrice18 || data.Sell18 || 0),
-      };
-      if (pricePerGram['24'] > 0 || pricePerGram['21'] > 0) {
-        await saveToCache(cacheKey, pricePerGram, 'dahabmasr-live');
-        return { data: pricePerGram, isLive: true, isStale: false, source: 'dahabmasr-live', timestamp: Date.now() };
-      }
-    }
-  } catch (err) {
-    // All live APIs failed -> retrieve durable fallback
-  }
-
-  const fallback = await getDurableFallback(cacheKey);
-  if (fallback) return fallback;
-
-  // Fallback defaults if no historical price is stored yet
-  const defaultGold = { '24': 0, '21': 0, '18': 0 };
-  return { data: defaultGold, isLive: false, isStale: true, source: 'fallback-empty', timestamp: Date.now() };
+      return null;
+    },
+    { forceRefresh, signal, emptyData: { '24': 0, '21': 0, '18': 0 }, deadlineMs }
+  );
 }
 
 /**
  * Get Currency Exchange Rates from CIB Bank
  */
-async function getCurrencyRates({ forceRefresh = false } = {}) {
-  const cacheKey = 'currency';
-  if (!forceRefresh) {
-    const mem = getFromMemory(cacheKey);
-    if (mem) return mem;
-  }
-
-  try {
-    const response = await axios.get('https://www.cibeg.com/api/currency/rates', {
-      headers: {
-        ...HTTP_HEADERS,
-        'Referer': 'https://www.cibeg.com/',
-      },
-      timeout: 8000,
-    });
-    const rates = response.data && response.data.rates ? response.data.rates : response.data;
-    await saveToCache(cacheKey, rates, 'cib-live');
-    return { data: rates, isLive: true, isStale: false, source: 'live', timestamp: Date.now() };
-  } catch (err) {
-    const fallback = await getDurableFallback(cacheKey);
-    if (fallback) return fallback;
-    return { data: [], isLive: false, isStale: true, source: 'fallback-empty', timestamp: Date.now() };
-  }
+async function getCurrencyRates({ forceRefresh = false, signal = null, deadlineMs = DEFAULT_DEADLINE_MS } = {}) {
+  return runCoalescedFetch(
+    'currency',
+    async (upstreamSignal, getRemainingMs) => {
+      const response = await axios.get('https://www.cibeg.com/api/currency/rates', {
+        headers: { ...HTTP_HEADERS, Referer: 'https://www.cibeg.com/' },
+        timeout: Math.min(3000, getRemainingMs()),
+        signal: upstreamSignal,
+      });
+      const rates = response.data && response.data.rates ? response.data.rates : response.data;
+      return { data: rates, isLive: true, isStale: false, source: 'live', timestamp: Date.now() };
+    },
+    { forceRefresh, signal, emptyData: [], deadlineMs }
+  );
 }
 
 /**
- * Clear in-memory cache
+ * Clear in-memory cache & in-flight map
  */
 function clearMemoryCache(key = null) {
   if (key) {
     memoryCache.delete(key);
+    inFlightRequests.delete(key);
   } else {
     memoryCache.clear();
+    inFlightRequests.clear();
   }
 }
 
