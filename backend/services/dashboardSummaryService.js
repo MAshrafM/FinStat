@@ -67,8 +67,8 @@ async function getDashboardSummary(userId, now = new Date()) {
       .lean(),
   ]);
 
-  // Reuse canonicalNetWorth computed inside getPortfolioSummary when present (0 duplicate scans)
-  const netWorth = portfolio?.canonicalNetWorth || (await computeCanonicalNetWorth(userObjectId));
+  // Reuse canonicalNetWorthDetails computed inside getPortfolioSummary when present (0 duplicate scans)
+  const netWorth = portfolio?.canonicalNetWorthDetails || (await computeCanonicalNetWorth(userObjectId));
 
   // Batched credit card summary (O(1) query via computeAllCardSummaries)
   let creditCards = {

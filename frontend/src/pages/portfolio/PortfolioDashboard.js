@@ -1,10 +1,9 @@
 // frontend/src/pages/portfolio/PortfolioDashboard.js
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   getPortfolioSummary,
   getPortfolioHoldings,
-  getPortfolioAllocation,
 } from '../../services/portfolioService';
 import { updateUserProfile } from '../../services/userService';
 import { useToast } from '../../context/ToastContext';
@@ -15,6 +14,23 @@ import { FaSyncAlt, FaBalanceScale, FaCheck } from 'react-icons/fa';
 import { Button } from '../../components/ui';
 import './Portfolio.css';
 
+function readStoredUserPrefs() {
+  try {
+    const userStr = localStorage.getItem('user');
+    if (userStr) {
+      const parsed = JSON.parse(userStr);
+      return {
+        role: parsed.role || 'viewer',
+        parentUsername: parsed.parentUsername || null,
+        costBasisMethod: parsed.costBasisMethod || 'average',
+      };
+    }
+  } catch (e) {
+    // Fallback to defaults
+  }
+  return { role: 'viewer', parentUsername: null, costBasisMethod: 'average' };
+}
+
 const PortfolioDashboard = () => {
   const { addToast } = useToast();
   const [summary, setSummary] = useState(null);
@@ -24,24 +40,12 @@ const PortfolioDashboard = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
-  // Role info for View-Only mode banner
-  const [userRole, setUserRole] = useState('viewer');
-  const [parentUsername, setParentUsername] = useState(null);
-  const [costBasisMethod, setCostBasisMethod] = useState('average');
-
-  useEffect(() => {
-    const userStr = localStorage.getItem('user');
-    if (userStr) {
-      try {
-        const parsed = JSON.parse(userStr);
-        if (parsed.role) setUserRole(parsed.role);
-        if (parsed.parentUsername) setParentUsername(parsed.parentUsername);
-        if (parsed.costBasisMethod) setCostBasisMethod(parsed.costBasisMethod);
-      } catch (e) {
-        // Fallback
-      }
-    }
-  }, []);
+  // Lazy-initialize from localStorage to prevent mount double-fetch (AUDIT-V3 W1a U3)
+  const initialPrefs = useRef(readStoredUserPrefs()).current;
+  const [userRole] = useState(initialPrefs.role);
+  const [parentUsername] = useState(initialPrefs.parentUsername);
+  const [costBasisMethod, setCostBasisMethod] = useState(initialPrefs.costBasisMethod);
+  const nextFetchIsRefreshRef = useRef(false);
 
   const loadData = useCallback(async (isRefresh = false, methodOverride = null) => {
     try {
@@ -51,15 +55,15 @@ const PortfolioDashboard = () => {
 
       const activeMethod = methodOverride || costBasisMethod;
 
-      const [summaryData, holdingsData, allocationData] = await Promise.all([
+      // Allocations are already returned by GET /api/portfolio/summary (drops redundant /allocation call)
+      const [summaryData, holdingsData] = await Promise.all([
         getPortfolioSummary(isRefresh, {}, activeMethod),
         getPortfolioHoldings({ refresh: isRefresh, costBasisMethod: activeMethod }),
-        getPortfolioAllocation(isRefresh, {}, activeMethod),
       ]);
 
       setSummary(summaryData);
       setHoldings(holdingsData.data || []);
-      setAllocations(allocationData.allocations || []);
+      setAllocations(summaryData?.allocations || []);
     } catch (err) {
       console.error('Failed to load portfolio analytics:', err);
       setError(err.message || 'Unable to retrieve portfolio data.');
@@ -70,7 +74,9 @@ const PortfolioDashboard = () => {
   }, [costBasisMethod]);
 
   useEffect(() => {
-    loadData(false);
+    const isRefresh = nextFetchIsRefreshRef.current;
+    nextFetchIsRefreshRef.current = false;
+    loadData(isRefresh);
   }, [loadData]);
 
   const handleRefresh = () => {
@@ -79,7 +85,6 @@ const PortfolioDashboard = () => {
 
   const handleMethodChange = async (newMethod) => {
     if (newMethod === costBasisMethod || isRefreshing) return;
-    setCostBasisMethod(newMethod);
 
     // Update local storage
     const userStr = localStorage.getItem('user');
@@ -99,8 +104,9 @@ const PortfolioDashboard = () => {
       console.warn('Could not persist costBasisMethod to profile:', err);
     }
 
-    // Reload portfolio with the new method
-    loadData(true, newMethod);
+    // Setting state triggers useEffect -> loadData(true) exactly once (no double-fetch)
+    nextFetchIsRefreshRef.current = true;
+    setCostBasisMethod(newMethod);
   };
 
   if (error) {

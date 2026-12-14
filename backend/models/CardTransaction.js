@@ -100,5 +100,6 @@ CardTransactionSchema.index({ user: 1, card: 1, type: 1, status: 1 });
 CardTransactionSchema.index({ user: 1, deletedAt: 1 });
 CardTransactionSchema.index({ user: 1, deletedAt: 1, date: -1 });
 CardTransactionSchema.index({ user: 1, card: 1, deletedAt: 1, date: -1 });
+CardTransactionSchema.index({ user: 1, deletedAt: 1, status: 1, type: 1 });
 
 module.exports = mongoose.model('CardTransaction', CardTransactionSchema);
