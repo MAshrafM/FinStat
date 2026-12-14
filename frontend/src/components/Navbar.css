@@ -145,8 +145,8 @@
 @media (max-width: 768px) {
   .navbar {
     margin-left: 0;
-    padding: 0.65rem 0.75rem 0.65rem 54px;
-    gap: 6px;
+    padding: 0.5rem 0.5rem 0.5rem 50px;
+    gap: 4px;
   }
 
   .sidebar-toggle {
@@ -156,6 +156,7 @@
   .navbar-brand {
     padding-left: 0;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .navbar-brand a {
@@ -166,7 +167,7 @@
   }
 
   .navbar-links {
-    gap: 6px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
@@ -179,17 +180,17 @@
 
   .nav-cmdk-btn,
   .nav-privacy-btn {
-    padding: 0.42rem;
-    min-width: 34px;
-    min-height: 34px;
+    padding: 0;
+    min-width: 44px;
+    min-height: 44px;
     justify-content: center;
     gap: 0;
   }
 
   .navbar-links .nav-button {
-    padding: 0.42rem 0.55rem;
-    min-width: 34px;
-    min-height: 34px;
+    padding: 0;
+    min-width: 44px;
+    min-height: 44px;
     justify-content: center;
     gap: 0;
     font-size: var(--fs-text-xs);

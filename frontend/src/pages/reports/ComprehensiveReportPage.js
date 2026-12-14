@@ -16,7 +16,7 @@ import { Line, Doughnut } from 'react-chartjs-2';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
 import { formatCurrency } from '../../utils/formatters';
-import { useChartPalette, useChartTheme, withAlpha } from '../../styles/chartTheme';
+import { useChartPalette, useChartTheme, withAlpha, createPrivacyTooltipCallbacks } from '../../styles/chartTheme';
 import { Button, Loading } from '../../components/ui';
 import './ComprehensiveReport.css';
 
@@ -49,6 +49,7 @@ export const chartCommonOptions = {
     },
     tooltip: {
       padding: 10,
+      callbacks: createPrivacyTooltipCallbacks(),
     },
   },
 };

@@ -126,7 +126,7 @@ a.sidebar-item {
     left: -280px;
     top: 0;
     height: 100vh;
-    z-index: var(--fs-z-dropdown);
+    z-index: var(--fs-z-modal);
   }
 
   .sidebar.expanded {
@@ -141,7 +141,7 @@ a.sidebar-item {
     width: 100vw;
     height: 100vh;
     background: var(--fs-scrim);
-    z-index: var(--fs-z-modal);
+    z-index: var(--fs-z-dropdown);
   }
 
   .sidebar.collapsed {
@@ -245,14 +245,18 @@ a.sidebar-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   padding: 8px 10px;
   margin: 3px 0 2px;
+  border: 0;
   border-radius: var(--fs-radius-lg);
   background: var(--fs-surface);
   color: var(--fs-text-2);
+  font-family: inherit;
   font-size: 11px;
   font-weight: var(--fs-weight-semibold);
   text-transform: uppercase;
+  text-align: left;
   letter-spacing: 0.05em;
   cursor: pointer;
   user-select: none;
@@ -262,6 +266,37 @@ a.sidebar-item {
 .sidebar-hub-header:hover {
   background: var(--fs-surface-raised);
   color: var(--fs-text);
+}
+
+.sidebar-hub-header:focus-visible {
+  outline: 2px solid var(--fs-focus-ring);
+  outline-offset: 2px;
+}
+
+.sidebar-hub-emoji {
+  font-size: 14px;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--fs-border);
+}
+
+.sidebar-logout-icon {
+  min-width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar-logout-icon.is-expanded {
+  margin-right: 12px;
+}
+
+.sidebar-logout-label {
+  font-size: 13px;
+  font-weight: var(--fs-weight-semibold);
 }
 
 .sidebar-hub-header-left {

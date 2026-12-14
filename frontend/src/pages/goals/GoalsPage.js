@@ -3,6 +3,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Target, Plus, Trash2, CheckCircle2, Calendar, TrendingUp } from 'lucide-react';
 import goalService from '../../services/goalService';
 import ProtectedAction from '../../components/common/ProtectedAction';
+import ConfirmModal from '../../components/common/ConfirmModal';
+import { Loading } from '../../components/ui';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
 import { formatCurrency } from '../../utils/formatters';
 import './GoalsPage.css';
@@ -22,6 +24,12 @@ function formatDate(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return 'No target date';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function emitToast(message, type = 'success') {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('app:toast', { detail: { message, type } }));
+  }
 }
 
 const GoalsPage = () => {
@@ -47,6 +55,8 @@ const GoalsPage = () => {
   // Inline contribution state keyed by goal ID
   const [contributeGoalId, setContributeGoalId] = useState(null);
   const [contributeAmount, setContributeAmount] = useState('');
+  const [pendingDeleteGoal, setPendingDeleteGoal] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const createGuard = useSubmitGuard();
   const contributeGuard = useSubmitGuard();
@@ -102,6 +112,7 @@ const GoalsPage = () => {
       setTargetDate('');
       setNotes('');
       setShowCreateForm(false);
+      emitToast('Financial goal created');
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to create financial goal');
@@ -125,19 +136,26 @@ const GoalsPage = () => {
       });
       setContributeGoalId(null);
       setContributeAmount('');
+      emitToast('Contribution recorded');
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to record contribution');
     }
   };
 
-  const handleDeleteGoal = async (goalId) => {
+  const handleDeleteGoal = async () => {
+    if (!pendingDeleteGoal) return;
     setError('');
+    setIsDeleting(true);
     try {
-      await goalService.deleteGoal(goalId);
+      await goalService.deleteGoal(pendingDeleteGoal._id);
+      setPendingDeleteGoal(null);
+      emitToast('Financial goal deleted');
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to delete financial goal');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -298,7 +316,7 @@ const GoalsPage = () => {
       )}
 
       {loading ? (
-        <p className="goals-status-text">Loading financial goals…</p>
+        <Loading variant="card" text="Loading financial goals…" />
       ) : goals.length === 0 ? (
         <section className="goals-empty-card" data-testid="goals-empty-state">
           <Target size={28} aria-hidden="true" />
@@ -427,7 +445,7 @@ const GoalsPage = () => {
                         className="fs-btn fs-btn-secondary goals-delete-btn negative"
                         data-testid={`delete-goal-${goal._id}`}
                         aria-label={`Delete goal ${goal.name}`}
-                        onClick={() => handleDeleteGoal(goal._id)}
+                        onClick={() => setPendingDeleteGoal(goal)}
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         <span>Delete</span>
@@ -440,6 +458,21 @@ const GoalsPage = () => {
           })}
         </section>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteGoal)}
+        title="Delete Financial Goal"
+        message={
+          pendingDeleteGoal
+            ? `Are you sure you want to delete "${pendingDeleteGoal.name}"? This action cannot be undone.`
+            : ''
+        }
+        confirmText="Delete Goal"
+        variant="danger"
+        isLoading={isDeleting}
+        onConfirm={handleDeleteGoal}
+        onCancel={() => setPendingDeleteGoal(null)}
+      />
     </main>
   );
 };

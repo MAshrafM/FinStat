@@ -170,7 +170,7 @@ const RecurringSuggestionsPage = () => {
       </div>
 
       {isLoading ? (
-        <Loading variant="card" message="Loading recurrence data..." />
+        <Loading variant="card" text="Loading recurrence data..." />
       ) : activeTab === 'pending' ? (
         pendingSuggestions.length === 0 ? (
           <EmptyState

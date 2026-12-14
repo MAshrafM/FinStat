@@ -118,6 +118,7 @@ const ConfirmModal = ({
         aria-labelledby="confirm-modal-title"
         aria-describedby="confirm-modal-message"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         <div className="confirm-modal-header">
           <h3 id="confirm-modal-title" className="confirm-modal-title">
@@ -135,7 +136,7 @@ const ConfirmModal = ({
           <button
             type="button"
             ref={cancelBtnRef}
-            className="confirm-modal-btn confirm-modal-btn-cancel"
+            className="fs-btn fs-btn-secondary confirm-modal-btn confirm-modal-btn-cancel"
             onClick={onCancel}
             disabled={isLoading}
           >
@@ -144,8 +145,8 @@ const ConfirmModal = ({
           <button
             type="button"
             ref={confirmBtnRef}
-            className={`confirm-modal-btn ${
-              isDanger ? 'confirm-modal-btn-danger' : 'confirm-modal-btn-primary'
+            className={`fs-btn confirm-modal-btn ${
+              isDanger ? 'fs-btn-danger confirm-modal-btn-danger' : 'fs-btn-primary confirm-modal-btn-primary'
             }`}
             onClick={onConfirm}
             disabled={isLoading}

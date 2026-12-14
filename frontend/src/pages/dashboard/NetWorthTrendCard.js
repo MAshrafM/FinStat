@@ -13,7 +13,8 @@ import { Line } from 'react-chartjs-2';
 import { TrendingUp } from 'lucide-react';
 import * as dashboardService from '../../services/dashboardService';
 import { formatCurrency } from '../../utils/formatters';
-import { useChartPalette, useChartTheme, withAlpha } from '../../styles/chartTheme';
+import { Loading } from '../../components/ui';
+import { useChartPalette, useChartTheme, withAlpha, createPrivacyTooltipCallbacks } from '../../styles/chartTheme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
@@ -93,9 +94,9 @@ const NetWorthTrendCard = () => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          callbacks: {
+          callbacks: createPrivacyTooltipCallbacks({
             label: (ctx) => formatCurrency(ctx.parsed?.y || 0),
-          },
+          }),
         },
       },
       scales: {
@@ -163,7 +164,7 @@ const NetWorthTrendCard = () => {
 
       <div className="dash-trend-chart-wrap">
         {loading ? (
-          <p className="dash-card-empty">Loading net worth trend…</p>
+          <Loading variant="card" text="Loading net worth trend…" />
         ) : snapshots.length === 0 ? (
           <p className="dash-card-empty">Snapshots accumulate daily as you track your finances.</p>
         ) : (

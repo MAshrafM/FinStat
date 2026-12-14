@@ -145,10 +145,19 @@ const AccountSwitcher = ({ isExpanded = true }) => {
       {/* 2. Switcher Trigger Button */}
       <div
         className="account-switcher-pill"
+        role="button"
+        tabIndex={hasMultipleAccounts ? 0 : -1}
+        aria-expanded={isOpen}
         data-testid="active-account-pill"
         data-disabled={!hasMultipleAccounts}
         onClick={() => {
           if (hasMultipleAccounts) {
+            setIsOpen((prev) => !prev);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (hasMultipleAccounts && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
             setIsOpen((prev) => !prev);
           }
         }}
@@ -190,9 +199,17 @@ const AccountSwitcher = ({ isExpanded = true }) => {
               return (
                 <div
                   key={acc.id}
+                  role="button"
+                  tabIndex={0}
                   className={`account-row ${isCurrent ? 'active' : ''}`}
                   data-testid={`switch-account-option-${acc.id}`}
                   onClick={() => handleSelectAccount(acc.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectAccount(acc.id);
+                    }
+                  }}
                 >
                   <div className="account-row-info">
                     <span className="account-row-handle">@{acc.username}</span>
@@ -203,7 +220,7 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                       {getRelationshipBadgeLabel(acc)}
                     </span>
                   </div>
-                  {isCurrent && <span style={{ fontSize: '11px', color: '#60a5fa' }}>Active</span>}
+                  {isCurrent && <span className="account-row-active-tag">Active</span>}
                 </div>
               );
             })}
@@ -227,7 +244,7 @@ const AccountSwitcher = ({ isExpanded = true }) => {
           <div className="family-rollup-modal-content" data-testid="family-rollup-modal">
             <div className="family-rollup-header">
               <div className="family-rollup-title">
-                <TrendingUp size={20} color="#38bdf8" />
+                <TrendingUp size={20} className="family-rollup-icon" aria-hidden="true" />
                 <span>Family Office Consolidated Rollup</span>
               </div>
               <button
@@ -242,7 +259,7 @@ const AccountSwitcher = ({ isExpanded = true }) => {
 
             <div className="family-rollup-body">
               {isRollupLoading ? (
-                <div style={{ textAlign: 'center', padding: '24px', color: '#94a3b8' }}>
+                <div className="family-rollup-loading">
                   Loading family consolidated metrics...
                 </div>
               ) : (
@@ -251,7 +268,7 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                     <div className="rollup-metric-card">
                       <div className="rollup-metric-label">Consolidated Net Worth</div>
                       <div
-                        className="rollup-metric-value metric-networth"
+                        className="rollup-metric-value metric-networth fs-privacy-mask"
                         data-testid="consolidated-net-worth"
                       >
                         {formatCurrency(rollupData?.consolidatedNetWorth)}
@@ -259,13 +276,13 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                     </div>
                     <div className="rollup-metric-card">
                       <div className="rollup-metric-label">Consolidated Assets</div>
-                      <div className="rollup-metric-value metric-assets">
+                      <div className="rollup-metric-value metric-assets fs-privacy-mask">
                         {formatCurrency(rollupData?.consolidatedAssets)}
                       </div>
                     </div>
                     <div className="rollup-metric-card">
                       <div className="rollup-metric-label">Consolidated Liabilities</div>
-                      <div className="rollup-metric-value metric-debts">
+                      <div className="rollup-metric-value metric-debts fs-privacy-mask">
                         {formatCurrency(rollupData?.consolidatedDebts)}
                       </div>
                     </div>
@@ -301,15 +318,15 @@ const AccountSwitcher = ({ isExpanded = true }) => {
                                   : 'Delegated'}
                               </span>
                             </span>
-                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            <span className="rollup-member-holdings">
                               Holdings: {member.holdingsCount || 0} items
                             </span>
                           </div>
                           <div className="member-card-right">
-                            <div className="member-networth-val">
+                            <div className="member-networth-val fs-privacy-mask">
                               {formatCurrency(member.netWorth)}
                             </div>
-                            <span style={{ fontSize: '10px', color: '#64748b' }}>
+                            <span className="rollup-member-assets fs-privacy-mask">
                               Assets {formatCurrency(member.totalAssets)}
                             </span>
                           </div>

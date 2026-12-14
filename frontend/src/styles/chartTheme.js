@@ -66,6 +66,41 @@ export function withAlpha(color, alpha = 1) {
   return color;
 }
 
+export const PRIVACY_MASK_TEXT = '••••••';
+
+export function isPrivacyModeEnabled() {
+  if (typeof document === 'undefined' || !document.documentElement) return false;
+  return document.documentElement.getAttribute('data-fs-privacy') === 'true';
+}
+
+export function createPrivacyTooltipCallbacks(baseCallbacks = {}) {
+  return {
+    ...baseCallbacks,
+    label: (ctx) => {
+      if (isPrivacyModeEnabled()) {
+        const series = ctx?.dataset?.label;
+        return series ? `${series}: ${PRIVACY_MASK_TEXT}` : PRIVACY_MASK_TEXT;
+      }
+      if (typeof baseCallbacks.label === 'function') {
+        return baseCallbacks.label(ctx);
+      }
+      const series = ctx?.dataset?.label;
+      const val = ctx?.formattedValue ?? ctx?.parsed?.y ?? ctx?.parsed ?? '';
+      return series ? `${series}: ${val}` : String(val);
+    },
+    ...(typeof baseCallbacks.afterLabel === 'function'
+      ? {
+          afterLabel: (ctx) => (isPrivacyModeEnabled() ? '' : baseCallbacks.afterLabel(ctx)),
+        }
+      : {}),
+    ...(typeof baseCallbacks.footer === 'function'
+      ? {
+          footer: (items) => (isPrivacyModeEnabled() ? '' : baseCallbacks.footer(items)),
+        }
+      : {}),
+  };
+}
+
 export function baseChartOptions(overrides = {}) {
   const isTest = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
   const isVisualTest = typeof window !== 'undefined' && Boolean(window.__VISUAL_TEST__);
@@ -96,6 +131,8 @@ export function baseChartOptions(overrides = {}) {
         bodyColor: text2,
         padding: 10,
         cornerRadius: 6,
+        callbacks: createPrivacyTooltipCallbacks(overrides.plugins?.tooltip?.callbacks),
+        ...overrides.plugins?.tooltip,
       },
       ...overrides.plugins,
     },

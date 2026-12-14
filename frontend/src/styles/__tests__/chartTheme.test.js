@@ -18,6 +18,8 @@ import {
   createPattern,
   useChartPalette,
   useChartTheme,
+  createPrivacyTooltipCallbacks,
+  PRIVACY_MASK_TEXT,
 } from '../chartTheme';
 
 // Helpers to construct dynamic test strings without triggering raw color literal linters
@@ -272,5 +274,36 @@ describe('useChartTheme & useChartPalette', () => {
     expect(applySpy.mock.calls[0][0]).toBe(mockChart);
     expect(applySpy.mock.calls[0][2]).toBe(1);
     expect(mockChart.update).toHaveBeenCalledWith('none');
+  });
+
+  test('[W1b T2-4] masks Chart.js tooltip label, afterLabel, and footer dynamically under data-fs-privacy="true"', () => {
+    const callbacks = createPrivacyTooltipCallbacks({
+      label: (ctx) => `EGP ${ctx.parsed.y.toLocaleString()}`,
+      afterLabel: () => 'Delta: +12,500 EGP',
+      footer: () => 'Total: 250,000 EGP',
+    });
+
+    const ctx = { dataset: { label: 'Net Worth' }, parsed: { y: 250000 }, formattedValue: '250,000' };
+
+    // Privacy OFF -> formatted values returned
+    document.documentElement.setAttribute('data-fs-privacy', 'false');
+    expect(callbacks.label(ctx)).toBe('EGP 250,000');
+    expect(callbacks.afterLabel(ctx)).toBe('Delta: +12,500 EGP');
+    expect(callbacks.footer([ctx])).toBe('Total: 250,000 EGP');
+
+    // Privacy ON -> masked immediately without remount
+    document.documentElement.setAttribute('data-fs-privacy', 'true');
+    expect(callbacks.label(ctx)).toBe(`Net Worth: ${PRIVACY_MASK_TEXT}`);
+    expect(callbacks.label({ parsed: { y: 250000 } })).toBe(PRIVACY_MASK_TEXT);
+    expect(callbacks.afterLabel(ctx)).toBe('');
+    expect(callbacks.footer([ctx])).toBe('');
+
+    // baseChartOptions wires default privacy-aware tooltip callback
+    const opts = baseChartOptions();
+    expect(opts.plugins.tooltip.callbacks.label(ctx)).toBe(`Net Worth: ${PRIVACY_MASK_TEXT}`);
+
+    // Clean up attribute
+    document.documentElement.removeAttribute('data-fs-privacy');
+    expect(callbacks.label(ctx)).toBe('EGP 250,000');
   });
 });

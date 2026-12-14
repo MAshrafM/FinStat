@@ -132,7 +132,7 @@ const CorporateActionWizard = () => {
           <h1>Corporate Action Wizard</h1>
           <p className="page-subtitle">Apply stock splits or bonus share distributions retroactively without altering historical data.</p>
         </div>
-        <Link to="/corporate-actions" className="ca-btn ca-btn-secondary wizard-back-btn">
+        <Link to="/corporate-actions" className="fs-btn fs-btn-secondary ca-btn ca-btn-secondary wizard-back-btn">
           <ArrowLeft size={16} /> View All Actions
         </Link>
       </div>
@@ -213,7 +213,7 @@ const CorporateActionWizard = () => {
               <span />
               <button
                 type="button"
-                className="ca-btn ca-btn-primary wizard-action-btn"
+                className="fs-btn fs-btn-primary ca-btn ca-btn-primary wizard-action-btn"
                 disabled={!formData.stockCode}
                 onClick={() => setStep(2)}
               >
@@ -306,12 +306,12 @@ const CorporateActionWizard = () => {
             </div>
 
             <div className="wizard-actions">
-              <button type="button" className="ca-btn ca-btn-secondary" onClick={() => setStep(1)}>
+              <button type="button" className="fs-btn fs-btn-secondary ca-btn ca-btn-secondary" onClick={() => setStep(1)}>
                 Back
               </button>
               <button
                 type="button"
-                className="ca-btn ca-btn-primary wizard-action-btn"
+                className="fs-btn fs-btn-primary ca-btn ca-btn-primary wizard-action-btn"
                 disabled={!formData.ratio || formData.ratio <= 0}
                 onClick={() => setStep(3)}
               >
@@ -372,12 +372,12 @@ const CorporateActionWizard = () => {
             </div>
 
             <div className="wizard-actions">
-              <button type="button" className="ca-btn ca-btn-secondary" onClick={() => setStep(2)}>
+              <button type="button" className="fs-btn fs-btn-secondary ca-btn ca-btn-secondary" onClick={() => setStep(2)}>
                 Back
               </button>
               <button
                 type="button"
-                className="ca-btn ca-btn-primary wizard-action-btn"
+                className="fs-btn fs-btn-primary ca-btn ca-btn-primary wizard-action-btn"
                 disabled={submitting}
                 onClick={handleSubmit}
               >
