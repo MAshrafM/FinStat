@@ -117,8 +117,6 @@ const ConfirmModal = ({
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
         aria-describedby="confirm-modal-message"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
       >
         <div className="confirm-modal-header">
           <h3 id="confirm-modal-title" className="confirm-modal-title">
