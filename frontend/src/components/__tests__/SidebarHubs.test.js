@@ -4,7 +4,9 @@ jest.mock('react-router-dom', () => {
 }, { virtual: true });
 
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import Sidebar from '../Sidebar';
 import { AuthProvider } from '../../context/AuthContext';
@@ -145,5 +147,64 @@ describe('Step 6A.2: [SIMP-004] Sidebar Hubs & Navigation Rationalization Unit T
     // On /lending, Daily Spending should auto-expand
     expect(screen.getByText('Lending Tracker')).toBeInTheDocument();
     expect(screen.getByText('Expenditure Log')).toBeInTheDocument();
+  });
+
+  test('10. [W1b T2-1] opens mobile drawer at exactly 768px, closes on Escape, and returns focus to toggle button', () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 768 });
+
+    renderSidebar('/dashboard', 'admin');
+    const toggleBtn = screen.getByRole('button', { name: /toggle navigation menu/i });
+    const sidebarEl = screen.getByRole('complementary', { name: /sidebar navigation/i });
+
+    expect(sidebarEl).toHaveClass('collapsed');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggleBtn);
+    expect(sidebarEl).toHaveClass('expanded');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    // Focus a hub button inside drawer, then press Escape -> drawer closes & focus returns to toggle
+    const overviewBtn = screen.getByRole('button', { name: /Overview/i });
+    overviewBtn.focus();
+    expect(overviewBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(sidebarEl).toHaveClass('collapsed');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveFocus();
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalWidth });
+  });
+
+  test('11. [W1b T2-1] traverses semantic hub buttons via Tab in DOM order and passes jest-axe', async () => {
+    const { container } = renderSidebar('/dashboard', 'admin');
+
+    // Collapse Overview first so Tab steps directly from Overview -> Income & Payroll -> Daily Spending
+    const overviewBtn = screen.getByRole('button', { name: /Overview/i });
+    const incomeBtn = screen.getByRole('button', { name: /Income & Payroll/i });
+    const spendingBtn = screen.getByRole('button', { name: /Daily Spending/i });
+
+    expect(overviewBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(incomeBtn).toHaveAttribute('aria-expanded', 'false');
+
+    overviewBtn.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(overviewBtn).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.tab();
+    expect(incomeBtn).toHaveFocus();
+
+    await userEvent.keyboard(' ');
+    expect(incomeBtn).toHaveAttribute('aria-expanded', 'true');
+
+    // Collapse Income so next tab hits Daily Spending in DOM order
+    await userEvent.keyboard('{Enter}');
+    await userEvent.tab();
+    expect(spendingBtn).toHaveFocus();
+
+    const results = await axe(container);
+    const blocking = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+    expect(blocking).toEqual([]);
   });
 });

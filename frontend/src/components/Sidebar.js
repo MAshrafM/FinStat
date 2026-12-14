@@ -95,10 +95,11 @@ const findHubForPath = (pathname, hubs) => {
 };
 
 const Sidebar = () => {
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [isExpanded, setIsExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isCurrentlyExpanded = isMobile ? mobileOpen : isExpanded;
+  const toggleBtnRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -156,7 +157,7 @@ const Sidebar = () => {
 
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 768;
+      const mobile = window.innerWidth <= 768;
       setIsMobile(mobile);
       if (!mobile) {
         setMobileOpen(false);
@@ -165,6 +166,22 @@ const Sidebar = () => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Close mobile drawer on Escape and return focus to toggle button (AUDIT-V3 W1b R2-1)
+  useEffect(() => {
+    if (!isMobile || !mobileOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMobileOpen(false);
+        if (toggleBtnRef.current) {
+          toggleBtnRef.current.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isMobile, mobileOpen]);
 
   const handleMouseEnter = () => {
     if (!isMobile) {
@@ -201,11 +218,19 @@ const Sidebar = () => {
 
   return (
     <>
-      <button className="mobile-toggle" onClick={() => handleSidebarToggle()}>
+      <button
+        ref={toggleBtnRef}
+        type="button"
+        className="mobile-toggle"
+        aria-label="Toggle navigation menu"
+        aria-expanded={mobileOpen}
+        onClick={() => handleSidebarToggle()}
+      >
         ☰
       </button>
-      <div
+      <aside
         className={`sidebar ${isCurrentlyExpanded ? 'expanded' : 'collapsed'}`}
+        aria-label="Sidebar navigation"
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
@@ -220,25 +245,27 @@ const Sidebar = () => {
           </div>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" aria-label="Main navigation">
           {hubs.map((hub) => {
             const isOpen = !!openHubs[hub.id];
             return (
               <div key={hub.id} className="sidebar-hub-group">
                 {/* Hub Header */}
-                <div
+                <button
+                  type="button"
                   className="sidebar-hub-header"
+                  aria-expanded={isOpen}
                   onClick={() => toggleHub(hub.id)}
                   title={hub.title}
                 >
-                  <div className="sidebar-hub-header-left">
-                    <span style={{ fontSize: '14px' }}>{hub.icon}</span>
+                  <span className="sidebar-hub-header-left">
+                    <span className="sidebar-hub-emoji" aria-hidden="true">{hub.icon}</span>
                     <span className="sidebar-hub-title">{hub.title}</span>
-                  </div>
-                  <span className="sidebar-hub-chevron">
+                  </span>
+                  <span className="sidebar-hub-chevron" aria-hidden="true">
                     {isOpen ? '▲' : '▼'}
                   </span>
-                </div>
+                </button>
 
                 {/* Hub Child Items */}
                 {isOpen && (
@@ -275,27 +302,32 @@ const Sidebar = () => {
         </nav>
 
         {/* Account Switcher & Dedicated Logout Button */}
-        <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+        <div className="sidebar-footer">
           <AccountSwitcher isExpanded={isCurrentlyExpanded} />
           <button
+            type="button"
             onClick={handleLogout}
             className="sidebar-logout-btn"
             title="Sign Out"
           >
-            <div style={{ minWidth: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: isCurrentlyExpanded ? '12px' : '0' }}>
-              <LogOut size={18} />
-            </div>
+            <span className={`sidebar-logout-icon ${isCurrentlyExpanded ? 'is-expanded' : ''}`}>
+              <LogOut size={18} aria-hidden="true" />
+            </span>
             {isCurrentlyExpanded && (
-              <div className="sidebar-content">
-                <span style={{ fontSize: '13px', fontWeight: '600' }}>Sign Out</span>
-              </div>
+              <span className="sidebar-content">
+                <span className="sidebar-logout-label">Sign Out</span>
+              </span>
             )}
           </button>
         </div>
-      </div>
+      </aside>
 
       {mobileOpen && (
-        <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
+        <div
+          className="sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+        />
       )}
     </>
   );
