@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2, CheckCircle2 } from 'lucide-react';
 import fractionalService from '../../../services/fractionalRealEstateService';
 import ProtectedAction from '../../../components/common/ProtectedAction';
 import ConfirmModal from '../../../components/common/ConfirmModal';
+import { Loading } from '../../../components/ui';
 import { useSubmitGuard } from '../../../hooks/useSubmitGuard';
 import { formatCurrency } from '../../../utils/formatters';
 import './Fractional.css';
@@ -16,6 +17,12 @@ function formatShortDate(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function emitToast(message, type = 'success') {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('app:toast', { detail: { message, type } }));
+  }
 }
 
 const FractionalDetailPage = () => {
@@ -130,6 +137,7 @@ const FractionalDetailPage = () => {
       setExitShares('');
       setExitPrice('');
       setExitFees('0');
+      emitToast('Fractional exit recorded');
       await loadProperty();
     } catch (err) {
       setError(err?.message || 'Failed to record exit');
@@ -142,6 +150,7 @@ const FractionalDetailPage = () => {
     try {
       await fractionalService.deleteFractionalProperty(id);
       setShowDeleteConfirm(false);
+      emitToast('Fractional position deleted');
       navigate('/real-estate?tab=fractional');
     } catch (err) {
       setError(err?.message || 'Failed to delete fractional position');
@@ -153,7 +162,7 @@ const FractionalDetailPage = () => {
   if (loading) {
     return (
       <main className="fractional-detail-page">
-        <p>Loading fractional position…</p>
+        <Loading variant="card" text="Loading fractional position…" />
       </main>
     );
   }

@@ -4,6 +4,7 @@ import { Target, Plus, Trash2, CheckCircle2, Calendar, TrendingUp } from 'lucide
 import goalService from '../../services/goalService';
 import ProtectedAction from '../../components/common/ProtectedAction';
 import ConfirmModal from '../../components/common/ConfirmModal';
+import { Loading } from '../../components/ui';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
 import { formatCurrency } from '../../utils/formatters';
 import './GoalsPage.css';
@@ -23,6 +24,12 @@ function formatDate(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return 'No target date';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function emitToast(message, type = 'success') {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('app:toast', { detail: { message, type } }));
+  }
 }
 
 const GoalsPage = () => {
@@ -105,6 +112,7 @@ const GoalsPage = () => {
       setTargetDate('');
       setNotes('');
       setShowCreateForm(false);
+      emitToast('Financial goal created');
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to create financial goal');
@@ -128,6 +136,7 @@ const GoalsPage = () => {
       });
       setContributeGoalId(null);
       setContributeAmount('');
+      emitToast('Contribution recorded');
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to record contribution');
@@ -141,6 +150,7 @@ const GoalsPage = () => {
     try {
       await goalService.deleteGoal(pendingDeleteGoal._id);
       setPendingDeleteGoal(null);
+      emitToast('Financial goal deleted');
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to delete financial goal');
@@ -306,7 +316,7 @@ const GoalsPage = () => {
       )}
 
       {loading ? (
-        <p className="goals-status-text">Loading financial goals…</p>
+        <Loading variant="card" text="Loading financial goals…" />
       ) : goals.length === 0 ? (
         <section className="goals-empty-card" data-testid="goals-empty-state">
           <Target size={28} aria-hidden="true" />

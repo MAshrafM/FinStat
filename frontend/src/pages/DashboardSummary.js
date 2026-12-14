@@ -28,6 +28,7 @@ const DashboardSummary = ({ onOpenLauncher = () => { } }) => {
     activeAssetCount,
     monthLabel,
     dateLabel,
+    refetch,
   } = useDashboardData();
 
   if (isLoading) {
@@ -39,7 +40,7 @@ const DashboardSummary = ({ onOpenLauncher = () => { } }) => {
       <div className="dash-error">
         <h2>Unable to load your dashboard</h2>
         <p>{error}</p>
-        <button type="button" className="fs-btn fs-btn-primary" onClick={() => window.location.reload()}>
+        <button type="button" className="fs-btn fs-btn-primary" onClick={refetch}>
           Try again
         </button>
       </div>
