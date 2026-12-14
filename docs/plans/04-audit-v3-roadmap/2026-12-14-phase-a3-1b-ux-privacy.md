@@ -9,7 +9,7 @@
 | **Tier reason and exclusion checks** | Pure frontend UI/UX, accessibility, Privacy Mode, and token cleanup spanning navigation shell (`Sidebar`, `Navbar`, `AccountSwitcher`), shared modals (`ConfirmModal`, `ErrorBoundary`), `chartTheme.js`, Dashboard, Goals, Fractional Real Estate, Expenditure, and Trades. Checked: no backend/API changes, no DB schema/migration changes, no auth/session/security-boundary changes, no new npm dependencies. T0 ineligible due to multi-component shell & modal scope → **T2**. |
 | **Plan version** | `v0.2` |
 | **Date** | `2026-12-14` |
-| **Status** | `Ready for Merge (All U1–U4 Verified)` |
+| **Status** | `Completed` |
 | **Author** | Antigravity AI Agent |
 
 ### Change Log
@@ -157,7 +157,7 @@
 - [x] **[GATE]** `DashboardSummary.js` at 104 lines (`≤ 120`) preserved; `0px` horizontal overflow at `390px`; zero secrets committed
 - [x] Every §5 item `Verified` with cited artifact (CI pending push)
 - [x] `CHANGELOG.md` updated under `## [Unreleased]` + `W1b` walkthrough delivered
-- [ ] Plan status set to `Completed` upon merge to `main`
+- [x] Plan status set to `Completed` upon merge to `main`
 
 ---
 
