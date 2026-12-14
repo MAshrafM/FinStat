@@ -9,7 +9,7 @@
 | **Tier reason and exclusion checks** | Modifies `backend/config/db.js`, core portfolio/dashboard/market-price/report services, 3 Mongoose model indexes, `ProtectedRoute.js`, `useDashboardData.js`, `PortfolioDashboard.js`, and `apiClient.js`. Touches DB indexes and core financial aggregation paths → T0 ineligible; `K2` (score 6) & `K8` (score 6) force at least T2. |
 | **Plan version** | `v0.2` |
 | **Date** | `2026-12-14` |
-| **Status** | `Ready for Merge (All U1–U5 Verified)` |
+| **Status** | `Completed` |
 | **Author** | Antigravity AI Agent |
 
 ### Change Log
@@ -127,7 +127,7 @@
 - [x] **[GATE]** `DashboardSummary.js` at 103 lines (`≤ 120`) preserved; zero secrets committed
 - [x] Every §5 item `Verified` with cited artifact (CI pending push)
 - [x] Walkthrough produced + `CHANGELOG.md` updated
-- [ ] Plan status set to `Completed` upon merge to `main`
+- [x] Plan status set to `Completed` upon merge to `main`
 
 ---
 
