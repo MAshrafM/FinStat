@@ -1,5 +1,5 @@
 // frontend/src/pages/dashboard/useDashboardData.js
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FaChartLine,
   FaChartPie,
@@ -12,14 +12,6 @@ import {
 } from 'react-icons/fa';
 
 import { useAuth } from '../../context/AuthContext';
-import { useData } from '../../context/DataContext';
-import { useGoldData } from '../../context/GoldContext';
-import { useMFData } from '../../context/MFContext';
-import { useCertData } from '../../context/CertContext';
-import { useCurrData } from '../../context/CurrContext';
-import { useBankData } from '../../context/BankContext';
-import { useCreditData } from '../../context/CreditContext';
-import { getRealEstates } from '../../services/realEstateService';
 import { getDashboardSummary } from '../../services/dashboardService';
 import { formatCurrency } from '../../utils/formatters';
 import { isAbortedError } from '../../utils/errorHelpers';
@@ -47,6 +39,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 
 const DEFAULT_SAVINGS_FOREX = {
   totalCertValue: 0,
+  totalCertExpectedReturns: 0,
   activeCertCount: 0,
   totalForexValue: 0,
   totalForexGainLoss: 0,
@@ -57,26 +50,12 @@ export const useDashboardData = () => {
   const { user = null, canModify = false } = useAuth() || {};
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState(null);
-  const [budgetProgressList, setBudgetProgressList] = useState([]);
-  const [savingsForexSummary, setSavingsForexSummary] = useState(DEFAULT_SAVINGS_FOREX);
+  const [summaryPayload, setSummaryPayload] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const dataContext = useData() || {};
-  const goldContext = useGoldData() || {};
-  const mfContext = useMFData() || {};
-  const certContext = useCertData() || {};
-  const currContext = useCurrData() || {};
-  const bankContext = useBankData() || {};
-  const creditContext = useCreditData() || {};
-
-  const { summaryMetrics = {} } = dataContext;
-  const { overallTotalPaid = 0, goldtotalNow = 0 } = goldContext;
-  const { overallTotals = {} } = mfContext;
-  const { certificateSummary = {} } = certContext;
-  const { currencySummary = [] } = currContext;
-  const { bankAccountData = {} } = bankContext;
-  const { creditCardsSummary = {} } = creditContext;
-  const [realEstates, setRealEstates] = useState([]);
-  const [lendingSummary, setLendingSummary] = useState(null);
+  const refetch = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   const startYear = user?.createdAt ? new Date(user.createdAt).getUTCFullYear() : DEFAULT_INIT_YEAR;
   const INVESTMENT_PERIOD = Math.max(
@@ -92,93 +71,120 @@ export const useDashboardData = () => {
     setSummaryLoading(true);
     setSummaryError(null);
 
-    Promise.allSettled([
-      getDashboardSummary(reqOptions),
-      getRealEstates({ status: 'Owned' }),
-    ]).then(([summaryResult, reResult]) => {
-      if (!isMounted) return;
-
-      if (reResult.status === 'fulfilled') {
-        setRealEstates(safeArray(reResult.value));
-      } else if (!isAbortedError(reResult.reason)) {
-        console.error('Failed to load real estate for summary:', reResult.reason);
-      }
-
-      if (summaryResult.status === 'fulfilled') {
-        const payload = summaryResult.value?.data || summaryResult.value || {};
-        setBudgetProgressList(safeArray(payload.budgets));
-        setLendingSummary(
-          payload.lending && typeof payload.lending === 'object' ? payload.lending : null
-        );
-
-        const sf = safeObject(payload.savingsForex);
-        setSavingsForexSummary({
-          totalCertValue: safeNumber(sf.totalCertValue),
-          activeCertCount: safeNumber(sf.activeCertCount),
-          totalForexValue: safeNumber(sf.totalForexValue),
-          totalForexGainLoss: safeNumber(sf.totalForexGainLoss),
-          forexHoldingCount: safeNumber(sf.forexHoldingCount),
-        });
-      } else if (!isAbortedError(summaryResult.reason)) {
-        console.error('Failed to load dashboard summary:', summaryResult.reason);
-        setSummaryError(summaryResult.reason);
-        setBudgetProgressList([]);
-        setLendingSummary(null);
-        setSavingsForexSummary(DEFAULT_SAVINGS_FOREX);
-      }
-
-      setSummaryLoading(false);
-    });
+    getDashboardSummary(reqOptions)
+      .then((res) => {
+        if (!isMounted) return;
+        const payload = res?.data || res || {};
+        setSummaryPayload(payload);
+        setSummaryLoading(false);
+      })
+      .catch((err) => {
+        if (!isMounted || isAbortedError(err)) return;
+        console.error('Failed to load dashboard summary:', err);
+        setSummaryError(err?.message || 'Unable to load dashboard summary');
+        setSummaryPayload(null);
+        setSummaryLoading(false);
+      });
 
     return () => {
       isMounted = false;
       if (controller) controller.abort();
     };
-  }, []);
+  }, [refreshTick]);
 
-  const safeCurrencySummary = useMemo(() => safeArray(currencySummary), [currencySummary]);
+  const budgetProgressList = useMemo(
+    () => safeArray(summaryPayload?.budgets),
+    [summaryPayload]
+  );
+
+  const lendingSummary = useMemo(
+    () => (summaryPayload?.lending && typeof summaryPayload.lending === 'object' ? summaryPayload.lending : null),
+    [summaryPayload]
+  );
+
+  const realEstates = useMemo(
+    () => safeArray(summaryPayload?.realEstates),
+    [summaryPayload]
+  );
+
+  const savingsForexSummary = useMemo(() => {
+    const sf = safeObject(summaryPayload?.savingsForex);
+    return {
+      ...DEFAULT_SAVINGS_FOREX,
+      totalCertValue: safeNumber(sf.totalCertValue),
+      totalCertExpectedReturns: safeNumber(sf.totalCertExpectedReturns),
+      activeCertCount: safeNumber(sf.activeCertCount),
+      totalForexValue: safeNumber(sf.totalForexValue),
+      totalForexGainLoss: safeNumber(sf.totalForexGainLoss),
+      forexHoldingCount: safeNumber(sf.forexHoldingCount),
+    };
+  }, [summaryPayload]);
 
   const calculations = useMemo(() => {
-    const currencyTotalPrice = safeCurrencySummary.reduce(
-      (sum, item) => sum + safeNumber(item.totalPrice),
-      0
-    );
-    const currencyCurrentValue = safeCurrencySummary.reduce(
-      (sum, item) => sum + safeNumber(item.currentPrice) * safeNumber(item.totalAmount),
-      0
-    );
+    const nw = safeObject(summaryPayload?.netWorth);
+    const cc = safeObject(summaryPayload?.creditCards);
+    const ab = safeObject(summaryPayload?.assetBreakdown);
 
-    const goldPaid = safeNumber(overallTotalPaid);
-    const goldCurrent = safeNumber(goldtotalNow);
+    // Fallback to portfolio.allocations if assetBreakdown is absent in older fixtures
+    const allocList = safeArray(summaryPayload?.portfolio?.allocations);
+    const findAlloc = (assetType) => allocList.find((a) => a.assetType === assetType) || {};
 
-    const certAmount = safeNumber(safeObject(certificateSummary).totalActiveAmount);
-    const certReturns = safeNumber(safeObject(certificateSummary).totalExpectedReturns);
+    const stockObj = ab.stocks || findAlloc('Stock');
+    const mfObj = ab.mutualFunds || findAlloc('Mutual Fund');
+    // eslint-disable-next-line no-restricted-syntax -- 'gold' is an asset class key
+    const goldObj = ab.gold || findAlloc('Gold');
+    const certObj = ab.certificates || findAlloc('Certificate');
+    const currObj = ab.currency || findAlloc('Currency');
+    const reObj = ab.realEstate || findAlloc('Real Estate');
 
-    const mfAmount = safeNumber(safeObject(overallTotals).totalOfAllMF);
-    const mfValue = safeNumber(safeObject(overallTotals).totalSellingValue);
-    const mfProfit = safeObject(overallTotals).totalProfit;
+    const goldPaid = safeNumber(goldObj.invested);
+    const goldCurrent = safeNumber(goldObj.current);
 
-    const stockAmount = safeNumber(safeObject(summaryMetrics).netDeposits);
-    const stockProfit = safeNumber(safeObject(summaryMetrics).totalProfitNow);
-    const stockCurrent = stockAmount + stockProfit;
-
-    const bankBalance = safeNumber(safeObject(bankAccountData).bank);
-    const cashBalance = safeNumber(safeObject(bankAccountData).cash);
-    const prepaidBalance = safeNumber(safeObject(bankAccountData).prepaid);
-    const totalLiquidCash = bankBalance + cashBalance + prepaidBalance;
-    const creditAvailable = safeNumber(safeObject(creditCardsSummary).totalAvailable);
-    const creditOutstanding = safeNumber(safeObject(creditCardsSummary).totalOutstanding);
-
-    const realEstateTotalPaid = realEstates.reduce(
-      (sum, item) => sum + safeNumber(item.purchasePrice),
-      0
-    );
-    const realEstateTotalCurrent = realEstates.reduce(
-      (sum, item) => sum + safeNumber(item.currentValuation),
-      0
+    const certAmount = safeNumber(certObj.current || savingsForexSummary.totalCertValue);
+    const certReturns = safeNumber(
+      certObj.expectedReturns || savingsForexSummary.totalCertExpectedReturns || certAmount
     );
 
-    const lendingReceivables = safeNumber(lendingSummary?.totalOutstanding) / 100;
+    const mfAmount = safeNumber(mfObj.invested);
+    const mfValue = safeNumber(mfObj.current);
+    const mfProfit = mfValue - mfAmount;
+
+    const stockAmount = safeNumber(stockObj.invested);
+    const stockCurrent = safeNumber(stockObj.current);
+
+    const bankBalance = safeNumber(nw.liquidBank);
+    const cashBalance = safeNumber(nw.liquidCash);
+    const prepaidBalance = safeNumber(nw.liquidPrepaid);
+    const brokerCash = safeNumber(nw.brokerCash);
+    const totalLiquidCash =
+      nw.totalLiquidAssets !== undefined
+        ? safeNumber(nw.totalLiquidAssets)
+        : bankBalance + cashBalance + prepaidBalance + brokerCash;
+
+    const creditAvailable = safeNumber(cc.totalAvailable);
+    const creditOutstanding =
+      cc.totalOutstanding !== undefined
+        ? safeNumber(cc.totalOutstanding)
+        : safeNumber(nw.creditCardLiabilities);
+
+    const currencyTotalPrice = safeNumber(currObj.invested);
+    const currencyCurrentValue = safeNumber(
+      currObj.current || savingsForexSummary.totalForexValue
+    );
+
+    const realEstateTotalPaid =
+      reObj.invested !== undefined
+        ? safeNumber(reObj.invested)
+        : realEstates.reduce((sum, item) => sum + safeNumber(item.purchasePrice), 0);
+    const realEstateTotalCurrent =
+      reObj.current !== undefined
+        ? safeNumber(reObj.current)
+        : realEstates.reduce((sum, item) => sum + safeNumber(item.currentValuation), 0);
+
+    const lendingReceivables =
+      nw.lendingReceivables !== undefined
+        ? safeNumber(nw.lendingReceivables)
+        : safeNumber(lendingSummary?.totalOutstanding) / 100;
 
     const totalPaid =
       goldPaid +
@@ -189,7 +195,8 @@ export const useDashboardData = () => {
       currencyTotalPrice +
       realEstateTotalPaid +
       lendingReceivables;
-    const totalCurrent =
+
+    const computedCurrent =
       goldCurrent +
       certAmount +
       mfValue +
@@ -198,6 +205,12 @@ export const useDashboardData = () => {
       currencyCurrentValue +
       realEstateTotalCurrent +
       lendingReceivables;
+
+    const totalCurrent =
+      nw.totalAssets !== undefined ? safeNumber(nw.totalAssets) : computedCurrent;
+
+    const netWorth =
+      nw.netWorth !== undefined ? safeNumber(nw.netWorth) : totalCurrent - creditOutstanding;
 
     const goldCAGR =
       goldPaid > 0
@@ -236,6 +249,7 @@ export const useDashboardData = () => {
       bankBalance,
       cashBalance,
       prepaidBalance,
+      brokerCash,
       totalLiquidCash,
       creditAvailable,
       creditOutstanding,
@@ -249,21 +263,9 @@ export const useDashboardData = () => {
       totalCurrent,
       totalGain,
       totalGainPct,
-      netWorth: totalCurrent - creditOutstanding,
+      netWorth,
     };
-  }, [
-    overallTotalPaid,
-    goldtotalNow,
-    certificateSummary,
-    overallTotals,
-    summaryMetrics,
-    bankAccountData,
-    creditCardsSummary,
-    safeCurrencySummary,
-    realEstates,
-    lendingSummary,
-    INVESTMENT_PERIOD,
-  ]);
+  }, [summaryPayload, savingsForexSummary, realEstates, lendingSummary, INVESTMENT_PERIOD]);
 
   const holdings = useMemo(() => {
     const c = calculations;
@@ -328,8 +330,8 @@ export const useDashboardData = () => {
         name: 'Bank & Credit',
         subtitle: 'Cash and card accounts',
         icon: FaLandmark,
-        current: c.bankBalance,
-        invested: c.bankBalance,
+        current: c.totalLiquidCash,
+        invested: c.totalLiquidCash,
         metaLabel: 'Credit available',
         metaValue: c.creditAvailable,
         delta: null,
@@ -407,49 +409,22 @@ export const useDashboardData = () => {
     };
   }, [budgetProgressList]);
 
-  const anyContextLoading = Boolean(
-    dataContext.isLoading ||
-      goldContext.isLoading ||
-      mfContext.isLoading ||
-      certContext.isLoading ||
-      currContext.isLoading ||
-      bankContext.isLoading ||
-      creditContext.isLoading
-  );
-
-  const hasMinimumData = Boolean(
-    summaryMetrics &&
-      overallTotalPaid !== undefined &&
-      overallTotals &&
-      certificateSummary &&
-      safeCurrencySummary &&
-      bankAccountData &&
-      creditCardsSummary
-  );
-
-  const isLoading = summaryLoading || anyContextLoading || !hasMinimumData;
-  const error =
-    summaryError ||
-    dataContext.error ||
-    goldContext.error ||
-    mfContext.error ||
-    certContext.error ||
-    currContext.error ||
-    bankContext.error ||
-    creditContext.error ||
-    null;
-
-  const now = new Date();
-  const dateLabel = now.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
-  const monthLabel = now.toLocaleString('default', { month: 'long', year: 'numeric' });
+  const { dateLabel, monthLabel } = useMemo(() => {
+    const now = new Date();
+    return {
+      dateLabel: now.toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+      }),
+      monthLabel: now.toLocaleString('default', { month: 'long', year: 'numeric' }),
+    };
+  }, []);
 
   return {
-    isLoading,
-    error,
+    isLoading: summaryLoading,
+    error: summaryError,
+    refetch,
     user,
     canModify,
     calculations,
@@ -467,4 +442,3 @@ export const useDashboardData = () => {
 };
 
 export default useDashboardData;
-

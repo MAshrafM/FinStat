@@ -109,9 +109,11 @@ describe('UI Phase 6A: PortfolioDashboard Component Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
-    portfolioService.getPortfolioSummary.mockResolvedValue(mockSummary);
+    portfolioService.getPortfolioSummary.mockResolvedValue({
+      ...mockSummary,
+      allocations: mockAllocations,
+    });
     portfolioService.getPortfolioHoldings.mockResolvedValue({ data: mockHoldings, total: 3 });
-    portfolioService.getPortfolioAllocation.mockResolvedValue({ allocations: mockAllocations });
     userService.updateUserProfile.mockResolvedValue({ success: true });
   });
 

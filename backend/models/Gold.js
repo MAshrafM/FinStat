@@ -80,5 +80,6 @@ GoldSchema.index({ user: 1, date: -1 });
 GoldSchema.index({ user: 1, status: 1 });
 GoldSchema.index({ user: 1, deletedAt: 1 });
 GoldSchema.index({ user: 1, deletedAt: 1, date: -1 });
+GoldSchema.index({ user: 1, deletedAt: 1, status: 1 });
 
 module.exports = mongoose.model('Gold', GoldSchema);

@@ -10,7 +10,7 @@ describe('Phase A2-4a: DB Serverless Resilience & Connection Lifecycle Unit Test
 
   beforeEach(() => {
     jest.restoreAllMocks();
-    process.env = { ...originalEnv };
+    process.env = { ...originalEnv, MONGO_URI: 'mongodb://127.0.0.1:27017/finstat_test' };
     delete process.env.VERCEL;
     delete process.env.MONGO_MAX_POOL_SIZE;
     connectDB.resetCache();

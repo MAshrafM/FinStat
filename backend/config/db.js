@@ -111,6 +111,53 @@ const attachConnectionListeners = () => {
   });
 };
 
+const ALLOWED_TEST_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
+/**
+ * Enforces a strict local-only host allowlist whenever NODE_ENV === 'test' (AUDIT-V3 R1a).
+ * Prevents any test suite from accidentally connecting to Atlas (both mongodb+srv:// and
+ * non-SRV mongodb://...mongodb.net) while supporting local single-host and comma-delimited
+ * replica-set URIs (e.g. mongodb://127.0.0.1:27017,127.0.0.1:27018/finstat_test?replicaSet=rs0).
+ */
+const assertSafeTestUri = (uri) => {
+  if (process.env.NODE_ENV !== 'test') return;
+  if (!uri || typeof uri !== 'string') {
+    throw new Error('Refusing to connect in NODE_ENV=test: MongoDB URI is missing or invalid');
+  }
+  if (global.__MONGO_MEMORY_URI__ && uri === global.__MONGO_MEMORY_URI__) {
+    return;
+  }
+  const trimmed = uri.trim();
+  if (/^mongodb\+srv:\/\//i.test(trimmed)) {
+    throw new Error('Refusing to connect to mongodb+srv:// URI in NODE_ENV=test');
+  }
+  const match = trimmed.match(/^mongodb:\/\/(?:[^@/]+@)?([^/?]+)/i);
+  if (!match || !match[1]) {
+    throw new Error('Refusing to connect in NODE_ENV=test: unable to parse MongoDB host list');
+  }
+  const hostEntries = match[1].split(',').map((h) => h.trim()).filter(Boolean);
+  if (hostEntries.length === 0) {
+    throw new Error('Refusing to connect in NODE_ENV=test: empty MongoDB host list');
+  }
+  for (const entry of hostEntries) {
+    let hostname = entry;
+    if (entry.startsWith('[')) {
+      const endBracket = entry.indexOf(']');
+      if (endBracket === -1) {
+        throw new Error(`Refusing to connect in NODE_ENV=test: malformed IPv6 host "${entry}"`);
+      }
+      hostname = entry.slice(1, endBracket);
+    } else {
+      hostname = entry.split(':')[0];
+    }
+    if (!ALLOWED_TEST_HOSTS.has(hostname.toLowerCase())) {
+      throw new Error(
+        `Refusing to connect to non-local MongoDB host "${hostname}" in NODE_ENV=test`
+      );
+    }
+  }
+};
+
 const connectDB = async () => {
   attachConnectionListeners();
 
@@ -128,6 +175,8 @@ const connectDB = async () => {
     const uri =
       process.env.MONGO_URI ||
       (process.env.NODE_ENV === 'test' ? 'mongodb://127.0.0.1:27017/finstat_test' : undefined);
+
+    assertSafeTestUri(uri);
 
     cached.promise = mongoose.connect(uri, opts).then((mongooseInstance) => {
       if (typeof mongoose.connection.getClient === 'function') {
@@ -159,6 +208,7 @@ connectDB.parseSlowQueryThreshold = parseSlowQueryThreshold;
 connectDB.attachConnectionListeners = attachConnectionListeners;
 connectDB.attachSlowQueryTelemetry = attachSlowQueryTelemetry;
 connectDB.IGNORED_MONITORED_COMMANDS = IGNORED_MONITORED_COMMANDS;
+connectDB.assertSafeTestUri = assertSafeTestUri;
 connectDB.resetCache = resetCache;
 connectDB.DRIVER_TIMEOUT_OPTIONS = DRIVER_TIMEOUT_OPTIONS;
 

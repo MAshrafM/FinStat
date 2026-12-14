@@ -17,7 +17,7 @@ import { CreditProvider } from '../context/CreditContext';
 import { Loading } from './ui';
 // Route configuration for better maintainability
 const ROUTE_CONFIG = {
-  basicRoutes: ['/portfolio', '/goals', '/salary-profile', '/paycheck-log', '/expenditures', '/trades', '/real-estate', '/real-estate/new', '/real-estate/edit', '/real-estate/fractional', '/analysis/payroll', '/salary/rules', '/lending', '/reports/tax-summary'],
+  basicRoutes: ['/dashboard', '/summary', '/portfolio', '/goals', '/salary-profile', '/paycheck-log', '/expenditures', '/trades', '/real-estate', '/real-estate/new', '/real-estate/edit', '/real-estate/fractional', '/analysis/payroll', '/salary/rules', '/lending', '/reports/tax-summary'],
   contextRoutes: {
     data: ['/trades/new', '/trades/add', '/trades/edit', '/trade-summary', '/corporate-actions'],
     gold: ['/gold-wallet/summary'],
@@ -26,7 +26,7 @@ const ROUTE_CONFIG = {
     curr: ['/currency'],
     credit: ['/credit-cards']
   },
-  fullDataRoutes: ['/dashboard', '/summary'] // Routes that need all data
+  fullDataRoutes: [] // Dashboard now consumes consolidated GET /api/dashboard/summary directly (AUDIT-V3 W1a U2)
 };
 
 // Helper function to determine required providers

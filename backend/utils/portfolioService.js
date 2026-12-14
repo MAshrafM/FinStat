@@ -20,26 +20,32 @@ const marketPriceService = require('./marketPriceService');
 const { calculateXIRR, calculateROI } = require('./performanceCalculator');
 const { currencyMap } = require('./currencyMapHelper');
 
-// In-memory user portfolio cache (5-minute TTL per user)
+// In-memory user portfolio & holdings cache (5-minute TTL per user) + in-flight coalescer (AUDIT-V3 W1a U3)
 const userPortfolioCache = new Map();
+const userHoldingsCache = new Map();
+const inFlightHoldings = new Map();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 // Phase A2-4b (AUD2-DB-019): Safely execute Mongoose queries with .lean() while remaining compatible with unit test mocks
 const runLean = (query) => (query && typeof query.lean === 'function' ? query.lean() : query);
 
 /**
- * Invalidate portfolio cache for a specific user or all users
+ * Invalidate portfolio & holdings cache for a specific user or all users
  */
 function invalidatePortfolioCache(userId = null) {
   if (userId) {
     const prefix = userId.toString();
-    for (const key of userPortfolioCache.keys()) {
-      if (key === prefix || key.startsWith(`${prefix}_`)) {
-        userPortfolioCache.delete(key);
+    for (const map of [userPortfolioCache, userHoldingsCache, inFlightHoldings]) {
+      for (const key of map.keys()) {
+        if (key === prefix || key.startsWith(`${prefix}_`)) {
+          map.delete(key);
+        }
       }
     }
   } else {
     userPortfolioCache.clear();
+    userHoldingsCache.clear();
+    inFlightHoldings.clear();
   }
 }
 
@@ -54,16 +60,59 @@ function getNormalizedCurrencyCode(name) {
 
 /**
  * Gathers and normalizes all open holdings across all asset classes for a user.
+ * Uses bounded parallel DB batches, parallel fund price fetches, and in-flight coalescing (AUDIT-V3 W1a U3).
  */
 async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasisMethod: methodOverride = null } = {}) {
+  const cacheKey = `${effectiveUserId.toString()}_${methodOverride || 'default'}`;
+  const isTestEnv = process.env.NODE_ENV === 'test';
+
+  if (!forceRefresh && !isTestEnv) {
+    const cached = userHoldingsCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+      return cached.data;
+    }
+    if (inFlightHoldings.has(cacheKey)) {
+      return inFlightHoldings.get(cacheKey);
+    }
+  }
+
+  const workPromise = computeAllHoldings(effectiveUserId, { forceRefresh, costBasisMethod: methodOverride });
+  if (!forceRefresh && !isTestEnv) {
+    inFlightHoldings.set(cacheKey, workPromise);
+  }
+
+  try {
+    const result = await workPromise;
+    if (!isTestEnv) {
+      userHoldingsCache.set(cacheKey, { data: result, timestamp: Date.now() });
+    }
+    return result;
+  } finally {
+    inFlightHoldings.delete(cacheKey);
+  }
+}
+
+async function computeAllHoldings(effectiveUserId, { forceRefresh = false, costBasisMethod: methodOverride = null } = {}) {
   const userObjectId = new mongoose.Types.ObjectId(effectiveUserId);
   const holdings = [];
 
-  // Fetch prices in parallel using marketPriceService
-  const [stockPricesRes, goldPricesRes, currencyRatesRes] = await Promise.all([
+  // Bounded Batch 1: Market prices + Stock/MF/User DB reads in parallel (respects Vercel maxPoolSize: 5)
+  const [
+    stockPricesRes,
+    goldPricesRes,
+    currencyRatesRes,
+    userDoc,
+    corporateActions,
+    rawTrades,
+    rawMfTrades,
+  ] = await Promise.all([
     marketPriceService.getStockPrices({ forceRefresh }),
     marketPriceService.getGoldPrices({ forceRefresh }),
     marketPriceService.getCurrencyRates({ forceRefresh }),
+    runLean(User.findById(userObjectId).select('costBasisMethod')),
+    runLean(CorporateAction.find({ user: userObjectId, deletedAt: null })),
+    runLean(Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 })),
+    runLean(MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 })),
   ]);
 
   const rawStockList = Array.isArray(stockPricesRes.data)
@@ -82,18 +131,13 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
       }, {})
     : {};
 
-
   const goldPrices = goldPricesRes.data || { '24': 0, '21': 0, '18': 0 };
   const currencyRates = Array.isArray(currencyRatesRes.data) ? currencyRatesRes.data : [];
 
   // ----------------------------------------------------
   // 1. STOCKS (Equities) - with Cost-Basis & Corporate Actions Engine
   // ----------------------------------------------------
-  const userDoc = await runLean(User.findById(userObjectId).select('costBasisMethod'));
   const costBasisMethod = methodOverride || userDoc?.costBasisMethod || 'average';
-
-  const corporateActions = await runLean(CorporateAction.find({ user: userObjectId, deletedAt: null }));
-  const rawTrades = await runLean(Trade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const adjustedTrades = typeof applyCorporateActions === 'function'
     ? applyCorporateActions(rawTrades, corporateActions)
     : rawTrades;
@@ -154,11 +198,10 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
   }
 
   // ----------------------------------------------------
-  // 2. MUTUAL FUNDS (AUD2-FUNC-006: Cost-Basis Engine Parity)
+  // 2. MUTUAL FUNDS (AUD2-FUNC-006: Cost-Basis Engine Parity + Parallel Fund Prices)
   // ----------------------------------------------------
-  const rawMfTrades = await runLean(MutualFundTrade.find({ user: userObjectId, deletedAt: null }).sort({ date: 1, createdAt: 1 }));
   const mfGroupMap = new Map();
-  for (const t of rawMfTrades) {
+  for (const t of rawMfTrades || []) {
     if (!t.code) continue;
     if (!mfGroupMap.has(t.code)) {
       mfGroupMap.set(t.code, { code: t.code, name: t.name, trades: [] });
@@ -174,10 +217,23 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
     });
   }
 
+  const activeMfEntries = [];
   for (const group of mfGroupMap.values()) {
     const costResult = calculateCostBasis(group.trades, costBasisMethod);
-    if (costResult.currentShares <= 0) continue;
+    if (costResult.currentShares > 0) {
+      activeMfEntries.push({ group, costResult });
+    }
+  }
 
+  const mfPriceResults = await Promise.all(
+    activeMfEntries.map(({ group }) =>
+      marketPriceService.getFundPrice(group.name, { forceRefresh })
+    )
+  );
+
+  for (let i = 0; i < activeMfEntries.length; i++) {
+    const { group, costResult } = activeMfEntries[i];
+    const fundPriceRes = mfPriceResults[i];
     const fundName = group.name;
     const code = group.code;
     const units = costResult.currentShares;
@@ -187,8 +243,7 @@ async function getAllHoldings(effectiveUserId, { forceRefresh = false, costBasis
     let currentPrice = 0;
     let priceStatus = 'stale';
 
-    const fundPriceRes = await marketPriceService.getFundPrice(fundName, { forceRefresh });
-    if (fundPriceRes.data && Array.isArray(fundPriceRes.data.rows)) {
+    if (fundPriceRes?.data && Array.isArray(fundPriceRes.data.rows)) {
       const fundRow = fundPriceRes.data.rows.find((f) => f.name === fundName);
       if (fundRow && fundRow.price > 0) {
         currentPrice = fundRow.price;
@@ -972,15 +1027,16 @@ async function getPortfolioSummary(effectiveUserId, { forceRefresh = false, cost
     return { ...cached.data, isCached: true };
   }
 
-  const holdings = await getAllHoldings(effectiveUserId, { forceRefresh, costBasisMethod });
-  const realizedPnL = await getRealizedPnL(effectiveUserId, { costBasisMethod });
-  const stockTopUps = await getStockNetTopUps(effectiveUserId);
+  const [holdings, realizedPnL, stockTopUps, netBrokerCash] = await Promise.all([
+    getAllHoldings(effectiveUserId, { forceRefresh, costBasisMethod }),
+    getRealizedPnL(effectiveUserId, { costBasisMethod }),
+    getStockNetTopUps(effectiveUserId),
+    getNetBrokerCash(effectiveUserId),
+  ]);
   const allocationData = calculateAssetAllocation(holdings, { stockTopUps });
 
   const totalInvested = allocationData.totalInvested;
   const totalCurrentValue = allocationData.totalCurrentValue;
-
-  const netBrokerCash = await getNetBrokerCash(effectiveUserId);
 
   // AUD2-FUNC-007: Exclude salary Bank/Cash/Prepaid (assetType === 'Cash') from XIRR/ROI terminal value
   const investedHoldings = holdings.filter((h) => h.assetType !== 'Cash');
@@ -988,16 +1044,16 @@ async function getPortfolioSummary(effectiveUserId, { forceRefresh = false, cost
   const investedTerminalValue = investedAllocation.totalCurrentValue + netBrokerCash;
 
   const roiData = calculateROI(investedAllocation.totalInvested, investedAllocation.totalCurrentValue, realizedPnL);
-  const cashFlows = await getPortfolioCashFlows(effectiveUserId, investedTerminalValue);
-  const xirrData = calculateXIRR(cashFlows);
-
-  // AUD2-FUNC-002: Compute canonical Net Worth and record shadow comparison when flag is false
   const netWorthService = require('../services/netWorthService');
-  const canonicalData = await netWorthService.computeCanonicalNetWorth(effectiveUserId, {
-    forceRefresh,
-    holdings,
-    netBrokerCash,
-  });
+  const [cashFlows, canonicalData] = await Promise.all([
+    getPortfolioCashFlows(effectiveUserId, investedTerminalValue),
+    netWorthService.computeCanonicalNetWorth(effectiveUserId, {
+      forceRefresh,
+      holdings,
+      netBrokerCash,
+    }),
+  ]);
+  const xirrData = calculateXIRR(cashFlows);
   const legacyNetWorth = Number((totalCurrentValue + netBrokerCash).toFixed(2));
   const useCanonical = netWorthService.isCanonicalNetWorthEnabled();
   if (!useCanonical) {
@@ -1018,6 +1074,7 @@ async function getPortfolioSummary(effectiveUserId, { forceRefresh = false, cost
     netBrokerCash,
     netWorth: useCanonical ? canonicalData.netWorth : legacyNetWorth,
     canonicalNetWorth: canonicalData.netWorth,
+    canonicalNetWorthDetails: canonicalData,
     unrealizedPnL: roiData.unrealizedPnL,
     realizedPnL,
     totalPnL: roiData.totalGain,

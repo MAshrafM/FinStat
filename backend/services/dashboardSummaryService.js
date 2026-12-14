@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const CreditCard = require('../models/CreditCard');
 const Certificate = require('../models/Certificate');
 const Currency = require('../models/Currency');
+const RealEstate = require('../models/RealEstate');
 const { computeCanonicalNetWorth } = require('./netWorthService');
 const { computeAllCardSummaries } = require('./creditCardService');
 const { getSummaryAggregate } = require('./lendingService');
@@ -39,15 +40,14 @@ async function getDashboardSummary(userId, now = new Date()) {
   const currentMonth = now.getUTCMonth() + 1;
 
   const [
-    netWorth,
     portfolio,
     cards,
     budgets,
     lending,
     certificates,
     currencies,
+    realEstates,
   ] = await Promise.all([
-    computeCanonicalNetWorth(userObjectId),
     portfolioService.getPortfolioSummary(userId),
     CreditCard.find({ user: userObjectId, deletedAt: null }).lean(),
     calculateAllBudgetsProgress(userObjectId, {
@@ -57,12 +57,18 @@ async function getDashboardSummary(userId, now = new Date()) {
     }),
     getSummaryAggregate(userObjectId),
     Certificate.find({ user: userObjectId, deletedAt: null })
-      .select('amount status startDate maturityDate period')
+      .select('amount interest period status startDate maturityDate')
       .lean(),
     Currency.find({ user: userObjectId, deletedAt: null })
       .select('amount price currentRate purchaseRate currentValueInPiastres priceInPiastres')
       .lean(),
+    RealEstate.find({ user: userObjectId, deletedAt: null, status: 'Owned' })
+      .select('name type location purchasePrice currentValuation status')
+      .lean(),
   ]);
+
+  // Reuse canonicalNetWorthDetails computed inside getPortfolioSummary when present (0 duplicate scans)
+  const netWorth = portfolio?.canonicalNetWorthDetails || (await computeCanonicalNetWorth(userObjectId));
 
   // Batched credit card summary (O(1) query via computeAllCardSummaries)
   let creditCards = {
@@ -92,6 +98,16 @@ async function getDashboardSummary(userId, now = new Date()) {
   const totalCertValue = Number(
     activeCerts.reduce((sum, c) => sum + (Number(c.amount) || 0), 0).toFixed(2)
   );
+  const totalCertExpectedReturns = Number(
+    activeCerts
+      .reduce((sum, c) => {
+        const amt = Number(c.amount) || 0;
+        const rate = Number(c.interest) || 0;
+        const years = (Number(c.period) || 12) / 12;
+        return sum + amt + amt * (rate / 100) * years;
+      }, 0)
+      .toFixed(2)
+  );
 
   let totalForexValue = 0;
   let totalForexCost = 0;
@@ -108,10 +124,49 @@ async function getDashboardSummary(userId, now = new Date()) {
 
   const savingsForex = {
     totalCertValue,
+    totalCertExpectedReturns,
     activeCertCount: activeCerts.length,
     totalForexValue: Number(totalForexValue.toFixed(2)),
     totalForexGainLoss: Number((totalForexValue - totalForexCost).toFixed(2)),
     forexHoldingCount: currencies.length,
+  };
+
+  // Consolidated per-asset breakdown derived from portfolio.allocations (eliminates 7 legacy contexts)
+  const allocList = Array.isArray(portfolio?.allocations) ? portfolio.allocations : [];
+  const findAlloc = (assetType) => allocList.find((a) => a.assetType === assetType) || {};
+  const stockAlloc = findAlloc('Stock');
+  const mfAlloc = findAlloc('Mutual Fund');
+  const goldAlloc = findAlloc('Gold');
+  const certAlloc = findAlloc('Certificate');
+  const currAlloc = findAlloc('Currency');
+  const reAlloc = findAlloc('Real Estate');
+
+  const assetBreakdown = {
+    stocks: {
+      invested: Number(stockAlloc.invested || 0),
+      current: Number(stockAlloc.current || 0),
+    },
+    mutualFunds: {
+      invested: Number(mfAlloc.invested || 0),
+      current: Number(mfAlloc.current || 0),
+    },
+    gold: {
+      invested: Number(goldAlloc.invested || 0),
+      current: Number(goldAlloc.current || 0),
+    },
+    certificates: {
+      invested: Number(certAlloc.invested || totalCertValue),
+      current: Number(certAlloc.current || totalCertValue),
+      expectedReturns: totalCertExpectedReturns,
+    },
+    currency: {
+      invested: Number(currAlloc.invested || totalForexCost.toFixed(2)),
+      current: Number(currAlloc.current || totalForexValue.toFixed(2)),
+    },
+    realEstate: {
+      invested: Number(reAlloc.invested || 0),
+      current: Number(reAlloc.current || 0),
+    },
   };
 
   return {
@@ -122,6 +177,8 @@ async function getDashboardSummary(userId, now = new Date()) {
     budgets,
     lending,
     savingsForex,
+    realEstates,
+    assetBreakdown,
   };
 }
 
