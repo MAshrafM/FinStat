@@ -208,6 +208,9 @@ const resolveLiquidBalanceInPiastres = (doc, key) => {
   if (hasEgp && hasPiastres) {
     const expectedPiastres = toPiastres(Number(rawEgp));
     const actualPiastres = Math.round(Number(rawPiastres));
+    if (expectedPiastres === 0 && actualPiastres !== 0) {
+      return actualPiastres;
+    }
     if (Math.abs(actualPiastres - expectedPiastres) <= 1) {
       return actualPiastres;
     }
