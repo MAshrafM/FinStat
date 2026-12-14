@@ -66,7 +66,7 @@ async function saveToCache(key, data, source = 'live', ttl = DEFAULT_TTL_MS, fet
 /**
  * Fetch fallback from MongoDB or last known memory cache
  */
-async function getDurableFallback(key) {
+async function getDurableFallback(key, prefetchedDoc = undefined) {
   // 1. Check if we have an expired memory cache
   const expiredMemory = memoryCache.get(key);
   if (expiredMemory && expiredMemory.data) {
@@ -81,22 +81,23 @@ async function getDurableFallback(key) {
     };
   }
 
-  // 2. Check MongoDB collection
+  // 2. Check MongoDB collection (reusing prefetchedDoc from cold-start check when available)
   try {
-    if (MarketPriceCache && MarketPriceCache.findOne) {
-      const doc = await MarketPriceCache.findOne({ key });
-      if (doc && doc.data) {
-        const ts = doc.updatedAt ? new Date(doc.updatedAt).getTime() : Date.now();
-        return {
-          data: doc.data,
-          isLive: false,
-          isStale: true,
-          priceStatus: 'stale',
-          priceTimestamp: ts,
-          source: 'mongodb-cache',
-          timestamp: ts,
-        };
-      }
+    let doc = prefetchedDoc;
+    if (doc === undefined && MarketPriceCache && MarketPriceCache.findOne) {
+      doc = await MarketPriceCache.findOne({ key });
+    }
+    if (doc && doc.data) {
+      const ts = doc.updatedAt ? new Date(doc.updatedAt).getTime() : Date.now();
+      return {
+        data: doc.data,
+        isLive: false,
+        isStale: true,
+        priceStatus: 'stale',
+        priceTimestamp: ts,
+        source: 'mongodb-cache',
+        timestamp: ts,
+      };
     }
   } catch (_err) {
     // DB not reachable
@@ -123,6 +124,7 @@ async function runCoalescedFetch(
     throw err;
   }
 
+  let prefetchedDbDoc;
   if (!forceRefresh) {
     const mem = getFromMemory(cacheKey);
     if (mem) return mem;
@@ -130,13 +132,13 @@ async function runCoalescedFetch(
     // Cold-start MongoDB fresh-window check (< DEFAULT_TTL_MS)
     try {
       if (MarketPriceCache && MarketPriceCache.findOne) {
-        const doc = await MarketPriceCache.findOne({ key: cacheKey });
-        if (doc && doc.data && doc.updatedAt) {
-          const ts = new Date(doc.updatedAt).getTime();
+        prefetchedDbDoc = await MarketPriceCache.findOne({ key: cacheKey });
+        if (prefetchedDbDoc && prefetchedDbDoc.data && prefetchedDbDoc.updatedAt) {
+          const ts = new Date(prefetchedDbDoc.updatedAt).getTime();
           if (Date.now() - ts < DEFAULT_TTL_MS) {
-            memoryCache.set(cacheKey, { data: doc.data, timestamp: ts, ttl: DEFAULT_TTL_MS, source: doc.source || 'mongodb-fresh' });
+            memoryCache.set(cacheKey, { data: prefetchedDbDoc.data, timestamp: ts, ttl: DEFAULT_TTL_MS, source: prefetchedDbDoc.source || 'mongodb-fresh' });
             return {
-              data: doc.data,
+              data: prefetchedDbDoc.data,
               isLive: true,
               isStale: false,
               priceStatus: 'fresh',
@@ -184,7 +186,7 @@ async function runCoalescedFetch(
         }
       }
 
-      const fallback = await getDurableFallback(cacheKey);
+      const fallback = await getDurableFallback(cacheKey, prefetchedDbDoc);
       if (fallback) return fallback;
       const now = Date.now();
       return {
@@ -397,23 +399,25 @@ async function getGoldPrices({ forceRefresh = false, signal = null, deadlineMs =
 
       // Tier 2: Global Gold Spot (XAU/USD) + Live Currency Exchange Rate
       try {
-        const [spotRes, cibRes] = await Promise.all([
-          axios.get('https://api.gold-api.com/price/XAU', {
-            headers: HTTP_HEADERS,
-            timeout: Math.min(1800, getRemainingMs()),
-            signal: upstreamSignal,
-          }),
-          getCurrencyRates({ forceRefresh: false, deadlineMs: Math.min(1500, getRemainingMs()) }).catch(() => ({ data: [] })),
-        ]);
+        const spotRes = await axios.get('https://api.gold-api.com/price/XAU', {
+          headers: HTTP_HEADERS,
+          timeout: Math.min(1800, getRemainingMs()),
+          signal: upstreamSignal,
+        });
         const spotUsd = spotRes.data && Number(spotRes.data.price);
         if (spotUsd && spotUsd > 0) {
           let usdRate = 53.8;
-          const rates = cibRes.data && (cibRes.data.rates || cibRes.data);
-          if (Array.isArray(rates)) {
-            const usdObj = rates.find((r) => (r.currencyID || r.currencyCode) === 'USD');
-            if (usdObj && (usdObj.sellRate || usdObj.buyRate)) {
-              usdRate = Number(usdObj.sellRate || usdObj.buyRate);
+          try {
+            const cibRes = await getCurrencyRates({ forceRefresh: false, deadlineMs: Math.min(1500, getRemainingMs()) });
+            const rates = cibRes.data && (cibRes.data.rates || cibRes.data);
+            if (Array.isArray(rates)) {
+              const usdObj = rates.find((r) => (r.currencyID || r.currencyCode) === 'USD');
+              if (usdObj && (usdObj.sellRate || usdObj.buyRate)) {
+                usdRate = Number(usdObj.sellRate || usdObj.buyRate);
+              }
             }
+          } catch (_cibErr) {
+            // Fall back to default usdRate
           }
           const price24 = Math.round((spotUsd / 31.1034768) * usdRate * 100) / 100;
           const price21 = Math.round(price24 * (21 / 24) * 100) / 100;
@@ -446,7 +450,29 @@ async function getGoldPrices({ forceRefresh = false, signal = null, deadlineMs =
           }
         }
       } catch (_err) {
-        // Fall through
+        if (upstreamSignal.aborted) return null;
+      }
+
+      // Tier 3b: DahabMasr (Legacy)
+      try {
+        const response = await axios.get('https://dahabmasr.com/api/price/fetch', {
+          headers: { ...HTTP_HEADERS, Referer: 'https://dahabmasr.com/' },
+          timeout: Math.min(1200, getRemainingMs()),
+          signal: upstreamSignal,
+        });
+        if (Array.isArray(response.data) && response.data.length > 0) {
+          const data = response.data[0];
+          const pricePerGram = {
+            '24': Number(data.LocalSellPrice24 || data.Sell24 || 0),
+            '21': Number(data.Sell || data.Sell21 || 0),
+            '18': Number(data.LocalSellPrice18 || data.Sell18 || 0),
+          };
+          if (pricePerGram['24'] > 0 || pricePerGram['21'] > 0) {
+            return { data: pricePerGram, isLive: true, isStale: false, source: 'dahabmasr-live', timestamp: Date.now() };
+          }
+        }
+      } catch (_err) {
+        // Fall through to durable fallback
       }
 
       return null;
