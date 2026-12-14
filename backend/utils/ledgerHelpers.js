@@ -182,10 +182,40 @@ const calculatePreviousBalance = async (userId, date, excludeId = null, session 
     bank,
     cash,
     prepaid,
-    bankInPiastres: prevDoc.runningBalancesInPiastres?.bank ?? toPiastres(bank),
-    cashInPiastres: prevDoc.runningBalancesInPiastres?.cash ?? toPiastres(cash),
-    prepaidInPiastres: prevDoc.runningBalancesInPiastres?.prepaid ?? toPiastres(prepaid),
+    bankInPiastres: resolveLiquidBalanceInPiastres(prevDoc, 'bank'),
+    cashInPiastres: resolveLiquidBalanceInPiastres(prevDoc, 'cash'),
+    prepaidInPiastres: resolveLiquidBalanceInPiastres(prevDoc, 'prepaid'),
   };
+};
+
+/**
+ * Resolves a liquid bucket running balance in integer piastres safely.
+ * Prefers `runningBalancesInPiastres[key]` when in sync with decimal `runningBalances[key]`
+ * (<= 1 piastre tolerance), and falls back to `toPiastres(runningBalances[key] ?? doc[key])`
+ * when legacy Mongoose default-0 drift caused `runningBalancesInPiastres` to diverge.
+ *
+ * @param {Object|null} doc
+ * @param {'bank'|'cash'|'prepaid'} key
+ * @returns {number}
+ */
+const resolveLiquidBalanceInPiastres = (doc, key) => {
+  if (!doc) return 0;
+  const rawEgp = doc.runningBalances?.[key] ?? doc[key];
+  const hasEgp = rawEgp !== undefined && rawEgp !== null && Number.isFinite(Number(rawEgp));
+  const rawPiastres = doc.runningBalancesInPiastres?.[key];
+  const hasPiastres = rawPiastres !== undefined && rawPiastres !== null && Number.isFinite(Number(rawPiastres));
+
+  if (hasEgp && hasPiastres) {
+    const expectedPiastres = toPiastres(Number(rawEgp));
+    const actualPiastres = Math.round(Number(rawPiastres));
+    if (Math.abs(actualPiastres - expectedPiastres) <= 1) {
+      return actualPiastres;
+    }
+    return expectedPiastres;
+  }
+  if (hasPiastres) return Math.round(Number(rawPiastres));
+  if (hasEgp) return toPiastres(Number(rawEgp));
+  return 0;
 };
 
 /**
@@ -374,6 +404,7 @@ module.exports = {
   calculateSignedDelta,
   calculateSignedDeltas,
   calculatePreviousBalance,
+  resolveLiquidBalanceInPiastres,
   propagateBalanceChange,
   propagateBalanceChanges,
   acquireUserLedgerLock,

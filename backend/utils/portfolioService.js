@@ -16,6 +16,7 @@ const { calculateCostBasis } = require('./costBasisEngine');
 const { applyCorporateActions } = require('./corporateActionEngine');
 const { to24kEquivalentGrams } = require('./goldStandardizer');
 const { fromPiastres } = require('./currencyUtils');
+const { resolveLiquidBalanceInPiastres } = require('./ledgerHelpers');
 const marketPriceService = require('./marketPriceService');
 const { calculateXIRR, calculateROI } = require('./performanceCalculator');
 const { currencyMap } = require('./currencyMapHelper');
@@ -534,13 +535,7 @@ async function computeAllHoldings(effectiveUserId, { forceRefresh = false, costB
   // ----------------------------------------------------
   const latestExpenditure = await runLean(Expenditure.findOne({ user: userObjectId, deletedAt: null }).sort({ date: -1, _id: -1 }));
   if (latestExpenditure) {
-    const readLiquidEgp = (key) => {
-      const piastres = latestExpenditure.runningBalancesInPiastres?.[key];
-      if (piastres !== undefined && piastres !== null && piastres !== 0) {
-        return fromPiastres(piastres);
-      }
-      return Number(latestExpenditure.runningBalances?.[key] ?? latestExpenditure[key] ?? 0);
-    };
+    const readLiquidEgp = (key) => fromPiastres(resolveLiquidBalanceInPiastres(latestExpenditure, key));
     const liquidBank = readLiquidEgp('bank');
     const liquidCash = readLiquidEgp('cash');
     const liquidPrepaid = readLiquidEgp('prepaid');

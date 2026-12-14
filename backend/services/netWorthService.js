@@ -5,6 +5,7 @@ const CardTransaction = require('../models/CardTransaction');
 const NetWorthShadowMetric = require('../models/NetWorthShadowMetric');
 const lendingService = require('./lendingService');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
+const { resolveLiquidBalanceInPiastres } = require('../utils/ledgerHelpers');
 const { logger } = require('../utils/logger');
 
 /**
@@ -98,22 +99,10 @@ async function computeCanonicalNetWorth(
       ]).catch(() => []),
     ]);
 
-  // 1. Liquid cash balances (preserve negative/overdraft balances)
-  const liquidBankInPiastres = latestExpenditure
-    ? (latestExpenditure.runningBalancesInPiastres?.bank !== undefined
-        ? Number(latestExpenditure.runningBalancesInPiastres.bank) || 0
-        : toPiastres(latestExpenditure.runningBalances?.bank ?? latestExpenditure.bank ?? 0))
-    : 0;
-  const liquidCashInPiastres = latestExpenditure
-    ? (latestExpenditure.runningBalancesInPiastres?.cash !== undefined
-        ? Number(latestExpenditure.runningBalancesInPiastres.cash) || 0
-        : toPiastres(latestExpenditure.runningBalances?.cash ?? latestExpenditure.cash ?? 0))
-    : 0;
-  const liquidPrepaidInPiastres = latestExpenditure
-    ? (latestExpenditure.runningBalancesInPiastres?.prepaid !== undefined
-        ? Number(latestExpenditure.runningBalancesInPiastres.prepaid) || 0
-        : toPiastres(latestExpenditure.runningBalances?.prepaid ?? latestExpenditure.prepaid ?? 0))
-    : 0;
+  // 1. Liquid cash balances (preserve negative/overdraft balances; guard against legacy default-0 piastre drift)
+  const liquidBankInPiastres = resolveLiquidBalanceInPiastres(latestExpenditure, 'bank');
+  const liquidCashInPiastres = resolveLiquidBalanceInPiastres(latestExpenditure, 'cash');
+  const liquidPrepaidInPiastres = resolveLiquidBalanceInPiastres(latestExpenditure, 'prepaid');
 
   const brokerCashInPiastres = toPiastres(resolvedBrokerCash);
   const totalLiquidAssetsInPiastres =
