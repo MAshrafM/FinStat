@@ -284,7 +284,7 @@ const RecurringBills = () => {
       {/* Bills Table Container */}
       <div className="table-container recurring-bills-table-wrapper fs-table-container">
         {isLoading ? (
-          <Loading variant="table" message="Loading recurring bills..." />
+          <Loading variant="table" text="Loading recurring bills..." />
         ) : bills.length === 0 ? (
           <div data-testid="empty-bills-state">
             <EmptyState

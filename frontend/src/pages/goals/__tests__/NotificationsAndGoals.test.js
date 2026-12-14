@@ -208,4 +208,47 @@ describe('Phase A2-8c-2: NotificationBell & GoalsPage (R2, R4, NFR2, NFR3)', () 
     expect(screen.queryByTestId('contribute-btn-g1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('delete-goal-g1')).not.toBeInTheDocument();
   });
+
+  test('[W1b T2-2] GoalsPage gates delete behind ConfirmModal (cancel = 0 calls, confirm = 1 call)', async () => {
+    goalService.getGoals.mockResolvedValue({
+      goals: [
+        {
+          _id: 'g1',
+          name: 'Emergency Fund',
+          category: 'Emergency Fund',
+          targetAmount: 100000,
+          currentAmount: 40000,
+          progressPct: 40,
+          status: 'active',
+        },
+      ],
+      summary: { totalTarget: 100000, totalSaved: 40000, activeCount: 1, completedCount: 0 },
+    });
+    goalService.deleteGoal.mockResolvedValue({ success: true });
+
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('goal-card-g1')).toBeInTheDocument();
+
+    // First click opens ConfirmModal without deleting
+    fireEvent.click(screen.getByTestId('delete-goal-g1'));
+    expect(goalService.deleteGoal).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Cancel closes modal with 0 delete calls
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+    expect(goalService.deleteGoal).not.toHaveBeenCalled();
+
+    // Re-open and confirm -> calls deleteGoal once
+    fireEvent.click(screen.getByTestId('delete-goal-g1'));
+    fireEvent.click(screen.getByRole('button', { name: /^Delete Goal$/i }));
+    await waitFor(() => {
+      expect(goalService.deleteGoal).toHaveBeenCalledTimes(1);
+    });
+    expect(goalService.deleteGoal).toHaveBeenCalledWith('g1');
+  });
 });

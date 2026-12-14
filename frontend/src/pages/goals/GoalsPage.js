@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Target, Plus, Trash2, CheckCircle2, Calendar, TrendingUp } from 'lucide-react';
 import goalService from '../../services/goalService';
 import ProtectedAction from '../../components/common/ProtectedAction';
+import ConfirmModal from '../../components/common/ConfirmModal';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
 import { formatCurrency } from '../../utils/formatters';
 import './GoalsPage.css';
@@ -47,6 +48,8 @@ const GoalsPage = () => {
   // Inline contribution state keyed by goal ID
   const [contributeGoalId, setContributeGoalId] = useState(null);
   const [contributeAmount, setContributeAmount] = useState('');
+  const [pendingDeleteGoal, setPendingDeleteGoal] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const createGuard = useSubmitGuard();
   const contributeGuard = useSubmitGuard();
@@ -131,13 +134,18 @@ const GoalsPage = () => {
     }
   };
 
-  const handleDeleteGoal = async (goalId) => {
+  const handleDeleteGoal = async () => {
+    if (!pendingDeleteGoal) return;
     setError('');
+    setIsDeleting(true);
     try {
-      await goalService.deleteGoal(goalId);
+      await goalService.deleteGoal(pendingDeleteGoal._id);
+      setPendingDeleteGoal(null);
       await loadGoals();
     } catch (err) {
       setError(err?.message || 'Failed to delete financial goal');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -427,7 +435,7 @@ const GoalsPage = () => {
                         className="fs-btn fs-btn-secondary goals-delete-btn negative"
                         data-testid={`delete-goal-${goal._id}`}
                         aria-label={`Delete goal ${goal.name}`}
-                        onClick={() => handleDeleteGoal(goal._id)}
+                        onClick={() => setPendingDeleteGoal(goal)}
                       >
                         <Trash2 size={14} aria-hidden="true" />
                         <span>Delete</span>
@@ -440,6 +448,21 @@ const GoalsPage = () => {
           })}
         </section>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteGoal)}
+        title="Delete Financial Goal"
+        message={
+          pendingDeleteGoal
+            ? `Are you sure you want to delete "${pendingDeleteGoal.name}"? This action cannot be undone.`
+            : ''
+        }
+        confirmText="Delete Goal"
+        variant="danger"
+        isLoading={isDeleting}
+        onConfirm={handleDeleteGoal}
+        onCancel={() => setPendingDeleteGoal(null)}
+      />
     </main>
   );
 };

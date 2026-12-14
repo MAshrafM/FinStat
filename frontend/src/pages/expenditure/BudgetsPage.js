@@ -335,7 +335,7 @@ const BudgetsPage = () => {
         </div>
 
         {isLoading ? (
-          <Loading variant="card" message="Loading budget progress..." />
+          <Loading variant="card" text="Loading budget progress..." />
         ) : budgetsProgress.length === 0 ? (
           <EmptyState
             icon={<FaChartPie />}
@@ -481,7 +481,7 @@ const BudgetsPage = () => {
           </div>
 
           {isLoadingPrev ? (
-            <Loading variant="table" message="Loading previous month final outcome..." />
+            <Loading variant="table" text="Loading previous month final outcome..." />
           ) : prevBudgetsProgress.length === 0 ? (
             <EmptyState
               icon={<FaHistory />}

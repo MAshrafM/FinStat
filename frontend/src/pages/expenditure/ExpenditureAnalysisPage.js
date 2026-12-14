@@ -833,7 +833,7 @@ const ExpenditureAnalysisPage = () => {
 
       {isLoading && (
         <div className="analysis-loading-overlay">
-          <Loading variant="card" message="Loading expenditure analysis..." />
+          <Loading variant="card" text="Loading expenditure analysis..." />
         </div>
       )}
     </div>

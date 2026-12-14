@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Trash2, CheckCircle2 } from 'lucide-react';
 import fractionalService from '../../../services/fractionalRealEstateService';
 import ProtectedAction from '../../../components/common/ProtectedAction';
+import ConfirmModal from '../../../components/common/ConfirmModal';
 import { useSubmitGuard } from '../../../hooks/useSubmitGuard';
 import { formatCurrency } from '../../../utils/formatters';
 import './Fractional.css';
@@ -23,6 +24,8 @@ const FractionalDetailPage = () => {
   const [property, setProperty] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Rental form state (SAFE only)
   const [rentalDate, setRentalDate] = useState(todayIso());
@@ -135,11 +138,15 @@ const FractionalDetailPage = () => {
 
   const handleDeletePosition = async () => {
     setError('');
+    setIsDeleting(true);
     try {
       await fractionalService.deleteFractionalProperty(id);
+      setShowDeleteConfirm(false);
       navigate('/real-estate?tab=fractional');
     } catch (err) {
       setError(err?.message || 'Failed to delete fractional position');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -176,7 +183,7 @@ const FractionalDetailPage = () => {
           <button
             type="button"
             className="fractional-secondary-btn negative"
-            onClick={handleDeletePosition}
+            onClick={() => setShowDeleteConfirm(true)}
             data-testid="delete-fractional-btn"
           >
             <Trash2 size={14} aria-hidden="true" /> Delete Position
@@ -450,6 +457,17 @@ const FractionalDetailPage = () => {
           </ProtectedAction>
         </section>
       )}
+
+      <ConfirmModal
+        isOpen={showDeleteConfirm}
+        title="Delete Fractional Position"
+        message={`Are you sure you want to delete "${property.propertyName}"? Any linked cash-ledger entries will also be reversed.`}
+        confirmText="Delete Position"
+        variant="danger"
+        isLoading={isDeleting}
+        onConfirm={handleDeletePosition}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </main>
   );
 };
