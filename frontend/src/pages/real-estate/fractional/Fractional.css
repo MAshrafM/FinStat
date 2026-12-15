@@ -322,6 +322,69 @@
   align-items: end;
 }
 
+[data-fs-theme] .fractional-field-hint {
+  font-size: 0.72rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fractional-subsection-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--fs-text-2);
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--fs-border);
+}
+
+[data-fs-theme] .fractional-preview-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.65rem 0.85rem;
+  background-color: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  font-size: 0.82rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fractional-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+[data-fs-theme] .fractional-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+[data-fs-theme] .fractional-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--fs-border);
+  font-size: 0.86rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fractional-info-row:last-child {
+  border-bottom: 0;
+}
+
+[data-fs-theme] .fractional-info-highlight {
+  background-color: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-md);
+  margin-top: 0.25rem;
+  padding: 0.6rem 0.75rem;
+  color: var(--fs-text);
+  font-weight: 600;
+}
+
 @media (max-width: 768px) {
   [data-fs-theme] .fractional-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

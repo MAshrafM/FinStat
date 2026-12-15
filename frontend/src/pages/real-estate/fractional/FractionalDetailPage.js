@@ -1,10 +1,11 @@
 // frontend/src/pages/real-estate/fractional/FractionalDetailPage.js
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Trash2, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Trash2, CheckCircle2, Pencil } from 'lucide-react';
 import fractionalService from '../../../services/fractionalRealEstateService';
 import ProtectedAction from '../../../components/common/ProtectedAction';
 import ConfirmModal from '../../../components/common/ConfirmModal';
+import FractionalFormModal from './FractionalFormModal';
 import { Loading } from '../../../components/ui';
 import { useSubmitGuard } from '../../../hooks/useSubmitGuard';
 import { formatCurrency } from '../../../utils/formatters';
@@ -32,6 +33,7 @@ const FractionalDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Rental form state (SAFE only)
@@ -144,6 +146,13 @@ const FractionalDetailPage = () => {
     }
   };
 
+  const handleUpdatePosition = async (payload) => {
+    setError('');
+    await fractionalService.updateFractionalProperty(id, payload);
+    emitToast('Fractional position updated');
+    await loadProperty();
+  };
+
   const handleDeletePosition = async () => {
     setError('');
     setIsDeleting(true);
@@ -189,14 +198,24 @@ const FractionalDetailPage = () => {
           <ArrowLeft size={14} aria-hidden="true" /> Back to Real Estate Hub
         </Link>
         <ProtectedAction hide={true}>
-          <button
-            type="button"
-            className="fractional-secondary-btn negative"
-            onClick={() => setShowDeleteConfirm(true)}
-            data-testid="delete-fractional-btn"
-          >
-            <Trash2 size={14} aria-hidden="true" /> Delete Position
-          </button>
+          <div className="fractional-toolbar-actions">
+            <button
+              type="button"
+              className="fs-btn fs-btn-secondary"
+              onClick={() => setShowEditModal(true)}
+              data-testid="edit-fractional-btn"
+            >
+              <Pencil size={14} aria-hidden="true" /> Edit Position
+            </button>
+            <button
+              type="button"
+              className="fs-btn fs-btn-secondary negative"
+              onClick={() => setShowDeleteConfirm(true)}
+              data-testid="delete-fractional-btn"
+            >
+              <Trash2 size={14} aria-hidden="true" /> Delete Position
+            </button>
+          </div>
         </ProtectedAction>
       </div>
 
@@ -251,6 +270,80 @@ const FractionalDetailPage = () => {
           >
             {formatCurrency(m.realizedPnL || 0)}
           </strong>
+        </div>
+      </section>
+
+      <section className="fractional-section-card" aria-label="Investment Info and Estimates" data-testid="fractional-investment-info">
+        <h2 className="fractional-section-title">Investment Info &amp; Return Estimates</h2>
+        <div className="fractional-info-list">
+          {m.propertyTotalPrice != null && (
+            <div className="fractional-info-row">
+              <span>Whole Property Price</span>
+              <strong className="fs-num fs-privacy-mask">{formatCurrency(m.propertyTotalPrice)}</strong>
+            </div>
+          )}
+          <div className="fractional-info-row">
+            <span>Share Purchase Price</span>
+            <strong className="fs-num fs-privacy-mask">{formatCurrency(property.unitPurchasePrice || 0)}</strong>
+          </div>
+          <div className="fractional-info-row">
+            <span>Current Share Price</span>
+            <strong className="fs-num fs-privacy-mask">{formatCurrency(property.currentUnitPrice || 0)}</strong>
+          </div>
+          {m.propertyTotalShares != null && (
+            <div className="fractional-info-row">
+              <span>Property Total Shares</span>
+              <strong className="fs-num">{m.propertyTotalShares.toLocaleString()}</strong>
+            </div>
+          )}
+          {m.ownershipPct != null && (
+            <div className="fractional-info-row">
+              <span>Your Ownership Share</span>
+              <strong className="fs-num">{m.ownershipPct}%</strong>
+            </div>
+          )}
+          {m.estAnnualCapitalIncreasePct != null && (
+            <div className="fractional-info-row">
+              <span>Est. Annual Capital Increase</span>
+              <strong className="fs-num">{m.estAnnualCapitalIncreasePct}%</strong>
+            </div>
+          )}
+          {m.avgAnnualRentalReturnPct != null && (
+            <div className="fractional-info-row">
+              <span>Average Annual Rental Return</span>
+              <strong className="fs-num">{m.avgAnnualRentalReturnPct}%</strong>
+            </div>
+          )}
+          {m.estAnnualTotalReturnPct != null && (
+            <div className="fractional-info-row fractional-info-highlight">
+              <span>Estimated Annual Total Return</span>
+              <strong className="fs-num positive">{m.estAnnualTotalReturnPct}%</strong>
+            </div>
+          )}
+          {m.estAnnualCapitalGain != null && (
+            <div className="fractional-info-row">
+              <span>Est. 1-Year Capital Gain (Your Shares)</span>
+              <strong className="fs-num fs-privacy-mask positive">
+                +{formatCurrency(m.estAnnualCapitalGain)}
+              </strong>
+            </div>
+          )}
+          {m.estAnnualRent != null && (
+            <div className="fractional-info-row">
+              <span>Est. Annual Rental Income (Your Shares)</span>
+              <strong className="fs-num fs-privacy-mask positive">
+                +{formatCurrency(m.estAnnualRent)}
+              </strong>
+            </div>
+          )}
+          {m.projected1YearValue != null && (
+            <div className="fractional-info-row">
+              <span>Projected 1-Year Position Value</span>
+              <strong className="fs-num fs-privacy-mask">
+                {formatCurrency(m.projected1YearValue)}
+              </strong>
+            </div>
+          )}
         </div>
       </section>
 
@@ -477,6 +570,15 @@ const FractionalDetailPage = () => {
         onConfirm={handleDeletePosition}
         onCancel={() => setShowDeleteConfirm(false)}
       />
+
+      {showEditModal && (
+        <FractionalFormModal
+          isOpen={showEditModal}
+          onClose={() => setShowEditModal(false)}
+          onSubmit={handleUpdatePosition}
+          initialData={property}
+        />
+      )}
     </main>
   );
 };

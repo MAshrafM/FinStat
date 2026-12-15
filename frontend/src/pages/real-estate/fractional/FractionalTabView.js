@@ -1,7 +1,7 @@
 // frontend/src/pages/real-estate/fractional/FractionalTabView.js
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Building2, ArrowRight } from 'lucide-react';
+import { Plus, Building2, ArrowRight, Pencil } from 'lucide-react';
 import fractionalService from '../../../services/fractionalRealEstateService';
 import ProtectedAction from '../../../components/common/ProtectedAction';
 import FractionalFormModal from './FractionalFormModal';
@@ -25,6 +25,7 @@ const FractionalTabView = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
 
   const loadPositions = useCallback(async () => {
     setLoading(true);
@@ -48,6 +49,13 @@ const FractionalTabView = () => {
     await fractionalService.createFractionalProperty(payload, {
       headers: { 'Idempotency-Key': idempotencyKey },
     });
+    await loadPositions();
+  };
+
+  const handleUpdate = async (payload) => {
+    if (!editingItem) return;
+    await fractionalService.updateFractionalProperty(editingItem._id, payload);
+    setEditingItem(null);
     await loadPositions();
   };
 
@@ -207,14 +215,27 @@ const FractionalTabView = () => {
 
                 <div className="fractional-card-footer">
                   <span className="fractional-metric-label">{item.location || item.developer || 'Egypt'}</span>
-                  <Link
-                    to={`/real-estate/fractional/${item._id}`}
-                    className="fractional-link-btn"
-                    data-testid={`view-fractional-${item._id}`}
-                  >
-                    <span>Manage</span>
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
+                  <div className="fractional-toolbar-actions">
+                    <ProtectedAction hide={true}>
+                      <button
+                        type="button"
+                        className="fs-btn fs-btn-secondary"
+                        onClick={() => setEditingItem(item)}
+                        data-testid={`edit-fractional-${item._id}`}
+                      >
+                        <Pencil size={13} aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    </ProtectedAction>
+                    <Link
+                      to={`/real-estate/fractional/${item._id}`}
+                      className="fractional-link-btn"
+                      data-testid={`view-fractional-${item._id}`}
+                    >
+                      <span>Manage</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </div>
                 </div>
               </article>
             );
@@ -233,6 +254,15 @@ const FractionalTabView = () => {
           isOpen={showCreateModal}
           onClose={() => setShowCreateModal(false)}
           onSubmit={handleCreate}
+        />
+      )}
+
+      {editingItem && (
+        <FractionalFormModal
+          isOpen={Boolean(editingItem)}
+          onClose={() => setEditingItem(null)}
+          onSubmit={handleUpdate}
+          initialData={editingItem}
         />
       )}
     </section>

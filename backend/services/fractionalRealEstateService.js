@@ -149,6 +149,51 @@ function computeFractionalMetrics(doc) {
         }
       : null;
 
+  // SAFE / Fractional whole-property informational & return estimates (never added directly to Net Worth)
+  const propTotalShares = Number(obj.propertyTotalShares || 0) > 0 ? Number(obj.propertyTotalShares) : null;
+  const propTotalPriceP =
+    obj.propertyTotalPriceInPiastres != null && Number(obj.propertyTotalPriceInPiastres) > 0
+      ? Number(obj.propertyTotalPriceInPiastres)
+      : obj.propertyTotalPrice != null && Number(obj.propertyTotalPrice) > 0
+        ? toPiastres(obj.propertyTotalPrice)
+        : propTotalShares && obj.unitPurchasePriceInPiastres
+          ? Math.round(propTotalShares * Number(obj.unitPurchasePriceInPiastres))
+          : null;
+  const ownershipPct =
+    propTotalShares && remainingShares > 0
+      ? Number(((remainingShares / propTotalShares) * 100).toFixed(4))
+      : null;
+
+  const estCapIncPct =
+    obj.estAnnualCapitalIncreasePct !== null && obj.estAnnualCapitalIncreasePct !== undefined
+      ? Number(obj.estAnnualCapitalIncreasePct)
+      : null;
+  const avgRentRetPct =
+    obj.avgAnnualRentalReturnPct !== null && obj.avgAnnualRentalReturnPct !== undefined
+      ? Number(obj.avgAnnualRentalReturnPct)
+      : null;
+  const hasReturnEstimates = estCapIncPct !== null || avgRentRetPct !== null;
+  const estAnnualTotalReturnPct = hasReturnEstimates
+    ? Number(((estCapIncPct || 0) + (avgRentRetPct || 0)).toFixed(2))
+    : null;
+
+  const estAnnualCapitalGainP =
+    estCapIncPct !== null && remainingShares > 0
+      ? Math.round(estimatedMarketValueP * (estCapIncPct / 100))
+      : null;
+  const estAnnualRentP =
+    avgRentRetPct !== null && remainingShares > 0
+      ? Math.round(estimatedMarketValueP * (avgRentRetPct / 100))
+      : null;
+  const estAnnualTotalReturnP =
+    hasReturnEstimates && remainingShares > 0
+      ? (estAnnualCapitalGainP || 0) + (estAnnualRentP || 0)
+      : null;
+  const projected1YearValueP =
+    estAnnualCapitalGainP !== null && remainingShares > 0
+      ? estimatedMarketValueP + estAnnualCapitalGainP
+      : null;
+
   return {
     ...obj,
     metrics: {
@@ -177,6 +222,16 @@ function computeFractionalMetrics(doc) {
       totalReturnPct,
       pendingInstallmentCount: pendingInstallments.length,
       nextPendingInstallment,
+      propertyTotalPrice: propTotalPriceP !== null ? fromPiastres(propTotalPriceP) : null,
+      propertyTotalShares: propTotalShares,
+      ownershipPct,
+      estAnnualCapitalIncreasePct: estCapIncPct,
+      avgAnnualRentalReturnPct: avgRentRetPct,
+      estAnnualTotalReturnPct,
+      estAnnualCapitalGain: estAnnualCapitalGainP !== null ? fromPiastres(estAnnualCapitalGainP) : null,
+      estAnnualRent: estAnnualRentP !== null ? fromPiastres(estAnnualRentP) : null,
+      estAnnualTotalReturn: estAnnualTotalReturnP !== null ? fromPiastres(estAnnualTotalReturnP) : null,
+      projected1YearValue: projected1YearValueP !== null ? fromPiastres(projected1YearValueP) : null,
     },
   };
 }
@@ -279,6 +334,16 @@ async function createFractionalProperty({ userId, data, canModify, onBeforeCommi
         unitPurchasePriceInPiastres: unitPurchaseP,
         currentUnitPrice: fromPiastres(currentUnitP),
         currentUnitPriceInPiastres: currentUnitP,
+        propertyTotalPrice:
+          data.propertyTotalPrice != null ? fromPiastres(toPiastres(data.propertyTotalPrice)) : null,
+        propertyTotalPriceInPiastres:
+          data.propertyTotalPrice != null ? toPiastres(data.propertyTotalPrice) : null,
+        propertyTotalShares:
+          data.propertyTotalShares != null ? Number(data.propertyTotalShares) : null,
+        estAnnualCapitalIncreasePct:
+          data.estAnnualCapitalIncreasePct != null ? Number(data.estAnnualCapitalIncreasePct) : null,
+        avgAnnualRentalReturnPct:
+          data.avgAnnualRentalReturnPct != null ? Number(data.avgAnnualRentalReturnPct) : null,
         purchaseDate: new Date(data.purchaseDate),
         downPayment: fromPiastres(downPaymentP),
         downPaymentInPiastres: downPaymentP,
@@ -338,10 +403,64 @@ async function updateFractionalProperty({ userId, id, data, canModify }) {
   if (data.developer !== undefined) doc.developer = data.developer;
   if (data.location !== undefined) doc.location = data.location;
   if (data.notes !== undefined) doc.notes = data.notes;
+  if (data.investmentOption !== undefined && doc.provider === 'SAFE_Madinet_Masr') {
+    doc.investmentOption = data.investmentOption;
+  }
+  if (data.purchaseDate !== undefined) {
+    doc.purchaseDate = new Date(data.purchaseDate);
+  }
+  let sharesOrUnitPriceChanged = false;
+  if (data.totalShares !== undefined) {
+    const exits = Array.isArray(doc.exits) ? doc.exits : [];
+    const sharesSold = Number(
+      exits.reduce((sum, ex) => sum + Number(ex.sharesSold || 0), 0).toFixed(6)
+    );
+    if (Number(data.totalShares) < sharesSold) {
+      throw new BadRequestError(
+        `Total shares (${data.totalShares}) cannot be less than shares already sold (${sharesSold})`
+      );
+    }
+    doc.totalShares = Number(data.totalShares);
+    sharesOrUnitPriceChanged = true;
+  }
+  if (data.unitPurchasePrice !== undefined) {
+    const purchaseP = toPiastres(data.unitPurchasePrice);
+    doc.unitPurchasePriceInPiastres = purchaseP;
+    doc.unitPurchasePrice = fromPiastres(purchaseP);
+    sharesOrUnitPriceChanged = true;
+  }
+  if (sharesOrUnitPriceChanged && doc.fundingType === 'fully_funded') {
+    const newContractP = Math.round(doc.totalShares * doc.unitPurchasePriceInPiastres);
+    doc.totalContractPriceInPiastres = newContractP;
+    doc.totalContractPrice = fromPiastres(newContractP);
+    doc.downPaymentInPiastres = newContractP;
+    doc.downPayment = fromPiastres(newContractP);
+  }
   if (data.currentUnitPrice !== undefined) {
     const unitP = toPiastres(data.currentUnitPrice);
     doc.currentUnitPriceInPiastres = unitP;
     doc.currentUnitPrice = fromPiastres(unitP);
+  }
+  if (data.propertyTotalPrice !== undefined) {
+    if (data.propertyTotalPrice === null) {
+      doc.propertyTotalPrice = null;
+      doc.propertyTotalPriceInPiastres = null;
+    } else {
+      const propP = toPiastres(data.propertyTotalPrice);
+      doc.propertyTotalPriceInPiastres = propP;
+      doc.propertyTotalPrice = fromPiastres(propP);
+    }
+  }
+  if (data.propertyTotalShares !== undefined) {
+    doc.propertyTotalShares = data.propertyTotalShares === null ? null : Number(data.propertyTotalShares);
+  }
+  if (data.estAnnualCapitalIncreasePct !== undefined) {
+    doc.estAnnualCapitalIncreasePct =
+      data.estAnnualCapitalIncreasePct === null ? null : Number(data.estAnnualCapitalIncreasePct);
+  }
+  if (data.avgAnnualRentalReturnPct !== undefined) {
+    doc.avgAnnualRentalReturnPct =
+      data.avgAnnualRentalReturnPct === null ? null : Number(data.avgAnnualRentalReturnPct);
   }
 
   await doc.save();

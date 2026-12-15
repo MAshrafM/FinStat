@@ -245,6 +245,33 @@ const FractionalPropertySchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    propertyTotalPrice: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    propertyTotalPriceInPiastres: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    propertyTotalShares: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
+    estAnnualCapitalIncreasePct: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 200,
+    },
+    avgAnnualRentalReturnPct: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 200,
+    },
     purchaseDate: {
       type: Date,
       required: true,

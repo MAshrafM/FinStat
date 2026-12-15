@@ -1,6 +1,7 @@
 // frontend/src/pages/real-estate/fractional/FractionalFormModal.js
 import React, { useState } from 'react';
 import { useSubmitGuard } from '../../../hooks/useSubmitGuard';
+import { formatCurrency } from '../../../utils/formatters';
 import './Fractional.css';
 
 const todayIso = () => new Date().toISOString().split('T')[0];
@@ -23,6 +24,18 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
   const [currentUnitPrice, setCurrentUnitPrice] = useState(
     initialData ? String(initialData.currentUnitPrice) : ''
   );
+  const [propertyTotalPrice, setPropertyTotalPrice] = useState(
+    initialData?.propertyTotalPrice != null ? String(initialData.propertyTotalPrice) : ''
+  );
+  const [propertyTotalShares, setPropertyTotalShares] = useState(
+    initialData?.propertyTotalShares != null ? String(initialData.propertyTotalShares) : ''
+  );
+  const [estAnnualCapitalIncreasePct, setEstAnnualCapitalIncreasePct] = useState(
+    initialData?.estAnnualCapitalIncreasePct != null ? String(initialData.estAnnualCapitalIncreasePct) : ''
+  );
+  const [avgAnnualRentalReturnPct, setAvgAnnualRentalReturnPct] = useState(
+    initialData?.avgAnnualRentalReturnPct != null ? String(initialData.avgAnnualRentalReturnPct) : ''
+  );
   const [purchaseDate, setPurchaseDate] = useState(
     initialData?.purchaseDate ? new Date(initialData.purchaseDate).toISOString().split('T')[0] : todayIso()
   );
@@ -42,6 +55,33 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
   const effectiveFunding = isNawy ? 'installment' : 'fully_funded';
   const effectiveInvestmentOption = isNawy ? 'off_plan' : investmentOption;
 
+  const parsedShares = Number(totalShares) || 0;
+  const parsedSharePrice = Number(unitPurchasePrice) || 0;
+  const previewInvestment = parsedShares > 0 && parsedSharePrice > 0 ? parsedShares * parsedSharePrice : 0;
+  const parsedPropShares = Number(propertyTotalShares) || 0;
+  const previewOwnershipPct =
+    parsedShares > 0 && parsedPropShares > 0 ? ((parsedShares / parsedPropShares) * 100).toFixed(4) : null;
+  const parsedCapPct = estAnnualCapitalIncreasePct !== '' ? Number(estAnnualCapitalIncreasePct) : null;
+  const parsedRentPct =
+    !isNawy && effectiveInvestmentOption !== 'off_plan' && avgAnnualRentalReturnPct !== ''
+      ? Number(avgAnnualRentalReturnPct)
+      : null;
+  const previewTotalReturnPct =
+    parsedCapPct !== null || parsedRentPct !== null
+      ? Number(((parsedCapPct || 0) + (parsedRentPct || 0)).toFixed(2))
+      : null;
+
+  const optionalPropertyFields = {
+    propertyTotalPrice: propertyTotalPrice !== '' ? Number(propertyTotalPrice) : null,
+    propertyTotalShares: propertyTotalShares !== '' ? Number(propertyTotalShares) : null,
+    estAnnualCapitalIncreasePct:
+      estAnnualCapitalIncreasePct !== '' ? Number(estAnnualCapitalIncreasePct) : null,
+    avgAnnualRentalReturnPct:
+      !isNawy && effectiveInvestmentOption !== 'off_plan' && avgAnnualRentalReturnPct !== ''
+        ? Number(avgAnnualRentalReturnPct)
+        : null,
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -55,10 +95,15 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
         if (isEditing) {
           await onSubmit(
             {
+              ...(provider === 'SAFE_Madinet_Masr' ? { investmentOption: effectiveInvestmentOption } : {}),
               propertyName: propertyName.trim(),
               developer: developer.trim(),
               location: location.trim(),
-              currentUnitPrice: Number(currentUnitPrice),
+              totalShares: Number(totalShares),
+              unitPurchasePrice: Number(unitPurchasePrice),
+              currentUnitPrice: currentUnitPrice ? Number(currentUnitPrice) : Number(unitPurchasePrice),
+              purchaseDate,
+              ...optionalPropertyFields,
               notes: notes.trim(),
             },
             { idempotencyKey }
@@ -76,6 +121,7 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
           totalShares: Number(totalShares),
           unitPurchasePrice: Number(unitPurchasePrice),
           currentUnitPrice: currentUnitPrice ? Number(currentUnitPrice) : Number(unitPurchasePrice),
+          ...optionalPropertyFields,
           purchaseDate,
           notes: notes.trim(),
           ...(effectiveFunding === 'installment'
@@ -138,34 +184,34 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
                     <option value="Nawy_Shares">Nawy Shares (Down Payment + Installments)</option>
                   </select>
                 </div>
-
-                {provider === 'SAFE_Madinet_Masr' ? (
-                  <div className="fractional-field">
-                    <label htmlFor="frac-investment-option">Investment Option</label>
-                    <select
-                      id="frac-investment-option"
-                      value={investmentOption}
-                      onChange={(e) => setInvestmentOption(e.target.value)}
-                      data-testid="frac-investment-option-select"
-                    >
-                      <option value="rented">Rented Property (Manual Rent Distributions)</option>
-                      <option value="off_plan">Off-Plan (Wait for Sale)</option>
-                    </select>
-                  </div>
-                ) : (
-                  <div className="fractional-field">
-                    <label htmlFor="frac-funding-readonly">Funding Structure</label>
-                    <input
-                      id="frac-funding-readonly"
-                      type="text"
-                      value="Down Payment + Monthly Installments (Off-Plan)"
-                      readOnly
-                      data-testid="frac-funding-select"
-                    />
-                  </div>
-                )}
               </>
             )}
+
+            {provider === 'SAFE_Madinet_Masr' ? (
+              <div className="fractional-field">
+                <label htmlFor="frac-investment-option">Investment Option</label>
+                <select
+                  id="frac-investment-option"
+                  value={investmentOption}
+                  onChange={(e) => setInvestmentOption(e.target.value)}
+                  data-testid="frac-investment-option-select"
+                >
+                  <option value="rented">Rented Property (Manual Rent Distributions)</option>
+                  <option value="off_plan">Off-Plan (Wait for Sale)</option>
+                </select>
+              </div>
+            ) : !isEditing ? (
+              <div className="fractional-field">
+                <label htmlFor="frac-funding-readonly">Funding Structure</label>
+                <input
+                  id="frac-funding-readonly"
+                  type="text"
+                  value="Down Payment + Monthly Installments (Off-Plan)"
+                  readOnly
+                  data-testid="frac-funding-select"
+                />
+              </div>
+            ) : null}
 
             <div className="fractional-field">
               <label htmlFor="frac-name">Property Name *</label>
@@ -201,58 +247,144 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
               />
             </div>
 
-            {!isEditing && (
-              <>
-                <div className="fractional-field">
-                  <label htmlFor="frac-shares">Total Shares *</label>
-                  <input
-                    id="frac-shares"
-                    type="number"
-                    step="any"
-                    min="0.0001"
-                    required
-                    value={totalShares}
-                    onChange={(e) => setTotalShares(e.target.value)}
-                  />
-                </div>
-
-                <div className="fractional-field">
-                  <label htmlFor="frac-unit-price">Purchase Price / Share (EGP) *</label>
-                  <input
-                    id="frac-unit-price"
-                    type="number"
-                    step="0.01"
-                    min="1"
-                    required
-                    value={unitPurchasePrice}
-                    onChange={(e) => setUnitPurchasePrice(e.target.value)}
-                  />
-                </div>
-
-                <div className="fractional-field">
-                  <label htmlFor="frac-purchase-date">Purchase Date *</label>
-                  <input
-                    id="frac-purchase-date"
-                    type="date"
-                    required
-                    value={purchaseDate}
-                    onChange={(e) => setPurchaseDate(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
+            <div className="fractional-field">
+              <label htmlFor="frac-shares">Your Shares Owned *</label>
+              <input
+                id="frac-shares"
+                type="number"
+                step="any"
+                min="0.0001"
+                required
+                value={totalShares}
+                onChange={(e) => setTotalShares(e.target.value)}
+              />
+            </div>
 
             <div className="fractional-field">
-              <label htmlFor="frac-current-price">Current Unit Valuation (EGP)</label>
+              <label htmlFor="frac-unit-price">Purchase Price / Share (EGP) *</label>
+              <input
+                id="frac-unit-price"
+                type="number"
+                step="0.01"
+                min="1"
+                required
+                placeholder="e.g. 5000"
+                value={unitPurchasePrice}
+                onChange={(e) => setUnitPurchasePrice(e.target.value)}
+              />
+            </div>
+
+            <div className="fractional-field">
+              <label htmlFor="frac-purchase-date">Purchase Date *</label>
+              <input
+                id="frac-purchase-date"
+                type="date"
+                required
+                value={purchaseDate}
+                onChange={(e) => setPurchaseDate(e.target.value)}
+              />
+            </div>
+
+            <div className="fractional-field">
+              <label htmlFor="frac-current-price">Current Price / Share (EGP)</label>
               <input
                 id="frac-current-price"
                 type="number"
                 step="0.01"
                 min="1"
+                placeholder={isEditing ? '' : 'Defaults to purchase price per share'}
                 value={currentUnitPrice}
                 onChange={(e) => setCurrentUnitPrice(e.target.value)}
               />
+              <small className="fractional-field-hint">
+                Price per single share only (not whole property value).
+              </small>
             </div>
+
+            <div className="fractional-field full-span">
+              <span className="fractional-subsection-label">
+                Property Info &amp; Return Estimates (Optional — informational only)
+              </span>
+            </div>
+
+            <div className="fractional-field">
+              <label htmlFor="frac-prop-total-price">Whole Property Price (EGP)</label>
+              <input
+                id="frac-prop-total-price"
+                type="number"
+                step="0.01"
+                min="1"
+                placeholder="e.g. 45030000"
+                value={propertyTotalPrice}
+                onChange={(e) => setPropertyTotalPrice(e.target.value)}
+              />
+            </div>
+
+            <div className="fractional-field">
+              <label htmlFor="frac-prop-total-shares">Property Total Shares</label>
+              <input
+                id="frac-prop-total-shares"
+                type="number"
+                step="1"
+                min="1"
+                placeholder="e.g. 9006"
+                value={propertyTotalShares}
+                onChange={(e) => setPropertyTotalShares(e.target.value)}
+              />
+            </div>
+
+            <div className="fractional-field">
+              <label htmlFor="frac-est-cap-inc">Est. Annual Capital Increase (%)</label>
+              <input
+                id="frac-est-cap-inc"
+                type="number"
+                step="0.1"
+                min="0"
+                max="200"
+                placeholder="e.g. 20"
+                value={estAnnualCapitalIncreasePct}
+                onChange={(e) => setEstAnnualCapitalIncreasePct(e.target.value)}
+              />
+            </div>
+
+            {!isNawy && effectiveInvestmentOption !== 'off_plan' && (
+              <div className="fractional-field">
+                <label htmlFor="frac-avg-rent-ret">Avg. Annual Rental Return (%)</label>
+                <input
+                  id="frac-avg-rent-ret"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="200"
+                  placeholder="e.g. 9"
+                  value={avgAnnualRentalReturnPct}
+                  onChange={(e) => setAvgAnnualRentalReturnPct(e.target.value)}
+                />
+              </div>
+            )}
+
+            {(previewInvestment > 0 || previewTotalReturnPct !== null) && (
+              <div className="fractional-field full-span">
+                <div className="fractional-preview-banner" data-testid="fractional-investment-preview">
+                  {previewInvestment > 0 && (
+                    <span>
+                      Your Investment: <strong className="fs-num">{formatCurrency(previewInvestment)}</strong>
+                    </span>
+                  )}
+                  {previewOwnershipPct && (
+                    <span>
+                      Ownership: <strong className="fs-num">{previewOwnershipPct}%</strong>
+                    </span>
+                  )}
+                  {previewTotalReturnPct !== null && (
+                    <span>
+                      Est. Annual Total Return:{' '}
+                      <strong className="fs-num positive">{previewTotalReturnPct}%</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {!isEditing && effectiveFunding === 'installment' && (
               <>

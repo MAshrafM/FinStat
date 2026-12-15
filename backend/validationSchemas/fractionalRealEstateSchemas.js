@@ -35,6 +35,10 @@ const createFractionalSchema = z
     totalShares: z.coerce.number().positive('Total shares must be greater than zero'),
     unitPurchasePrice: z.coerce.number().positive('Unit purchase price must be positive'),
     currentUnitPrice: z.coerce.number().positive('Current unit price must be positive').optional(),
+    propertyTotalPrice: z.coerce.number().positive('Whole property price must be positive').nullable().optional(),
+    propertyTotalShares: z.coerce.number().positive('Property total shares must be positive').nullable().optional(),
+    estAnnualCapitalIncreasePct: z.coerce.number().min(0).max(200).nullable().optional(),
+    avgAnnualRentalReturnPct: z.coerce.number().min(0).max(200).nullable().optional(),
     purchaseDate: z.coerce.date({ message: 'Valid purchase date is required' }),
     downPayment: z.coerce.number().min(0, 'Down payment cannot be negative').optional(),
     totalContractPrice: z.coerce.number().positive().optional(),
@@ -83,10 +87,18 @@ const createFractionalSchema = z
 
 const updateFractionalSchema = z
   .object({
+    investmentOption: z.enum(['rented', 'off_plan']).optional(),
     propertyName: z.string().trim().min(1).max(120).optional(),
     developer: z.string().trim().max(100).optional(),
     location: z.string().trim().max(150).optional(),
+    totalShares: z.coerce.number().positive('Total shares must be greater than zero').optional(),
+    unitPurchasePrice: z.coerce.number().positive('Unit purchase price must be positive').optional(),
+    purchaseDate: z.coerce.date({ message: 'Valid purchase date is required' }).optional(),
     currentUnitPrice: z.coerce.number().positive('Current unit price must be positive').optional(),
+    propertyTotalPrice: z.coerce.number().positive('Whole property price must be positive').nullable().optional(),
+    propertyTotalShares: z.coerce.number().positive('Property total shares must be positive').nullable().optional(),
+    estAnnualCapitalIncreasePct: z.coerce.number().min(0).max(200).nullable().optional(),
+    avgAnnualRentalReturnPct: z.coerce.number().min(0).max(200).nullable().optional(),
     notes: z.string().trim().max(1000).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
