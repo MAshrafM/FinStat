@@ -9,7 +9,7 @@ jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
   useNavigate: () => jest.fn(),
   useLocation: () => ({ pathname: '/expenditures/budgets' }),
-}), { virtual: true });
+}));
 
 jest.mock('../../../services/budgetService', () => ({
   getBudgetProgress: jest.fn(),

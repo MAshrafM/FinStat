@@ -9,9 +9,6 @@ import * as CertContext from '../../../context/CertContext';
 import * as AuthContext from '../../../context/AuthContext';
 import * as certificateService from '../../../services/certificateService';
 
-jest.mock('react-router-dom', () => {
-    return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 expect.extend(toHaveNoViolations);
 

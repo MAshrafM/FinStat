@@ -14,9 +14,7 @@ jest.mock(
   'react-router-dom',
   () => ({
     useNavigate: () => mockNavigate,
-  }),
-  { virtual: true }
-);
+  }));
 
 jest.mock('../../services/authService', () => ({
   loginUser: jest.fn(),

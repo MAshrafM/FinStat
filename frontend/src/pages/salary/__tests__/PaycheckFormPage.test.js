@@ -15,9 +15,6 @@ import { getSalaryProfiles } from '../../../services/salaryProfileService';
 import { getProfile as getLegacyProfile } from '../../../services/salaryService';
 import { getUserProfile } from '../../../services/userService';
 
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 jest.mock('../../../services/paycheckService', () => ({
   createPaycheck: jest.fn(),

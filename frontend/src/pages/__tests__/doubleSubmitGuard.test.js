@@ -77,9 +77,7 @@ jest.mock(
     ),
     useParams: () => ({ id: 'cert-1' }),
     useNavigate: () => jest.fn(),
-  }),
-  { virtual: true }
-);
+  }));
 
 jest.mock('react-chartjs-2', () => ({
   Line: () => <div data-testid="mock-chart" />,

@@ -17,7 +17,7 @@ jest.mock('../../../context/ToastContext', () => ({
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
-}), { virtual: true });
+}));
 
 describe('Step 7B.2 / UI Phase 6B: RebalancingPage Component & Modernization', () => {
   const mockRebalancingData = {

@@ -8,7 +8,7 @@ jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
   useNavigate: () => jest.fn(),
   useLocation: () => ({ pathname: '/dashboard' }),
-}), { virtual: true });
+}));
 
 describe('Step 8B.1a: NetWorthHero Component Tests [AUD-ARCH-001]', () => {
   const baseCalculations = {

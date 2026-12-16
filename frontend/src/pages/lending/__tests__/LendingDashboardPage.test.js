@@ -14,7 +14,7 @@ jest.mock('../../../context/AuthContext', () => ({
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
   useNavigate: () => jest.fn(),
-}), { virtual: true });
+}));
 
 describe('Step 7A.5.4: LendingDashboardPage Component Tests [FEAT-005]', () => {
   const mockSummary = {

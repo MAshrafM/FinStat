@@ -22,7 +22,7 @@ jest.mock('../../../context/AuthContext', () => ({
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 describe('PaycheckLog Component with Canonical & Deprecated Dual Fields', () => {
   const mockShowToast = jest.fn();

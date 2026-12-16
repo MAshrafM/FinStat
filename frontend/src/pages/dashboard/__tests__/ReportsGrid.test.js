@@ -6,7 +6,7 @@ import ReportsGrid from '../ReportsGrid';
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 describe('Step 8B.1c: ReportsGrid Component Tests [AUD-ARCH-001]', () => {
   const renderComponent = (props = {}) => {

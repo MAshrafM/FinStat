@@ -175,10 +175,7 @@ jobs:
 
       - name: Run Frontend Tests (In-Band)
         working-directory: frontend
-        run: |
-          npm test -- --watchAll=false --coverage --coverageReporters=text-summary
-          npx jest --runInBand tests/a11y/expectNoA11yViolations.test.js
-          npx jest --runInBand tests/calculations.spec.js
+        run: npm test -- --watchAll=false --coverage --coverageReporters=text-summary
         env:
           CI: true
           NODE_OPTIONS: --max-old-space-size=4096

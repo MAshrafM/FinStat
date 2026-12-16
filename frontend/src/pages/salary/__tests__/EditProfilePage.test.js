@@ -7,12 +7,12 @@ import { getProfile, updateProfileDetails } from '../../../services/salaryServic
 
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => {
-  const actual = require('../../../../node_modules/react-router/dist/development/index.js');
+  const actual = jest.requireActual('react-router-dom');
   return {
     ...actual,
     useNavigate: () => mockNavigate,
   };
-}, { virtual: true });
+});
 
 jest.mock('../../../services/salaryService', () => ({
   getProfile: jest.fn(),

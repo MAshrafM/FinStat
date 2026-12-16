@@ -12,9 +12,7 @@ jest.mock(
         {children}
       </a>
     ),
-  }),
-  { virtual: true }
-);
+  }));
 import TaxConfigPage from '../TaxConfigPage';
 import InsuranceConfigPage from '../InsuranceConfigPage';
 import BackupPage from '../BackupPage';

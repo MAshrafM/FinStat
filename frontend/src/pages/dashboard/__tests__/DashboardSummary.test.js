@@ -9,7 +9,7 @@ import * as dashboardHook from '../useDashboardData';
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 jest.mock('react-chartjs-2', () => ({
   Doughnut: () => <div data-testid="doughnut-chart">Doughnut Chart</div>,

@@ -6,9 +6,6 @@ import { MemoryRouter } from 'react-router-dom';
 import PayrollAnalyticsPage from '../PayrollAnalyticsPage';
 import { getPaychecks } from '../../../services/paycheckService';
 
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 // Mock react-chartjs-2 to prevent canvas errors in jsdom and expose dataset values for assertions
 jest.mock('react-chartjs-2', () => ({

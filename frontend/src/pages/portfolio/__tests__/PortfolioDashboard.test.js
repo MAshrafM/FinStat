@@ -1,7 +1,4 @@
 // frontend/src/pages/portfolio/__tests__/PortfolioDashboard.test.js
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';

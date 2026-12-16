@@ -8,7 +8,7 @@ jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
   useNavigate: () => jest.fn(),
   useLocation: () => ({ pathname: '/settings/recycle-bin' }),
-}), { virtual: true });
+}));
 
 const mockShowToast = jest.fn();
 

@@ -13,9 +13,7 @@ jest.mock(
         {children}
       </a>
     ),
-  }),
-  { virtual: true }
-);
+  }));
 
 jest.mock('../../../services/adminService', () => ({
   getUsers: jest.fn(),

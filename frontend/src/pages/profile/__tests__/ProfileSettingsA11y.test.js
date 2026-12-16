@@ -13,7 +13,7 @@ expect.extend(toHaveNoViolations);
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 const mockAddToast = jest.fn();
 const mockShowToast = jest.fn();
