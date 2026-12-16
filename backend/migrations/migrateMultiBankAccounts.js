@@ -9,6 +9,7 @@ const {
   resolveLiquidBalanceInPiastres,
 } = require('../utils/ledgerHelpers');
 const { ensureDefaultAccounts } = require('../services/bankAccountService');
+const { assertNotMaintenanceReadOnly } = require('../middleware/maintenanceMode');
 const { BadRequestError } = require('../utils/errors');
 const { logger } = require('../utils/logger');
 
@@ -106,7 +107,14 @@ const verifyUserPerBucketParity = async (userId, session = null) => {
  *     and computing exact per-BankAccount balances using explicit transfer leg binding.
  *  5. Persists updates (unless `dryRun`) and verifies 0-piastre per-bucket parity.
  */
-const migrateUserMultiBankAccounts = async ({ userId, dryRun = false }) => {
+const migrateUserMultiBankAccounts = async ({
+  userId,
+  dryRun = false,
+  allowDuringFreeze = false,
+}) => {
+  if (!dryRun) {
+    assertNotMaintenanceReadOnly('migrateUserMultiBankAccounts', { allowDuringFreeze });
+  }
   return executeInTransaction(
     async (session) => {
       const rows = await Expenditure.find({ user: userId, deletedAt: null })
@@ -366,6 +374,7 @@ if (require.main === module) {
     await connectDB();
     const args = process.argv.slice(2);
     const dryRun = args.includes('--dry-run');
+    const allowDuringFreeze = args.includes('--allow-during-freeze');
     const userArg = args.find((a) => a.startsWith('--userId='));
     if (!userArg) {
       logger.error({ module: 'migrateMultiBankAccounts' }, 'Missing required --userId=<id> argument');
@@ -373,7 +382,7 @@ if (require.main === module) {
     }
     const userId = userArg.split('=')[1];
     try {
-      await migrateUserMultiBankAccounts({ userId, dryRun });
+      await migrateUserMultiBankAccounts({ userId, dryRun, allowDuringFreeze });
       await mongoose.disconnect();
       process.exit(0);
     } catch (err) {

@@ -16,6 +16,7 @@ const connectDB = require('./config/db'); // Import the DB connection function
 const { verifyTransactionSupport } = require('./config/verifyTransactionSupport');
 const errorHandler = require('./middleware/errorHandler');
 const ensureDbConnection = require('./middleware/ensureDbConnection');
+const { maintenanceWriteFreezeMiddleware } = require('./middleware/maintenanceMode');
 const { globalApiRateLimiter } = require('./middleware/rateLimiter');
 const { NotFoundError } = require('./utils/errors');
 const { seedDefaultTaxAndInsurance } = require('./utils/seedTaxAndInsurance');
@@ -74,6 +75,8 @@ app.use(cookieParser());
 // Define a simple test route
 app.get('/', (req, res) => res.send('API Running'));
 
+// Continuous maintenance write-freeze gate (must run BEFORE DB-backed rate limiters & routes — Audit v3 R6b-2)
+app.use('/api', maintenanceWriteFreezeMiddleware);
 // Ensure active MongoDB connection before executing /api/* routes (exempts /api/health)
 app.use('/api', ensureDbConnection);
 // Baseline global API rate limiter in production (exempts /api/health, fails open on store error)

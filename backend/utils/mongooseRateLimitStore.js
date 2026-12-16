@@ -7,6 +7,7 @@
  */
 const mongoose = require('mongoose');
 const RateLimitEntry = require('../models/RateLimitEntry');
+const { isMaintenanceReadOnly } = require('../middleware/maintenanceMode');
 const { logger } = require('./logger');
 
 function isDuplicateKeyError(err) {
@@ -60,6 +61,11 @@ class MongooseRateLimitStore {
     const fullKey = this.prefixKey(key);
     const now = new Date();
     const nextReset = new Date(now.getTime() + this.windowMs);
+
+    // Audit v3 R6b-2 / MAJOR-2: Never write to RateLimitEntry during maintenance write-freeze
+    if (isMaintenanceReadOnly()) {
+      return { totalHits: 1, resetTime: nextReset };
+    }
 
     try {
       this.assertConnected();

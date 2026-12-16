@@ -13,6 +13,7 @@ const {
   resolveLiquidBalanceInPiastres,
 } = require('../utils/ledgerHelpers');
 const { applyAccountDeltas } = require('./bankAccountService');
+const { assertNotMaintenanceReadOnly } = require('../middleware/maintenanceMode');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { BadRequestError, ForbiddenError } = require('../utils/errors');
 const { logger } = require('../utils/logger');
@@ -415,6 +416,7 @@ const previewStatementImport = async ({ userId, buffer, originalname, mimetype }
  * strictly disjoint starting-balance (< earliestDate) and chronological merge (>= earliestDate).
  */
 const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }) => {
+  assertNotMaintenanceReadOnly('statementImportService.commitStatementImport');
   if (!canModify) {
     throw new ForbiddenError('View-only access: modifications are not permitted');
   }
