@@ -6,6 +6,7 @@ const NetWorthShadowMetric = require('../models/NetWorthShadowMetric');
 const lendingService = require('./lendingService');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { resolveLiquidBalanceInPiastres } = require('../utils/ledgerHelpers');
+const { getTenantLiquidBalancesInPiastres } = require('./bankAccountService');
 const { logger } = require('../utils/logger');
 
 /**
@@ -47,12 +48,19 @@ async function computeCanonicalNetWorth(
     ? expSorted.lean()
     : Promise.resolve(expSorted || null);
 
-  const [latestExpenditure, resolvedHoldings, resolvedBrokerCash, loansSummary, cardAgg] =
-    await Promise.all([
-      expPromise.catch(() => null),
-      Array.isArray(holdings)
-        ? Promise.resolve(holdings)
-        : portfolioService.getAllHoldings(effectiveUserId, { forceRefresh }).catch(() => []),
+  const [
+    latestExpenditure,
+    multiBankLiquid,
+    resolvedHoldings,
+    resolvedBrokerCash,
+    loansSummary,
+    cardAgg,
+  ] = await Promise.all([
+    expPromise.catch(() => null),
+    getTenantLiquidBalancesInPiastres(userObjectId).catch(() => null),
+    Array.isArray(holdings)
+      ? Promise.resolve(holdings)
+      : portfolioService.getAllHoldings(effectiveUserId, { forceRefresh }).catch(() => []),
       netBrokerCash !== null && netBrokerCash !== undefined
         ? Promise.resolve(Number(netBrokerCash) || 0)
         : portfolioService.getNetBrokerCash(effectiveUserId).catch(() => 0),
@@ -99,10 +107,17 @@ async function computeCanonicalNetWorth(
       ]).catch(() => []),
     ]);
 
-  // 1. Liquid cash balances (preserve negative/overdraft balances; guard against legacy default-0 piastre drift)
-  const liquidBankInPiastres = resolveLiquidBalanceInPiastres(latestExpenditure, 'bank');
-  const liquidCashInPiastres = resolveLiquidBalanceInPiastres(latestExpenditure, 'cash');
-  const liquidPrepaidInPiastres = resolveLiquidBalanceInPiastres(latestExpenditure, 'prepaid');
+  // 1. Liquid cash balances (flag-gated BankAccount aggregation or legacy 3-bucket fallback)
+  const useMultiBank = Boolean(multiBankLiquid);
+  const liquidBankInPiastres = useMultiBank
+    ? multiBankLiquid.bank
+    : resolveLiquidBalanceInPiastres(latestExpenditure, 'bank');
+  const liquidCashInPiastres = useMultiBank
+    ? multiBankLiquid.cash
+    : resolveLiquidBalanceInPiastres(latestExpenditure, 'cash');
+  const liquidPrepaidInPiastres = useMultiBank
+    ? multiBankLiquid.prepaid
+    : resolveLiquidBalanceInPiastres(latestExpenditure, 'prepaid');
 
   const brokerCashInPiastres = toPiastres(resolvedBrokerCash);
   const totalLiquidAssetsInPiastres =
@@ -151,6 +166,8 @@ async function computeCanonicalNetWorth(
     liquidBank: fromPiastres(liquidBankInPiastres),
     liquidCash: fromPiastres(liquidCashInPiastres),
     liquidPrepaid: fromPiastres(liquidPrepaidInPiastres),
+    liquidAccountsSource: useMultiBank ? 'bank_accounts' : 'legacy_expenditure',
+    liquidAccountsBreakdown: useMultiBank ? multiBankLiquid.accounts : null,
     brokerCash: fromPiastres(brokerCashInPiastres),
     totalLiquidAssets: fromPiastres(totalLiquidAssetsInPiastres),
     investedMarketValue: fromPiastres(investedMarketValueInPiastres),

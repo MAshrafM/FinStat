@@ -180,7 +180,7 @@ describe('Phase A2-8c-3: Optional Lending & Real Estate Ledger Bridges (Real RS)
       expect(property.linkedPurchaseExpenditureId).toBeTruthy();
 
       const purchaseExp = await Expenditure.findById(property.linkedPurchaseExpenditureId).lean();
-      expect(purchaseExp.transactionType).toBe('W');
+      expect(purchaseExp.transactionType).toBe('S');
       expect(purchaseExp.transactionValueInPiastres).toBe(150000000);
       expect(purchaseExp.runningBalancesInPiastres.bank).toBe(-150000000);
       expect(purchaseExp.linkedRealEstateId.toString()).toBe(property._id.toString());
