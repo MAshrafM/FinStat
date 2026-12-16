@@ -8,6 +8,7 @@ const MAX_BACKUP_ROWS = 100000;
 
 // Whitelist of collections to export (all lowercase)
 const COLLECTIONS_TO_EXPORT = [
+  'bankaccounts',
   'expenditures',
   'trades',
   'mutualfundtrades',

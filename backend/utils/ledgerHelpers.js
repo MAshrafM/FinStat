@@ -53,6 +53,8 @@ const calculateSignedDeltas = (tx) => {
     logPrepaidOp,
     fromAccount,
     toAccount,
+    bankAccountId,
+    toBankAccountId,
   } = tx;
   const absValue = Math.abs(Number(transactionValue) || 0);
   const absPiastres = toPiastres(absValue);
@@ -76,12 +78,15 @@ const calculateSignedDeltas = (tx) => {
     if (fromAccount && toAccount) {
       const normFrom = normalizeAccount(fromAccount);
       const normTo = normalizeAccount(toAccount);
-      // AUD2-FUNC-022: Self-transfer produces zero net delta (never fall through to default +absValue credit)
-      if (normFrom === normTo) {
+      const hasDistinctAccounts = Boolean(
+        bankAccountId && toBankAccountId && String(bankAccountId) !== String(toBankAccountId)
+      );
+      // AUD2-FUNC-022 + Audit v3 R5-2: Self-transfer produces zero net delta unless distinct BankAccount IDs are provided
+      if (normFrom === normTo && !hasDistinctAccounts) {
         return deltas;
       }
-      deltas.push({ account: normFrom, delta: -absValue, deltaInPiastres: -absPiastres });
-      deltas.push({ account: normTo, delta: absValue, deltaInPiastres: absPiastres });
+      deltas.push({ account: normFrom, delta: -absValue, deltaInPiastres: -absPiastres, leg: 'source' });
+      deltas.push({ account: normTo, delta: absValue, deltaInPiastres: absPiastres, leg: 'destination' });
     } else {
       let hasOp = false;
 
@@ -293,9 +298,15 @@ const propagateBalanceChange = async (
  */
 const propagateBalanceChanges = async (userId, deltas, date, excludeId = null, session = null) => {
   if (!Array.isArray(deltas) || deltas.length === 0) return;
-  for (const { account, delta } of deltas) {
-    if (delta !== 0) {
-      await propagateBalanceChange(userId, account, date, delta, excludeId, session);
+  const netByAccount = new Map();
+  for (const { account, delta, deltaInPiastres } of deltas) {
+    if (!account) continue;
+    const piastres = Number.isFinite(deltaInPiastres) ? deltaInPiastres : toPiastres(delta || 0);
+    netByAccount.set(account, (netByAccount.get(account) || 0) + piastres);
+  }
+  for (const [account, netPiastres] of netByAccount.entries()) {
+    if (netPiastres !== 0) {
+      await propagateBalanceChange(userId, account, date, fromPiastres(netPiastres), excludeId, session);
     }
   }
 };

@@ -9,6 +9,7 @@ const {
   propagateBalanceChanges,
   executeInTransaction,
 } = require('../utils/ledgerHelpers');
+const { applyAccountDeltas } = require('./bankAccountService');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { evaluateRules } = require('../utils/ruleEngine');
 const { validateSplits } = require('../utils/splitValidator');
@@ -188,6 +189,22 @@ const listExpenditures = async ({ userId, query = {} }) => {
 };
 
 /**
+ * Validates transfer endpoints to allow distinct same-bucket BankAccount transfers (e.g. CIB -> NBE)
+ * while rejecting same-account transfers (R5-2 / AUD2-FUNC-022).
+ */
+const assertNotSelfTransfer = ({ fromAccount, toAccount, bankAccountId, toBankAccountId }) => {
+  if (bankAccountId && toBankAccountId) {
+    if (String(bankAccountId) === String(toBankAccountId)) {
+      throw new BadRequestError('Self-transfers (source and destination account being the same) are not allowed');
+    }
+    return;
+  }
+  if (fromAccount && toAccount && normalizeAccount(fromAccount) === normalizeAccount(toAccount)) {
+    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
+  }
+};
+
+/**
  * Creates expenditure record and propagates running balance changes across ledger.
  * @param {Object} params
  * @param {ObjectId|string} params.userId
@@ -201,14 +218,13 @@ const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify,
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  // AUD2-FUNC-022: Reject self-transfers before entering transaction
-  if (
-    data.fromAccount &&
-    data.toAccount &&
-    normalizeAccount(data.fromAccount) === normalizeAccount(data.toAccount)
-  ) {
-    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
-  }
+  // AUD2-FUNC-022 + Audit v3 R5-2: Reject self-transfers before entering transaction
+  assertNotSelfTransfer({
+    fromAccount: data.fromAccount,
+    toAccount: data.toAccount,
+    bankAccountId: data.bankAccountId,
+    toBankAccountId: data.toBankAccountId,
+  });
 
   const currency = (data.currency || 'EGP').trim().toUpperCase();
   let finalExchangeRate = 1;
@@ -316,6 +332,15 @@ const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify,
     newExpenditure.prepaid = updatedRunningBalances.prepaid;
     newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+    await applyAccountDeltas({
+      userId,
+      deltas,
+      bankAccountId: newExpenditure.bankAccountId || null,
+      toBankAccountId: newExpenditure.toBankAccountId || null,
+      isTransfer: Boolean(newExpenditure.fromAccount && newExpenditure.toAccount),
+      session,
+    });
+
     await newExpenditure.save(session ? { session } : undefined);
 
     await propagateBalanceChanges(
@@ -401,11 +426,22 @@ const bulkDeleteExpenditures = async ({ userId, ids, canModify, onBeforeCommit =
 
     for (const exp of expenditures) {
       const deltas = calculateSignedDeltas(exp);
-      const revertedDeltas = deltas.map(({ account, delta, deltaInPiastres }) => ({
+      const revertedDeltas = deltas.map(({ account, delta, deltaInPiastres, leg }) => ({
         account,
         delta: -delta,
         deltaInPiastres: -deltaInPiastres,
+        ...(leg ? { leg } : {}),
       }));
+
+      await applyAccountDeltas({
+        userId: exp.user,
+        deltas: revertedDeltas,
+        bankAccountId: exp.bankAccountId || null,
+        toBankAccountId: exp.toBankAccountId || null,
+        isTransfer: Boolean(exp.fromAccount && exp.toAccount),
+        isReversal: true,
+        session,
+      });
 
       await propagateBalanceChanges(
         exp.user,
@@ -656,6 +692,13 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeComm
     expenditure.prepaid = updatedRunningBalances.prepaid;
     expenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+    await applyAccountDeltas({
+      userId,
+      deltas,
+      bankAccountId: expenditure.bankAccountId || null,
+      session,
+    });
+
     await expenditure.save({ session });
     await propagateBalanceChanges(userId, deltas, expenditure.date, expenditure._id, session);
 
@@ -768,21 +811,41 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     );
   }
 
-  // AUD2-FUNC-022: Reject self-transfers when effective fromAccount === toAccount
+  // AUD2-FUNC-022 + Audit v3 R5-2: Reject self-transfers when effective endpoints match
   const effectiveFrom = data.fromAccount !== undefined ? data.fromAccount : existingExpenditure.fromAccount;
   const effectiveTo = data.toAccount !== undefined ? data.toAccount : existingExpenditure.toAccount;
-  if (effectiveFrom && effectiveTo && normalizeAccount(effectiveFrom) === normalizeAccount(effectiveTo)) {
-    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
-  }
+  const effectiveBankAccountId =
+    data.bankAccountId !== undefined ? data.bankAccountId : existingExpenditure.bankAccountId;
+  const effectiveToBankAccountId =
+    data.toBankAccountId !== undefined ? data.toBankAccountId : existingExpenditure.toBankAccountId;
+  assertNotSelfTransfer({
+    fromAccount: effectiveFrom,
+    toAccount: effectiveTo,
+    bankAccountId: effectiveBankAccountId,
+    toBankAccountId: effectiveToBankAccountId,
+  });
 
   return executeInTransaction(async (session) => {
-    // 1. Revert previous transaction deltas on future records
+    // 1. Revert previous transaction deltas on BankAccount & future records
+    const oldBankAccountId = existingExpenditure.bankAccountId || null;
+    const oldToBankAccountId = existingExpenditure.toBankAccountId || null;
+    const oldIsTransfer = Boolean(existingExpenditure.fromAccount && existingExpenditure.toAccount);
     const oldDeltas = calculateSignedDeltas(existingExpenditure);
-    const revertedOldDeltas = oldDeltas.map(({ account, delta, deltaInPiastres }) => ({
+    const revertedOldDeltas = oldDeltas.map(({ account, delta, deltaInPiastres, leg }) => ({
       account,
       delta: -delta,
       deltaInPiastres: -deltaInPiastres,
+      ...(leg ? { leg } : {}),
     }));
+    await applyAccountDeltas({
+      userId: existingExpenditure.user,
+      deltas: revertedOldDeltas,
+      bankAccountId: oldBankAccountId,
+      toBankAccountId: oldToBankAccountId,
+      isTransfer: oldIsTransfer,
+      isReversal: true,
+      session,
+    });
     await propagateBalanceChanges(
       existingExpenditure.user,
       revertedOldDeltas,
@@ -841,6 +904,8 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     if (data.logPrepaidOp !== undefined) existingExpenditure.logPrepaidOp = data.logPrepaidOp;
     if (data.fromAccount !== undefined) existingExpenditure.fromAccount = data.fromAccount;
     if (data.toAccount !== undefined) existingExpenditure.toAccount = data.toAccount;
+    if (data.bankAccountId !== undefined) existingExpenditure.bankAccountId = data.bankAccountId;
+    if (data.toBankAccountId !== undefined) existingExpenditure.toBankAccountId = data.toBankAccountId;
     if (data.isRecurring !== undefined) existingExpenditure.isRecurring = data.isRecurring;
     if (data.recurringId !== undefined) existingExpenditure.recurringId = data.recurringId;
 
@@ -906,6 +971,15 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     existingExpenditure.prepaid = newRunningBalances.prepaid;
     existingExpenditure.prepaidInPiastres = newRunningBalancesInPiastres.prepaid;
 
+    await applyAccountDeltas({
+      userId: existingExpenditure.user,
+      deltas: newDeltas,
+      bankAccountId: existingExpenditure.bankAccountId || null,
+      toBankAccountId: existingExpenditure.toBankAccountId || null,
+      isTransfer: Boolean(existingExpenditure.fromAccount && existingExpenditure.toAccount),
+      session,
+    });
+
     await existingExpenditure.save(session ? { session } : undefined);
 
     // 5. Propagate new deltas to future records
@@ -947,11 +1021,22 @@ const deleteExpenditure = async ({ userId, id, canModify }) => {
 
   await executeInTransaction(async (session) => {
     const deltas = calculateSignedDeltas(expenditure);
-    const revertedDeltas = deltas.map(({ account, delta, deltaInPiastres }) => ({
+    const revertedDeltas = deltas.map(({ account, delta, deltaInPiastres, leg }) => ({
       account,
       delta: -delta,
       deltaInPiastres: -deltaInPiastres,
+      ...(leg ? { leg } : {}),
     }));
+
+    await applyAccountDeltas({
+      userId: expenditure.user,
+      deltas: revertedDeltas,
+      bankAccountId: expenditure.bankAccountId || null,
+      toBankAccountId: expenditure.toBankAccountId || null,
+      isTransfer: Boolean(expenditure.fromAccount && expenditure.toAccount),
+      isReversal: true,
+      session,
+    });
 
     await propagateBalanceChanges(
       expenditure.user,
@@ -1024,6 +1109,15 @@ const restoreExpenditure = async ({ userId, id, canModify }) => {
     expenditure.bankInPiastres = updatedRunningBalancesInPiastres.bank;
     expenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
     expenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
+
+    await applyAccountDeltas({
+      userId: expenditure.user,
+      deltas,
+      bankAccountId: expenditure.bankAccountId || null,
+      toBankAccountId: expenditure.toBankAccountId || null,
+      isTransfer: Boolean(expenditure.fromAccount && expenditure.toAccount),
+      session,
+    });
 
     await expenditure.restore(session);
 

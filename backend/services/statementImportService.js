@@ -10,7 +10,9 @@ const {
   calculateSignedDeltas,
   executeInTransaction,
   acquireUserLedgerLock,
+  resolveLiquidBalanceInPiastres,
 } = require('../utils/ledgerHelpers');
+const { applyAccountDeltas } = require('./bankAccountService');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { BadRequestError, ForbiddenError } = require('../utils/errors');
 const { logger } = require('../utils/logger');
@@ -456,9 +458,9 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
       .session(session)
       .lean();
 
-    let bankPiastres = toPiastres(priorDoc?.runningBalances?.bank ?? priorDoc?.bank ?? 0);
-    let cashPiastres = toPiastres(priorDoc?.runningBalances?.cash ?? priorDoc?.cash ?? 0);
-    let prepaidPiastres = toPiastres(priorDoc?.runningBalances?.prepaid ?? priorDoc?.prepaid ?? 0);
+    let bankPiastres = resolveLiquidBalanceInPiastres(priorDoc, 'bank');
+    let cashPiastres = resolveLiquidBalanceInPiastres(priorDoc, 'cash');
+    let prepaidPiastres = resolveLiquidBalanceInPiastres(priorDoc, 'prepaid');
 
     // Step 2: Disjoint merge set strictly AT OR AFTER earliestDate
     const existingFromBoundary = await Expenditure.find({
@@ -492,6 +494,7 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
 
     const newDocs = [];
     const shiftOps = [];
+    const incomingDeltas = [];
 
     const applyDeltas = (deltas) => {
       for (const entry of deltas) {
@@ -537,6 +540,11 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
                   cash: nextCash,
                   prepaid: nextPrepaid,
                 },
+                runningBalancesInPiastres: {
+                  bank: bankPiastres,
+                  cash: cashPiastres,
+                  prepaid: prepaidPiastres,
+                },
               },
             },
           },
@@ -549,6 +557,7 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
         });
 
         applyDeltas(deltas);
+        incomingDeltas.push(...deltas);
 
         const nextBank = fromPiastres(bankPiastres);
         const nextCash = fromPiastres(cashPiastres);
@@ -568,6 +577,11 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
             cash: nextCash,
             prepaid: nextPrepaid,
           },
+          runningBalancesInPiastres: {
+            bank: bankPiastres,
+            cash: cashPiastres,
+            prepaid: prepaidPiastres,
+          },
           transactionValue: item.transactionValue,
           transactionValueInPiastres: toPiastres(item.transactionValue),
           currency: 'EGP',
@@ -581,6 +595,12 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
         });
       }
     }
+
+    await applyAccountDeltas({
+      userId,
+      deltas: incomingDeltas,
+      session,
+    });
 
     await Expenditure.insertMany(newDocs, { session });
     if (shiftOps.length > 0) {

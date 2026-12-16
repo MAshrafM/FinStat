@@ -28,6 +28,11 @@ const {
   createSocialInsuranceConfigSchema,
   updateSocialInsuranceConfigSchema,
 } = require('../validationSchemas/adminSchemas');
+const {
+  userFeatureFlagsParamsSchema,
+  updateUserFeatureFlagsSchema,
+} = require('../validationSchemas/bankAccountSchemas');
+const { setMultiBankEnabled } = require('../services/bankAccountService');
 
 // Block delegated sessions from all administrative endpoints
 router.use(auth, blockDelegatedSession);
@@ -463,6 +468,32 @@ router.patch(
       success: true,
       message: `Social insurance configuration marked as ${updated.isActive ? 'active' : 'inactive'}`,
       socialInsuranceConfig: updated,
+    });
+  })
+);
+
+// @route   PUT /api/admin/users/:userId/feature-flags
+// @desc    Toggle tenant-scoped feature flags (Audit v3 R6a-2)
+// @access  Private (Admin only)
+router.put(
+  '/users/:userId/feature-flags',
+  auth,
+  authorize(['admin']),
+  validate({ params: userFeatureFlagsParamsSchema, body: updateUserFeatureFlagsSchema }),
+  asyncHandler(async (req, res) => {
+    const { userId } = getValidated(req, 'params');
+    const { multiBankLiquidBalanceEnabled } = getValidated(req, 'body');
+
+    const result = await setMultiBankEnabled({
+      targetUserId: userId,
+      enabled: multiBankLiquidBalanceEnabled,
+      actorUserId: req.user.id,
+      requestId: req.requestId || null,
+    });
+
+    res.json({
+      success: true,
+      data: result,
     });
   })
 );
