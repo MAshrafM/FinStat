@@ -13,6 +13,12 @@ const NEW_ENDPOINTS = [
   { method: 'GET', path: '/api/fractional-real-estate', phase: 'F1' },
   { method: 'GET', path: '/api/goals', phase: 'A2-8c-2' },
   { method: 'GET', path: '/api/notifications/upcoming', phase: 'A2-8c-2' },
+  { method: 'GET', path: '/api/bank-accounts', phase: 'W3a' },
+  { method: 'POST', path: '/api/bank-accounts', phase: 'W3a' },
+  { method: 'GET', path: '/api/bank-accounts/507f1f77bcf86cd799439011', phase: 'W3a' },
+  { method: 'PUT', path: '/api/bank-accounts/507f1f77bcf86cd799439011', phase: 'W3a' },
+  { method: 'DELETE', path: '/api/bank-accounts/507f1f77bcf86cd799439011', phase: 'W3a' },
+  { method: 'PUT', path: '/api/admin/users/507f1f77bcf86cd799439011/feature-flags', phase: 'W3a' },
 ];
 
 module.exports = { NEW_ENDPOINTS };

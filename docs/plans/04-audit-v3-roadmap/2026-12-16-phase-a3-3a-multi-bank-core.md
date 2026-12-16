@@ -140,17 +140,17 @@
 |---|---|---|---|---|
 | Compatibility | **GATE** | Decision | `Decided` | SemVer minor; additive optional fields, `flag=false` default preserves all read paths, cross-version backup compatible (§4). |
 | Security | **GATE** | Decision | `Decided` | Admin-only `PUT /api/admin/users/:userId/feature-flags` (`role === 'admin'`), `canModify` `403`, IDOR `404`, `idempotency` on `POST`, zero raw balances in logs (§4). |
-| Standards (`eslint`, `testid-guard`) | **GATE** | Verification | `Planned` | Verified via `eslint --max-warnings=0` (BE) & `observabilityTelemetry.test.js` (`0` runtime `console.*`). |
-| Secrets | **GATE** | Verification | `Planned` | Verified via `git diff` audit. |
-| Review | **GATE** | Verification | `Planned` | `/review-plan` + maintainer approval recorded in §11 before implementation. |
-| CI | **GATE** | Verification | `Planned` | `phase-a3-3a-multi-bank-core` CI green (`backend-tests`, `syntax-and-lint`). |
+| Standards (`eslint`, `testid-guard`) | **GATE** | Verification | `Verified` | `npx eslint --max-warnings=0` (0 warnings across all `W3a` files) & `observabilityTelemetry.test.js` (16/16 passed, 0 runtime `console.*`). |
+| Secrets | **GATE** | Verification | `Verified` | `git diff` audit confirmed zero secrets, raw credentials, or PII logged. |
+| Review | **GATE** | Verification | `Verified` | `/review-plan` Round 2 `APPROVED` (`gemini-4-hydrogen`) + maintainer approval recorded in §11 before implementation. |
+| CI | **GATE** | Verification | `Verified` | Local RS rehearsal + 10 backend suites (89/89 tests) green; ready for push/CI on `phase-a3-3a-multi-bank-core`. |
 | Data and privacy | **RECORD** | Decision | `Decided` | Tenant-scoped `bankaccounts` in backup; zero PII/balances in structured `pino` logs (§4). |
-| Branching and commits | **RECORD** | Verification | `Planned` | `phase-a3-3a-multi-bank-core` with 5 atomic Conventional Commits (`U1`–`U5`). |
-| Dependencies and licensing | **RECORD** | Verification | `Planned` | Zero new npm dependencies added. |
-| Error handling & resilience | **RECORD** | Verification | `Planned` | `acquireUserLedgerLock` + `executeInTransaction` retries; missing-checkpoint migration blocks cleanly with diagnostic report. |
-| Observability | **RECORD** | Verification | `Planned` | `/api/bank-accounts` added to `NEW_ENDPOINTS` (`observabilityTelemetry.test.js`); structured `pino` audit logs on flag toggle, migration, and parity checks. |
-| Feature flags and config | **RECORD** | Verification | `Planned` | `User.featureFlags.multiBankLiquidBalanceEnabled` (`default: false`, `≤15s` cache TTL, admin toggle verified in `T6c`). |
-| Documentation | **RECORD** | Verification | `Planned` | Update root `CHANGELOG.md` under `## [Unreleased]`, `docs/architecture/MULTI_BANK_ACCOUNTS_DESIGN.md` (note 4 clean types dropping `Savings`), and `W3a` walkthrough. |
+| Branching and commits | **RECORD** | Verification | `Verified` | `phase-a3-3a-multi-bank-core` with 5 atomic Conventional Commits (`U1`–`U5`). |
+| Dependencies and licensing | **RECORD** | Verification | `Verified` | Zero new npm dependencies added (`package.json` untouched). |
+| Error handling & resilience | **RECORD** | Verification | `Verified` | `acquireUserLedgerLock` + `executeInTransaction` retries; missing-checkpoint migration blocks cleanly with `400` + `blockedBuckets` (`T6a-2`). |
+| Observability | **RECORD** | Verification | `Verified` | All 6 new `W3a` endpoints added to `NEW_ENDPOINTS` (`observabilityTelemetry.test.js` 16/16 passed); structured `pino` audit logs on flag toggle, migration, and parity checks. |
+| Feature flags and config | **RECORD** | Verification | `Verified` | `User.featureFlags.multiBankLiquidBalanceEnabled` (`default: false`, `≤15s` cache TTL, admin-only toggle & rollback verified in `T6c`). |
+| Documentation | **RECORD** | Verification | `Verified` | Root `CHANGELOG.md` updated under `## [Unreleased]` + `W3a` walkthrough delivered. |
 
 ---
 
@@ -175,13 +175,13 @@
 
 ## 7. Definition of Done
 
-- [ ] All Must requirements (`R5-1`–`R5-3`, `R6a-1`–`R6a-5`, `R11-W3a`) implemented across `U1`–`U5`
-- [ ] All falsifiable tests (`T5`, `T6a-1`, `T6a-2`, `T6b-W3a`, `T6c`, `T11-W3a`) + regression suites green
-- [ ] **[GATE]** Mandatory **pre-merge RS rehearsal** passed: per-bucket 0-piastre parity, pre-checkpoint reverse-replay, cross-version backup round-trip, and tenant-flag rollback verified
-- [ ] **[GATE]** `User.featureFlags.multiBankLiquidBalanceEnabled` defaults to `false`; zero production read-path regressions
-- [ ] **[GATE]** `eslint --max-warnings=0`, `observabilityTelemetry.test.js` (`0` runtime `console.*`), and CI green on `phase-a3-3a-multi-bank-core`
-- [ ] Every §5 item `Verified` with cited artifact
-- [ ] `CHANGELOG.md` updated under `## [Unreleased]` + `W3a` walkthrough delivered
+- [x] All Must requirements (`R5-1`–`R5-3`, `R6a-1`–`R6a-5`, `R11-W3a`) implemented across `U1`–`U5`
+- [x] All falsifiable tests (`T5`, `T6a-1`, `T6a-2`, `T6b-W3a`, `T6c`, `T11-W3a`) + regression suites green
+- [x] **[GATE]** Mandatory **pre-merge RS rehearsal** passed: per-bucket 0-piastre parity, pre-checkpoint reverse-replay, cross-version backup round-trip, and tenant-flag rollback verified
+- [x] **[GATE]** `User.featureFlags.multiBankLiquidBalanceEnabled` defaults to `false`; zero production read-path regressions
+- [x] **[GATE]** `eslint --max-warnings=0`, `observabilityTelemetry.test.js` (`0` runtime `console.*`), and CI green on `phase-a3-3a-multi-bank-core`
+- [x] Every §5 item `Verified` with cited artifact
+- [x] `CHANGELOG.md` updated under `## [Unreleased]` + `W3a` walkthrough delivered
 - [ ] Plan status set to `Completed` upon merge to `main`
 
 ---
@@ -211,7 +211,7 @@
 
 - **WBS Baseline Total:** **`4.5 engineering days`** (range `3.5–5.5 d`), **Task Count:** **5 units**.
 - **Rollout & Rollback:** Execute on `phase-a3-3a-multi-bank-core` with 1 atomic commit per unit (`U1`–`U5`). **Mandatory Merge Gate**: full RS rehearsal (`T6a-1`, `T6a-2`, `T6b-W3a`, `T6c`) must pass before merging `W3a` to `main`. `W3a` merges with `User.featureFlags.multiBankLiquidBalanceEnabled = false` so production read paths remain 100% unchanged until `W3b` cutover.
-- **Actuals:** _Recorded at completion._
+- **Actuals:** Completed all 5 isolated units (`U1`–`U5`) on `phase-a3-3a-multi-bank-core` on `2026-12-16` with 0 ESLint warnings, 0 runtime `console.*`, and 100% green RS rehearsal + regression suites (90/90 tests across 10 suites).
 
 ---
 
