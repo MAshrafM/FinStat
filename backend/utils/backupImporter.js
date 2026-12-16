@@ -4,7 +4,9 @@ const { EJSON } = require('bson');
 const { BadRequestError } = require('./errors');
 const { COLLECTIONS_TO_EXPORT, BLOCKED_COLLECTIONS, sanitizeBackupUserDoc } = require('./backupExporter');
 const { safeToPiastres } = require('./piastreDualWrite');
-const { ensureDefaultAccounts } = require('../services/bankAccountService');
+const { fromPiastres } = require('./currencyUtils');
+const { resolveLiquidBalanceInPiastres } = require('./ledgerHelpers');
+const { DEFAULT_ACCOUNTS_BLUEPRINT } = require('../services/bankAccountService');
 const { logger } = require('./logger');
 
 /**
@@ -290,12 +292,29 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
     'bankaccounts'
   );
 
-  const collectTenantUserIdsForSeeding = () => {
+  const buildPrePhase3DefaultAccountDocs = () => {
     const idMap = new Map();
+    const latestExpByUser = new Map();
+
     if (Array.isArray(normalizedData.expenditures)) {
       for (const exp of normalizedData.expenditures) {
-        if (exp && exp.user) {
-          idMap.set(String(exp.user), exp.user);
+        if (!exp || !exp.user) continue;
+        const key = String(exp.user);
+        idMap.set(key, exp.user);
+        if (exp.deletedAt) continue;
+
+        const prev = latestExpByUser.get(key);
+        if (!prev) {
+          latestExpByUser.set(key, exp);
+          continue;
+        }
+        const currTime = exp.date ? new Date(exp.date).getTime() : 0;
+        const prevTime = prev.date ? new Date(prev.date).getTime() : 0;
+        if (
+          currTime > prevTime ||
+          (currTime === prevTime && String(exp._id || '').localeCompare(String(prev._id || '')) > 0)
+        ) {
+          latestExpByUser.set(key, exp);
         }
       }
     }
@@ -306,7 +325,38 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
         }
       }
     }
-    return Array.from(idMap.values());
+
+    const now = new Date();
+    const docs = [];
+    for (const [key, tenantUserId] of idMap.entries()) {
+      const latestDoc = latestExpByUser.get(key) || null;
+      const balances = {
+        bank: resolveLiquidBalanceInPiastres(latestDoc, 'bank'),
+        cash: resolveLiquidBalanceInPiastres(latestDoc, 'cash'),
+        prepaid: resolveLiquidBalanceInPiastres(latestDoc, 'prepaid'),
+      };
+      for (const bp of DEFAULT_ACCOUNTS_BLUEPRINT) {
+        const piastres = balances[bp.legacyBucket] || 0;
+        docs.push({
+          _id: new mongoose.Types.ObjectId(),
+          user: tenantUserId,
+          name: bp.name,
+          accountType: bp.accountType,
+          legacyBucket: bp.legacyBucket,
+          institution: '',
+          last4: '',
+          currentBalanceInPiastres: piastres,
+          currentBalance: fromPiastres(piastres),
+          isDefault: true,
+          isArchived: false,
+          notes: '',
+          deletedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+    return docs;
   };
 
   if (supportsTransactions) {
@@ -325,9 +375,11 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
         }
 
         if (!hasBankAccountsInBackup) {
-          await db.collection('bankaccounts').deleteMany({}, { session });
-          for (const tenantUserId of collectTenantUserIdsForSeeding()) {
-            await ensureDefaultAccounts({ userId: tenantUserId, session });
+          const bankAccColl = db.collection('bankaccounts');
+          await bankAccColl.deleteMany({}, { session });
+          const seedDocs = buildPrePhase3DefaultAccountDocs();
+          if (seedDocs.length > 0) {
+            await bankAccColl.insertMany(seedDocs, { session, ordered: true });
           }
         }
       });
@@ -398,9 +450,11 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
       }
 
       if (!hasBankAccountsInBackup) {
-        await db.collection('bankaccounts').deleteMany({});
-        for (const tenantUserId of collectTenantUserIdsForSeeding()) {
-          await ensureDefaultAccounts({ userId: tenantUserId });
+        const bankAccColl = db.collection('bankaccounts');
+        await bankAccColl.deleteMany({});
+        const seedDocs = buildPrePhase3DefaultAccountDocs();
+        if (seedDocs.length > 0) {
+          await bankAccColl.insertMany(seedDocs);
         }
       }
     } catch (swapErr) {

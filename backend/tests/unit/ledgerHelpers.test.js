@@ -68,8 +68,8 @@ describe('Ledger Helpers (Unit Tests)', () => {
         toAccount: 'Prepaid',
       });
       expect(result).toEqual([
-        { account: 'bank', delta: -300, deltaInPiastres: -30000 },
-        { account: 'prepaid', delta: 300, deltaInPiastres: 30000 },
+        { account: 'bank', delta: -300, deltaInPiastres: -30000, leg: 'source' },
+        { account: 'prepaid', delta: 300, deltaInPiastres: 30000, leg: 'destination' },
       ]);
     });
 
