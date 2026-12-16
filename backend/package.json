@@ -48,6 +48,9 @@
     "setupFiles": [
       "<rootDir>/tests/helpers/jestSetup.js"
     ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/helpers/jestAfterEnv.js"
+    ],
     "testMatch": [
       "<rootDir>/tests/**/*.test.js"
     ],
