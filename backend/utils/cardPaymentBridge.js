@@ -9,6 +9,7 @@ const {
   calculatePreviousBalance,
   propagateBalanceChanges,
 } = require('./ledgerHelpers');
+const { applyAccountDeltas } = require('../services/bankAccountService');
 
 /**
  * Creates an Expenditure record when a credit card transaction (purchase / installment) is logged.
@@ -156,6 +157,13 @@ const createExpenditureFromCardPayment = async (payment, card, userId, session =
   newExpenditure.bankInPiastres = updatedRunningBalancesInPiastres.bank;
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
+
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
 
   await newExpenditure.save({ session });
 

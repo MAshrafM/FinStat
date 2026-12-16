@@ -12,6 +12,7 @@ const {
   acquireUserLedgerLock,
   resolveLiquidBalanceInPiastres,
 } = require('../utils/ledgerHelpers');
+const { applyAccountDeltas } = require('./bankAccountService');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { BadRequestError, ForbiddenError } = require('../utils/errors');
 const { logger } = require('../utils/logger');
@@ -493,6 +494,7 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
 
     const newDocs = [];
     const shiftOps = [];
+    const incomingDeltas = [];
 
     const applyDeltas = (deltas) => {
       for (const entry of deltas) {
@@ -555,6 +557,7 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
         });
 
         applyDeltas(deltas);
+        incomingDeltas.push(...deltas);
 
         const nextBank = fromPiastres(bankPiastres);
         const nextCash = fromPiastres(cashPiastres);
@@ -592,6 +595,12 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
         });
       }
     }
+
+    await applyAccountDeltas({
+      userId,
+      deltas: incomingDeltas,
+      session,
+    });
 
     await Expenditure.insertMany(newDocs, { session });
     if (shiftOps.length > 0) {

@@ -13,6 +13,7 @@ const {
   calculatePreviousBalance,
   propagateBalanceChanges,
 } = require('./ledgerHelpers');
+const { applyAccountDeltas } = require('../services/bankAccountService');
 
 /**
  * Checks if the unified cash flow settlement bridge is enabled.
@@ -130,6 +131,12 @@ const createExpenditureFromPaycheck = async (paycheck, destinationAccount, userI
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -222,6 +229,12 @@ const createExpenditureFromGoldSale = async (gold, destinationAccount = 'Cash', 
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -318,6 +331,12 @@ const createExpenditureFromCertificatePayout = async (
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -359,11 +378,22 @@ const reverseIncomeExpenditure = async (linkedExpenditureId, userId, session = n
   }
 
   const deltas = calculateSignedDeltas(expenditure);
-  const revertedDeltas = deltas.map(({ account, delta, deltaInPiastres }) => ({
+  const revertedDeltas = deltas.map(({ account, delta, deltaInPiastres, leg }) => ({
     account,
     delta: -delta,
     deltaInPiastres: -deltaInPiastres,
+    ...(leg ? { leg } : {}),
   }));
+
+  await applyAccountDeltas({
+    userId,
+    deltas: revertedDeltas,
+    bankAccountId: expenditure.bankAccountId || null,
+    toBankAccountId: expenditure.toBankAccountId || null,
+    isTransfer: Boolean(expenditure.fromAccount && expenditure.toAccount),
+    isReversal: true,
+    session,
+  });
 
   // Roll back the credit from all future records
   await propagateBalanceChanges(
@@ -436,13 +466,23 @@ const updateLinkedBridgeExpenditure = async ({
     return existing;
   }
 
-  // 1. Revert previous transaction deltas on subsequent rows
+  // 1. Revert previous transaction deltas on BankAccount & subsequent rows
   const oldDeltas = calculateSignedDeltas(existing);
-  const revertedOldDeltas = oldDeltas.map(({ account, delta, deltaInPiastres }) => ({
+  const revertedOldDeltas = oldDeltas.map(({ account, delta, deltaInPiastres, leg }) => ({
     account,
     delta: -delta,
     deltaInPiastres: -deltaInPiastres,
+    ...(leg ? { leg } : {}),
   }));
+  await applyAccountDeltas({
+    userId,
+    deltas: revertedOldDeltas,
+    bankAccountId: existing.bankAccountId || null,
+    toBankAccountId: existing.toBankAccountId || null,
+    isTransfer: Boolean(existing.fromAccount && existing.toAccount),
+    isReversal: true,
+    session,
+  });
   await propagateBalanceChanges(userId, revertedOldDeltas, existing.date, existing._id, session);
 
   // 2. Apply updated fields
@@ -486,6 +526,14 @@ const updateLinkedBridgeExpenditure = async ({
   existing.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   existing.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas: newDeltas,
+    bankAccountId: existing.bankAccountId || null,
+    toBankAccountId: existing.toBankAccountId || null,
+    isTransfer: Boolean(existing.fromAccount && existing.toAccount),
+    session,
+  });
   await existing.save(session ? { session } : undefined);
 
   // 5. Propagate new deltas to subsequent rows
@@ -529,6 +577,14 @@ const restoreLinkedBridgeExpenditure = async (expenditure, userId, session = nul
   expenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   expenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: expenditure.bankAccountId || null,
+    toBankAccountId: expenditure.toBankAccountId || null,
+    isTransfer: Boolean(expenditure.fromAccount && expenditure.toAccount),
+    session,
+  });
   await expenditure.restore(session);
   await propagateBalanceChanges(userId, deltas, expenditure.date, expenditure._id, session);
 
@@ -652,6 +708,12 @@ const createExpenditureFromBrokerTopUp = async ({ trade, sourceAccount = 'Bank',
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -747,6 +809,12 @@ const createExpenditureFromBrokerWithdraw = async ({ trade, destinationAccount =
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -888,6 +956,12 @@ const createExpenditureFromCurrencyPurchase = async ({ currency, sourceAccount =
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -1025,6 +1099,12 @@ const createExpenditureFromGoldPurchase = async ({ gold, sourceAccount = 'Bank',
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -1191,6 +1271,12 @@ const createExpenditureFromCertificatePurchase = async ({ certificate, sourceAcc
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -1294,6 +1380,12 @@ const createExpenditureFromCertificateInterest = async ({
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -1416,6 +1508,12 @@ const createExpenditureFromMfBuy = async ({ mfTrade, sourceAccount = 'Bank', use
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -1508,6 +1606,12 @@ const createExpenditureFromMfCoupon = async ({ mfTrade, destinationAccount = 'Ba
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save({ session });
   await propagateBalanceChanges(userId, deltas, newExpenditure.date, newExpenditure._id, session);
 
@@ -1594,6 +1698,12 @@ const createExpenditureFromMfSell = async ({ mfTrade, destinationAccount = 'Bank
   newExpenditure.cashInPiastres = updatedRunningBalancesInPiastres.cash;
   newExpenditure.prepaidInPiastres = updatedRunningBalancesInPiastres.prepaid;
 
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExpenditure.bankAccountId || null,
+    session,
+  });
   await newExpenditure.save(session ? { session } : undefined);
 
   const updateMfQuery = MutualFundTrade.updateOne(
@@ -1758,6 +1868,12 @@ const createExpenditureFromLoanTransaction = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExp.bankAccountId || null,
+    session,
+  });
   await newExp.save(session ? { session } : undefined);
 
   await propagateBalanceChanges(userId, deltas, newExp.date, newExp._id, session);
@@ -1835,6 +1951,12 @@ const createExpenditureFromRealEstatePurchase = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExp.bankAccountId || null,
+    session,
+  });
   await newExp.save(session ? { session } : undefined);
 
   await propagateBalanceChanges(userId, deltas, newExp.date, newExp._id, session);
@@ -1912,6 +2034,12 @@ const createExpenditureFromRealEstateSale = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExp.bankAccountId || null,
+    session,
+  });
   await newExp.save(session ? { session } : undefined);
 
   await propagateBalanceChanges(userId, deltas, newExp.date, newExp._id, session);
@@ -1985,6 +2113,12 @@ const createExpenditureFromFractionalEvent = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  await applyAccountDeltas({
+    userId,
+    deltas,
+    bankAccountId: newExp.bankAccountId || null,
+    session,
+  });
   await newExp.save(session ? { session } : undefined);
 
   await propagateBalanceChanges(userId, deltas, newExp.date, newExp._id, session);

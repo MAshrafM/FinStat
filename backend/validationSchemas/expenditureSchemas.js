@@ -72,6 +72,8 @@ const createSchema = z.preprocess(
     logPrepaidOp: z.enum(['+', '-', 'none']).nullish(),
     fromAccount: z.string().trim().nullish(),
     toAccount: z.string().trim().nullish(),
+    bankAccountId: mongoIdSchema.nullish(),
+    toBankAccountId: mongoIdSchema.nullish(),
     categories: z
       .array(
         z
@@ -125,8 +127,16 @@ const createSchema = z.preprocess(
       }
     }
 
-    // AUD2-FUNC-022: Reject self-transfers at HTTP validation boundary
-    if (
+    // AUD2-FUNC-022 + Audit v3 R5-2: Reject self-transfers unless distinct BankAccount IDs are provided
+    if (data.bankAccountId && data.toBankAccountId) {
+      if (data.bankAccountId === data.toBankAccountId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['toBankAccountId'],
+          message: 'Self-transfers (source and destination account being the same) are not allowed',
+        });
+      }
+    } else if (
       data.fromAccount &&
       data.toAccount &&
       data.fromAccount.trim().toLowerCase() === data.toAccount.trim().toLowerCase()
@@ -178,6 +188,8 @@ const updateSchema = z
     logPrepaidOp: z.enum(['+', '-', 'none']).nullish(),
     fromAccount: z.string().trim().nullish(),
     toAccount: z.string().trim().nullish(),
+    bankAccountId: mongoIdSchema.nullish(),
+    toBankAccountId: mongoIdSchema.nullish(),
     categories: z
       .array(
         z
@@ -220,8 +232,16 @@ const updateSchema = z
       }
     }
 
-    // AUD2-FUNC-022: Reject self-transfers at HTTP validation boundary
-    if (
+    // AUD2-FUNC-022 + Audit v3 R5-2: Reject self-transfers unless distinct BankAccount IDs are provided
+    if (data.bankAccountId && data.toBankAccountId) {
+      if (data.bankAccountId === data.toBankAccountId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['toBankAccountId'],
+          message: 'Self-transfers (source and destination account being the same) are not allowed',
+        });
+      }
+    } else if (
       data.fromAccount &&
       data.toAccount &&
       data.fromAccount.trim().toLowerCase() === data.toAccount.trim().toLowerCase()
