@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Landmark, Plus, Edit3, Archive, RotateCcw, Trash2, Star } from 'lucide-react';
 import bankAccountService from '../../services/bankAccountService';
-import ProtectedAction from '../../components/common/ProtectedAction';
+import { useAuth } from '../../context/AuthContext';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { Loading } from '../../components/ui';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
@@ -41,6 +41,7 @@ const EMPTY_FORM = {
 };
 
 const AccountsPage = () => {
+  const { canModify } = useAuth();
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -152,7 +153,7 @@ const AccountsPage = () => {
       return;
     }
 
-    await submitGuard.run(async (idempotencyKey) => {
+    await submitGuard.runWithGuard(async (idempotencyKey) => {
       try {
         if (editingAccount) {
           await bankAccountService.updateAccount(editingAccount._id, {
@@ -241,7 +242,7 @@ const AccountsPage = () => {
           </p>
         </div>
 
-        <ProtectedAction>
+        {canModify && (
           <button
             type="button"
             className="fs-btn fs-btn-primary"
@@ -251,7 +252,7 @@ const AccountsPage = () => {
             <Plus size={16} aria-hidden="true" />
             <span>Add Account</span>
           </button>
-        </ProtectedAction>
+        )}
       </header>
 
       {error && (
@@ -321,12 +322,12 @@ const AccountsPage = () => {
       {visibleAccounts.length === 0 ? (
         <div className="accounts-empty-state">
           <p>No accounts match the selected filter.</p>
-          <ProtectedAction>
+          {canModify && (
             <button type="button" className="fs-btn fs-btn-primary" onClick={openCreateModal}>
               <Plus size={16} aria-hidden="true" />
               <span>Add Your First Account</span>
             </button>
-          </ProtectedAction>
+          )}
         </div>
       ) : (
         <>
@@ -341,9 +342,7 @@ const AccountsPage = () => {
                   <th>Institution</th>
                   <th className="accounts-num-col">Balance (EGP)</th>
                   <th>Status</th>
-                  <ProtectedAction>
-                    <th className="accounts-actions-col">Actions</th>
-                  </ProtectedAction>
+                  {canModify && <th className="accounts-actions-col">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -375,7 +374,7 @@ const AccountsPage = () => {
                         {!acc.isDefault && !acc.isArchived && <span className="accounts-muted">Active</span>}
                       </div>
                     </td>
-                    <ProtectedAction>
+                    {canModify && (
                       <td className="accounts-actions-col">
                         <div className="accounts-action-row">
                           <button
@@ -419,7 +418,7 @@ const AccountsPage = () => {
                           </button>
                         </div>
                       </td>
-                    </ProtectedAction>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -450,7 +449,7 @@ const AccountsPage = () => {
                   {acc.isArchived && <span className="accounts-chip">Archived</span>}
                 </div>
 
-                <ProtectedAction>
+                {canModify && (
                   <div className="accounts-mobile-card-actions">
                     <button
                       type="button"
@@ -479,7 +478,7 @@ const AccountsPage = () => {
                       Delete
                     </button>
                   </div>
-                </ProtectedAction>
+                )}
               </article>
             ))}
           </div>

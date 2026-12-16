@@ -6,6 +6,7 @@ import './Expenditure.css';
 import { EXPENDITURE_CATEGORIES } from '../../constants/categories';
 import { getRules } from '../../services/categorizationRuleService';
 import { getCurrencyPrice } from '../../services/currencyService';
+import bankAccountService from '../../services/bankAccountService';
 import { useToast } from '../../context/ToastContext';
 import { Button, Badge } from '../../components/ui';
 import ProtectedAction from '../../components/common/ProtectedAction';
@@ -79,6 +80,11 @@ const ExpenditureForm = ({
   const [activeRules, setActiveRules] = useState([]);
   const [suggestedCategory, setSuggestedCategory] = useState(null);
 
+  // Multi-Bank named accounts state (Audit v3 R6b-4)
+  const [bankAccounts, setBankAccounts] = useState([]);
+  const [bankAccountId, setBankAccountId] = useState(initialData?.bankAccountId || '');
+  const [toBankAccountId, setToBankAccountId] = useState(initialData?.toBankAccountId || '');
+
   useEffect(() => {
     let isMounted = true;
     // Load active rules for auto-categorization suggestions
@@ -107,6 +113,16 @@ const ExpenditureForm = ({
       })
       .catch(() => { });
 
+    // Load active BankAccounts for named account & Bank->Bank transfer pickers (Audit v3 R6b-4)
+    bankAccountService
+      .listAccounts()
+      .then((list) => {
+        if (isMounted && Array.isArray(list)) setBankAccounts(list);
+      })
+      .catch(() => {
+        if (isMounted) setBankAccounts([]);
+      });
+
     return () => {
       isMounted = false;
     };
@@ -125,6 +141,8 @@ const ExpenditureForm = ({
       if (initialData.logBankOp) setLogBankOp(initialData.logBankOp);
       if (initialData.logCashOp) setLogCashOp(initialData.logCashOp);
       if (initialData.logPrepaidOp) setLogPrepaidOp(initialData.logPrepaidOp);
+      if (initialData.bankAccountId) setBankAccountId(initialData.bankAccountId);
+      if (initialData.toBankAccountId) setToBankAccountId(initialData.toBankAccountId);
 
       const initCurr = (initialData.currency || 'EGP').toUpperCase();
       setCurrency(initCurr);
@@ -391,6 +409,17 @@ const ExpenditureForm = ({
       }
     }
 
+    const bucketToMethod = { bank: 'Bank', cash: 'Cash', prepaid: 'Prepaid' };
+    const isNamedTransfer = transactionType === 'na' && Boolean(bankAccountId && toBankAccountId);
+
+    if (isNamedTransfer && bankAccountId === toBankAccountId) {
+      if (notify) notify('Source and destination accounts cannot be the same.', 'error');
+      return;
+    }
+
+    const sourceAccObj = bankAccounts.find((a) => a._id === bankAccountId) || null;
+    const destAccObj = bankAccounts.find((a) => a._id === toBankAccountId) || null;
+
     const dataToSubmit = {
       date,
       bank: newBank,
@@ -399,12 +428,23 @@ const ExpenditureForm = ({
       transactionValue: value,
       currency,
       transactionType,
-      paymentMethod: getPaymentMethod(),
-      logBankOp: transactionType === 'na' ? logBankOp : undefined,
-      logCashOp: transactionType === 'na' ? logCashOp : undefined,
-      logPrepaidOp: transactionType === 'na' ? logPrepaidOp : undefined,
+      paymentMethod: isNamedTransfer
+        ? bucketToMethod[sourceAccObj?.legacyBucket] || 'Bank'
+        : getPaymentMethod(),
+      logBankOp: transactionType === 'na' && !isNamedTransfer ? logBankOp : undefined,
+      logCashOp: transactionType === 'na' && !isNamedTransfer ? logCashOp : undefined,
+      logPrepaidOp: transactionType === 'na' && !isNamedTransfer ? logPrepaidOp : undefined,
       description,
     };
+
+    if (isNamedTransfer) {
+      dataToSubmit.fromAccount = bucketToMethod[sourceAccObj?.legacyBucket] || 'Bank';
+      dataToSubmit.toAccount = bucketToMethod[destAccObj?.legacyBucket] || 'Bank';
+      dataToSubmit.bankAccountId = bankAccountId;
+      dataToSubmit.toBankAccountId = toBankAccountId;
+    } else if ((transactionType === 'W' || transactionType === 'T') && bankAccountId) {
+      dataToSubmit.bankAccountId = bankAccountId;
+    }
 
     if (isForeign) {
       dataToSubmit.foreignAmount = parseFloat(foreignAmount);
@@ -602,12 +642,49 @@ const ExpenditureForm = ({
                 id="withdraw-source"
                 className="fs-select"
                 value={withdrawSource}
-                onChange={(e) => setWithdrawSource(e.target.value)}
+                onChange={(e) => {
+                  setWithdrawSource(e.target.value);
+                  setBankAccountId('');
+                }}
               >
                 <option value="Bank">Bank</option>
                 <option value="Cash">Cash</option>
                 <option value="Prepaid">Prepaid</option>
               </select>
+              {bankAccounts.length > 0 && (
+                <>
+                  <label htmlFor="withdraw-named-account" className="fs-field-label">
+                    Specific Account (Optional)
+                  </label>
+                  <select
+                    id="withdraw-named-account"
+                    className="fs-select"
+                    data-testid="expenditure-bank-account-select"
+                    value={bankAccountId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setBankAccountId(nextId);
+                      const picked = bankAccounts.find((a) => a._id === nextId);
+                      if (picked) {
+                        const mapped =
+                          picked.legacyBucket === 'cash'
+                            ? 'Cash'
+                            : picked.legacyBucket === 'prepaid'
+                              ? 'Prepaid'
+                              : 'Bank';
+                        setWithdrawSource(mapped);
+                      }
+                    }}
+                  >
+                    <option value="">Default ({withdrawSource})</option>
+                    {bankAccounts.map((acc) => (
+                      <option key={acc._id} value={acc._id}>
+                        {acc.name} ({acc.accountType})
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
             </div>
           )}
 
@@ -620,16 +697,89 @@ const ExpenditureForm = ({
                 id="topup-target"
                 className="fs-select"
                 value={topupTarget}
-                onChange={(e) => setTopupTarget(e.target.value)}
+                onChange={(e) => {
+                  setTopupTarget(e.target.value);
+                  setBankAccountId('');
+                }}
               >
                 <option value="Bank">Bank</option>
                 <option value="Prepaid">Prepaid</option>
               </select>
+              {bankAccounts.length > 0 && (
+                <>
+                  <label htmlFor="topup-named-account" className="fs-field-label">
+                    Specific Account (Optional)
+                  </label>
+                  <select
+                    id="topup-named-account"
+                    className="fs-select"
+                    data-testid="expenditure-bank-account-select"
+                    value={bankAccountId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setBankAccountId(nextId);
+                      const picked = bankAccounts.find((a) => a._id === nextId);
+                      if (picked) {
+                        const mapped = picked.legacyBucket === 'prepaid' ? 'Prepaid' : 'Bank';
+                        setTopupTarget(mapped);
+                      }
+                    }}
+                  >
+                    <option value="">Default ({topupTarget})</option>
+                    {bankAccounts
+                      .filter((a) => a.legacyBucket === 'bank' || a.legacyBucket === 'prepaid')
+                      .map((acc) => (
+                        <option key={acc._id} value={acc._id}>
+                          {acc.name} ({acc.accountType})
+                        </option>
+                      ))}
+                  </select>
+                </>
+              )}
             </div>
           )}
 
           {transactionType === 'na' && (
             <div className="log-operations">
+              {bankAccounts.length >= 2 && (
+                <div className="operation-group">
+                  <h4>Account-to-Account Transfer (Optional)</h4>
+                  <label htmlFor="transfer-from-account" className="fs-field-label">
+                    From Account
+                  </label>
+                  <select
+                    id="transfer-from-account"
+                    className="fs-select"
+                    data-testid="transfer-from-account-select"
+                    value={bankAccountId}
+                    onChange={(e) => setBankAccountId(e.target.value)}
+                  >
+                    <option value="">Use bucket ops below</option>
+                    {bankAccounts.map((acc) => (
+                      <option key={acc._id} value={acc._id}>
+                        {acc.name} ({acc.accountType})
+                      </option>
+                    ))}
+                  </select>
+                  <label htmlFor="transfer-to-account" className="fs-field-label">
+                    To Account
+                  </label>
+                  <select
+                    id="transfer-to-account"
+                    className="fs-select"
+                    data-testid="transfer-to-account-select"
+                    value={toBankAccountId}
+                    onChange={(e) => setToBankAccountId(e.target.value)}
+                  >
+                    <option value="">Select destination account</option>
+                    {bankAccounts.map((acc) => (
+                      <option key={acc._id} value={acc._id}>
+                        {acc.name} ({acc.accountType})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="operation-group">
                 <h4>Bank</h4>
                 <div className="radio-group" role="radiogroup" aria-label="Bank operation">
