@@ -191,7 +191,7 @@
 
 - **WBS Baseline Total:** **`7.0 engineering days`** (range `5.5–8.5 d`), **Task Count:** **5 tasks across 3 verifiable internal gates (`W2a`, `W2b`, `W2c`)**.
 - **Rollout & Rollback:** Execute on `phase-a3-2-test-modernization` with atomic commits per task/batch and green CI before merge to `main`. Any batch or CI config change can be reverted independently via `git revert <sha>`.
-- **Actuals:** Completed all 3 gates (`W2a`, `W2b`, `W2c`) on `2026-12-16` in 1 focused session (~0.5 engineering day vs. `7.0 d` baseline): 18/18 backend suites migrated (183/183 tests passing), 33/33 `server.js` route mounts verified, `NEW_ENDPOINTS` telemetry manifest passing (10/10), 63/63 virtual router mocks removed, and 7 core FE pages passing through real `apiClient.js` (`91.02%` line / `72.72%` branch coverage on `src/test-utils/*`).
+- **Actuals:** Completed all 3 gates (`W2a`, `W2b`, `W2c`) on `2026-12-16` in 1 focused session (~0.5 engineering day vs. `7.0 d` baseline): 18/18 backend suites migrated (183/183 tests passing), 33/33 `server.js` route mounts verified, `NEW_ENDPOINTS` telemetry manifest passing (10/10), 63/63 virtual router mocks removed, and 7 core FE pages passing through real `apiClient.js` (`91.02%` line / `72.72%` branch coverage on `src/test-utils/*`). Note: `A1` (`--maxWorkers=2 --detectOpenHandles`) hung on GitHub Actions (`>45m`), so we executed the documented `A1` fallback (`--runInBand --coverage` without `--detectOpenHandles` async-hook overhead, with a `timeout-minutes: 15` guard).
 
 ---
 
