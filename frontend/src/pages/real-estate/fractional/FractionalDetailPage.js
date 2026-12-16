@@ -43,6 +43,16 @@ const FractionalDetailPage = () => {
   const [rentalTax, setRentalTax] = useState('0');
   const [rentalSync, setRentalSync] = useState(false);
 
+  // Buy more shares form state (SAFE only)
+  const [buyDate, setBuyDate] = useState(todayIso());
+  const [buyShares, setBuyShares] = useState('');
+  const [buyPricePerShare, setBuyPricePerShare] = useState('');
+  const [buyFees, setBuyFees] = useState('0');
+  const [buyUpdateCurrentPrice, setBuyUpdateCurrentPrice] = useState(true);
+  const [buySync, setBuySync] = useState(false);
+  const [buyPaymentMethod, setBuyPaymentMethod] = useState('Bank');
+  const [pendingDeleteEvent, setPendingDeleteEvent] = useState(null);
+
   // Exit form state
   const [exitType, setExitType] = useState('share_sale');
   const [exitDate, setExitDate] = useState(todayIso());
@@ -118,10 +128,60 @@ const FractionalDetailPage = () => {
     }
   };
 
+  const handleAddPurchase = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await actionGuard.runWithGuard(async ({ idempotencyKey }) => {
+        await fractionalService.addPurchaseTranche(
+          id,
+          {
+            date: buyDate,
+            shares: Number(buyShares),
+            pricePerShare: Number(buyPricePerShare),
+            fees: Number(buyFees || 0),
+            updateCurrentPrice: buyUpdateCurrentPrice,
+            ...(buySync ? { syncToLedger: true, paymentMethod: buyPaymentMethod } : {}),
+          },
+          { headers: { 'Idempotency-Key': idempotencyKey } }
+        );
+      });
+      setBuyShares('');
+      setBuyPricePerShare('');
+      setBuyFees('0');
+      emitToast('Additional shares purchased');
+      await loadProperty();
+    } catch (err) {
+      setError(err?.message || 'Failed to record share purchase');
+    }
+  };
+
+  const handleConfirmDeleteEvent = async () => {
+    if (!pendingDeleteEvent) return;
+    setError('');
+    setIsDeleting(true);
+    try {
+      if (pendingDeleteEvent.kind === 'purchase') {
+        await fractionalService.deletePurchaseTranche(id, pendingDeleteEvent.eventId);
+        emitToast('Purchase tranche reversed');
+      } else if (pendingDeleteEvent.kind === 'exit') {
+        await fractionalService.deleteExit(id, pendingDeleteEvent.eventId);
+        emitToast('Share sale reversed');
+      }
+      setPendingDeleteEvent(null);
+      await loadProperty();
+    } catch (err) {
+      setError(err?.message || 'Failed to delete event');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   const handleRecordExit = async (e) => {
     e.preventDefault();
     setError('');
     try {
+      const isPerShareSale = exitType === 'share_sale';
       await actionGuard.runWithGuard(async ({ idempotencyKey }) => {
         await fractionalService.recordExit(
           id,
@@ -129,7 +189,9 @@ const FractionalDetailPage = () => {
             exitType,
             date: exitDate,
             sharesSold: Number(exitShares),
-            salePrice: Number(exitPrice),
+            ...(isPerShareSale
+              ? { salePricePerShare: Number(exitPrice) }
+              : { salePrice: Number(exitPrice) }),
             fees: Number(exitFees || 0),
             ...(exitSync ? { syncToLedger: true, paymentMethod: 'Bank' } : {}),
           },
@@ -473,92 +535,362 @@ const FractionalDetailPage = () => {
         </section>
       )}
 
-      {(m.remainingShares ?? property.totalShares) > 0 && (
-        <section className="fractional-section-card" aria-label="Record Share Exit or Early Resale">
-          <h2 className="fractional-section-title">Record Exit / Early Resale</h2>
+      {property.provider === 'SAFE_Madinet_Masr' && property.fundingType === 'fully_funded' && (
+        <section className="fractional-section-card" aria-label="Buy More Shares and Purchase History" data-testid="fractional-purchases-section">
+          <h2 className="fractional-section-title">Buy More Shares &amp; Purchase History</h2>
           <ProtectedAction hide={true}>
-            <form className="fractional-inline-form" onSubmit={handleRecordExit}>
+            <form className="fractional-inline-form" onSubmit={handleAddPurchase}>
               <div className="fractional-field">
-                <label htmlFor="exit-type">Exit Type</label>
-                <select
-                  id="exit-type"
-                  value={exitType}
-                  onChange={(e) => setExitType(e.target.value)}
-                >
-                  <option value="share_sale">Share Sale</option>
-                  {property.provider === 'Nawy_Shares' && property.fundingType === 'installment' && (
-                    <option value="early_resale">Early Resale (Cancel Unpaid Installments)</option>
-                  )}
-                </select>
-              </div>
-              <div className="fractional-field">
-                <label htmlFor="exit-date">Exit Date</label>
+                <label htmlFor="buy-date">Purchase Date</label>
                 <input
-                  id="exit-date"
+                  id="buy-date"
                   type="date"
                   required
-                  value={exitDate}
-                  onChange={(e) => setExitDate(e.target.value)}
+                  value={buyDate}
+                  onChange={(e) => setBuyDate(e.target.value)}
                 />
               </div>
               <div className="fractional-field">
-                <label htmlFor="exit-shares">Shares Sold</label>
+                <label htmlFor="buy-shares">Number of Shares Bought</label>
                 <input
-                  id="exit-shares"
+                  id="buy-shares"
                   type="number"
                   step="any"
                   min="0.0001"
                   required
-                  value={exitShares}
-                  onChange={(e) => setExitShares(e.target.value)}
+                  placeholder="e.g. 3"
+                  value={buyShares}
+                  onChange={(e) => setBuyShares(e.target.value)}
                 />
               </div>
               <div className="fractional-field">
-                <label htmlFor="exit-price">Sale Price (EGP)</label>
+                <label htmlFor="buy-price">Price per Share (EGP)</label>
                 <input
-                  id="exit-price"
+                  id="buy-price"
                   type="number"
                   step="0.01"
                   min="1"
                   required
-                  value={exitPrice}
-                  onChange={(e) => setExitPrice(e.target.value)}
+                  placeholder="e.g. 5500"
+                  value={buyPricePerShare}
+                  onChange={(e) => setBuyPricePerShare(e.target.value)}
                 />
               </div>
               <div className="fractional-field">
-                <label htmlFor="exit-fees">Fees (EGP)</label>
+                <label htmlFor="buy-fees">Fees (EGP)</label>
                 <input
-                  id="exit-fees"
+                  id="buy-fees"
                   type="number"
                   step="0.01"
                   min="0"
-                  value={exitFees}
-                  onChange={(e) => setExitFees(e.target.value)}
+                  value={buyFees}
+                  onChange={(e) => setBuyFees(e.target.value)}
                 />
               </div>
               <div className="fractional-field">
-                <label htmlFor="exit-sync">
+                <label htmlFor="buy-update-current">
                   <input
-                    id="exit-sync"
+                    id="buy-update-current"
                     type="checkbox"
-                    checked={exitSync}
-                    onChange={(e) => setExitSync(e.target.checked)}
+                    checked={buyUpdateCurrentPrice}
+                    onChange={(e) => setBuyUpdateCurrentPrice(e.target.checked)}
                   />{' '}
-                  Sync to Bank Ledger
+                  Update Current Price / Share
                 </label>
               </div>
+              <div className="fractional-field">
+                <label htmlFor="buy-sync">
+                  <input
+                    id="buy-sync"
+                    type="checkbox"
+                    checked={buySync}
+                    onChange={(e) => setBuySync(e.target.checked)}
+                  />{' '}
+                  Sync to Cash Ledger
+                </label>
+              </div>
+              {buySync && (
+                <div className="fractional-field">
+                  <label htmlFor="buy-method">Payment Method</label>
+                  <select
+                    id="buy-method"
+                    value={buyPaymentMethod}
+                    onChange={(e) => setBuyPaymentMethod(e.target.value)}
+                  >
+                    <option value="Bank">Bank</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Prepaid">Prepaid</option>
+                  </select>
+                </div>
+              )}
               <button
                 type="submit"
                 className="fs-btn fs-btn-primary"
                 disabled={actionGuard.isSubmitting}
-                data-testid="record-exit-btn"
+                data-testid="add-purchase-btn"
               >
-                Record Exit
+                Buy Shares
               </button>
             </form>
+            {Number(buyShares) > 0 && Number(buyPricePerShare) > 0 && (
+              <div className="fractional-preview-banner" data-testid="buy-shares-preview">
+                <span>
+                  Total Paid (Auto-calculated):{' '}
+                  <strong className="fs-num fs-privacy-mask">
+                    {formatCurrency(
+                      Number(buyShares) * Number(buyPricePerShare) + (Number(buyFees) || 0)
+                    )}
+                  </strong>
+                </span>
+              </div>
+            )}
           </ProtectedAction>
+
+          <ul className="fractional-event-list">
+            {(property.purchases || []).length === 0 ? (
+              <li className="fractional-event-row">
+                <div>
+                  <strong>{formatShortDate(property.purchaseDate)}</strong> · Initial Purchase (
+                  {property.totalShares} shares @{' '}
+                  <span className="fs-privacy-mask">{formatCurrency(property.unitPurchasePrice || 0)}</span>)
+                </div>
+                <strong className="fs-num fs-privacy-mask">
+                  {formatCurrency(property.totalContractPrice || 0)}
+                </strong>
+              </li>
+            ) : (
+              <>
+                {(() => {
+                  const tranchesShares = (property.purchases || []).reduce(
+                    (s, p) => s + Number(p.shares || 0),
+                    0
+                  );
+                  const tranchesCost = (property.purchases || []).reduce(
+                    (s, p) => s + Number(p.totalCost || 0),
+                    0
+                  );
+                  const initShares = Number((Number(property.totalShares || 0) - tranchesShares).toFixed(6));
+                  const initCost = Math.max(0, Number((Number(property.totalContractPrice || 0) - tranchesCost).toFixed(2)));
+                  return initShares > 0 ? (
+                    <li className="fractional-event-row">
+                      <div>
+                        <strong>{formatShortDate(property.purchaseDate)}</strong> · Initial Purchase (
+                        {initShares} shares)
+                      </div>
+                      <strong className="fs-num fs-privacy-mask">{formatCurrency(initCost)}</strong>
+                    </li>
+                  ) : null;
+                })()}
+                {(property.purchases || []).map((p) => (
+                  <li key={p._id} className="fractional-event-row" data-testid={`purchase-row-${p._id}`}>
+                    <div>
+                      <strong>{formatShortDate(p.date)}</strong> · +{p.shares} shares @{' '}
+                      <span className="fs-privacy-mask">{formatCurrency(p.pricePerShare)}</span>
+                      {Number(p.fees) > 0 && (
+                        <>
+                          {' '}· Fees <span className="fs-privacy-mask">{formatCurrency(p.fees)}</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="fractional-toolbar-actions">
+                      <strong className="fs-num fs-privacy-mask">{formatCurrency(p.totalCost)}</strong>
+                      <ProtectedAction hide={true}>
+                        <button
+                          type="button"
+                          className="fs-btn fs-btn-secondary negative"
+                          onClick={() =>
+                            setPendingDeleteEvent({
+                              kind: 'purchase',
+                              eventId: p._id,
+                              label: `purchase of ${p.shares} shares on ${formatShortDate(p.date)}`,
+                            })
+                          }
+                          data-testid={`delete-purchase-${p._id}`}
+                        >
+                          <Trash2 size={13} aria-hidden="true" /> Delete
+                        </button>
+                      </ProtectedAction>
+                    </div>
+                  </li>
+                ))}
+              </>
+            )}
+          </ul>
         </section>
       )}
+
+      {((m.remainingShares ?? property.totalShares) > 0 || (property.exits || []).length > 0) && (
+        <section className="fractional-section-card" aria-label="Record Share Exit or Early Resale" data-testid="fractional-exits-section">
+          <h2 className="fractional-section-title">Sell Shares / Record Exit</h2>
+          {(m.remainingShares ?? property.totalShares) > 0 && (
+            <ProtectedAction hide={true}>
+              <form className="fractional-inline-form" onSubmit={handleRecordExit}>
+                <div className="fractional-field">
+                  <label htmlFor="exit-type">Exit Type</label>
+                  <select
+                    id="exit-type"
+                    value={exitType}
+                    onChange={(e) => setExitType(e.target.value)}
+                  >
+                    <option value="share_sale">Partial / Full Share Sale</option>
+                    {property.provider === 'Nawy_Shares' && property.fundingType === 'installment' && (
+                      <option value="early_resale">Early Resale (Cancel Unpaid Installments)</option>
+                    )}
+                  </select>
+                </div>
+                <div className="fractional-field">
+                  <label htmlFor="exit-date">Sale Date</label>
+                  <input
+                    id="exit-date"
+                    type="date"
+                    required
+                    value={exitDate}
+                    onChange={(e) => setExitDate(e.target.value)}
+                  />
+                </div>
+                <div className="fractional-field">
+                  <label htmlFor="exit-shares">Number of Shares Sold</label>
+                  <input
+                    id="exit-shares"
+                    type="number"
+                    step="any"
+                    min="0.0001"
+                    max={m.remainingShares ?? property.totalShares}
+                    required
+                    placeholder={`Max ${m.remainingShares ?? property.totalShares}`}
+                    value={exitShares}
+                    onChange={(e) => setExitShares(e.target.value)}
+                  />
+                </div>
+                <div className="fractional-field">
+                  <label htmlFor="exit-price">
+                    {exitType === 'share_sale' ? 'Sale Price per Share (EGP)' : 'Total Resale Price (EGP)'}
+                  </label>
+                  <input
+                    id="exit-price"
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    required
+                    placeholder={exitType === 'share_sale' ? 'Price of 1 share' : 'Total resale amount'}
+                    value={exitPrice}
+                    onChange={(e) => setExitPrice(e.target.value)}
+                  />
+                </div>
+                <div className="fractional-field">
+                  <label htmlFor="exit-fees">Fees (EGP)</label>
+                  <input
+                    id="exit-fees"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={exitFees}
+                    onChange={(e) => setExitFees(e.target.value)}
+                  />
+                </div>
+                <div className="fractional-field">
+                  <label htmlFor="exit-sync">
+                    <input
+                      id="exit-sync"
+                      type="checkbox"
+                      checked={exitSync}
+                      onChange={(e) => setExitSync(e.target.checked)}
+                    />{' '}
+                    Sync to Bank Ledger
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  className="fs-btn fs-btn-primary"
+                  disabled={actionGuard.isSubmitting}
+                  data-testid="record-exit-btn"
+                >
+                  Record Sale
+                </button>
+              </form>
+              {Number(exitShares) > 0 && Number(exitPrice) > 0 && (() => {
+                const gross =
+                  exitType === 'share_sale'
+                    ? Number(exitShares) * Number(exitPrice)
+                    : Number(exitPrice);
+                const net = Math.max(0, gross - (Number(exitFees) || 0));
+                return (
+                  <div className="fractional-preview-banner" data-testid="sell-shares-preview">
+                    <span>
+                      Gross Sale (Auto-calculated):{' '}
+                      <strong className="fs-num fs-privacy-mask">{formatCurrency(gross)}</strong>
+                    </span>
+                    <span>
+                      Net Proceeds:{' '}
+                      <strong className="fs-num fs-privacy-mask positive">{formatCurrency(net)}</strong>
+                    </span>
+                  </div>
+                );
+              })()}
+            </ProtectedAction>
+          )}
+
+          {(property.exits || []).length > 0 && (
+            <ul className="fractional-event-list">
+              {(property.exits || []).map((ex) => (
+                <li key={ex._id} className="fractional-event-row" data-testid={`exit-row-${ex._id}`}>
+                  <div>
+                    <strong>{formatShortDate(ex.date)}</strong> · Sold {ex.sharesSold} shares
+                    {ex.pricePerShare != null && (
+                      <>
+                        {' '}@ <span className="fs-privacy-mask">{formatCurrency(ex.pricePerShare)}</span>
+                      </>
+                    )}
+                    {' '}· Net{' '}
+                    <span className="fs-privacy-mask">{formatCurrency(ex.netProceeds)}</span>
+                  </div>
+                  <div className="fractional-toolbar-actions">
+                    <strong
+                      className={`fs-num fs-privacy-mask ${
+                        Number(ex.realizedPnL || 0) >= 0 ? 'positive' : 'negative'
+                      }`}
+                    >
+                      P&amp;L: {Number(ex.realizedPnL || 0) >= 0 ? '+' : ''}
+                      {formatCurrency(ex.realizedPnL || 0)}
+                    </strong>
+                    <ProtectedAction hide={true}>
+                      <button
+                        type="button"
+                        className="fs-btn fs-btn-secondary negative"
+                        onClick={() =>
+                          setPendingDeleteEvent({
+                            kind: 'exit',
+                            eventId: ex._id,
+                            label: `sale of ${ex.sharesSold} shares on ${formatShortDate(ex.date)}`,
+                          })
+                        }
+                        data-testid={`delete-exit-${ex._id}`}
+                      >
+                        <Trash2 size={13} aria-hidden="true" /> Delete
+                      </button>
+                    </ProtectedAction>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <ConfirmModal
+        isOpen={Boolean(pendingDeleteEvent)}
+        title={pendingDeleteEvent?.kind === 'purchase' ? 'Reverse Purchase Tranche' : 'Reverse Share Sale'}
+        message={
+          pendingDeleteEvent
+            ? `Are you sure you want to delete the ${pendingDeleteEvent.label}? Any linked cash-ledger entry will also be reversed.`
+            : ''
+        }
+        confirmText="Reverse & Delete"
+        variant="danger"
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDeleteEvent}
+        onCancel={() => setPendingDeleteEvent(null)}
+      />
 
       <ConfirmModal
         isOpen={showDeleteConfirm}

@@ -19,6 +19,16 @@ const installmentParamsSchema = z.object({
   installmentId: objectIdSchema,
 });
 
+const purchaseParamsSchema = z.object({
+  id: objectIdSchema,
+  purchaseId: objectIdSchema,
+});
+
+const exitParamsSchema = z.object({
+  id: objectIdSchema,
+  exitId: objectIdSchema,
+});
+
 const listQuerySchema = z.object({
   provider: z.enum(['all', 'SAFE_Madinet_Masr', 'Nawy_Shares']).optional(),
   status: z.enum(['all', 'active', 'partially_exited', 'exited']).optional(),
@@ -142,23 +152,47 @@ const updateInstallmentSchema = z
     message: 'At least one field must be provided to update an installment',
   });
 
+const addPurchaseTrancheSchema = z.object({
+  date: z.coerce.date({ message: 'Valid purchase date is required' }),
+  shares: z.coerce.number().positive('Number of shares must be greater than zero'),
+  pricePerShare: z.coerce.number().positive('Price per share must be greater than zero'),
+  fees: z.coerce.number().min(0).optional().default(0),
+  updateCurrentPrice: z.boolean().optional().default(true),
+  note: z.string().trim().max(300).optional().default(''),
+  syncToLedger: z.boolean().optional(),
+  paymentMethod: paymentMethodEnum.optional(),
+});
+
 const recordExitSchema = z
   .object({
     exitType: z.enum(['share_sale', 'early_resale']),
     date: z.coerce.date({ message: 'Valid exit date is required' }),
     sharesSold: z.coerce.number().positive('Shares sold must be greater than zero'),
-    salePrice: z.coerce.number().positive('Sale price must be greater than zero'),
+    salePricePerShare: z.coerce.number().positive('Sale price per share must be greater than zero').optional(),
+    salePrice: z.coerce.number().positive('Sale price must be greater than zero').optional(),
     fees: z.coerce.number().min(0).optional().default(0),
     note: z.string().trim().max(300).optional().default(''),
     syncToLedger: z.boolean().optional(),
     paymentMethod: paymentMethodEnum.optional(),
   })
   .superRefine((data, ctx) => {
-    if ((data.fees || 0) > data.salePrice) {
+    const resolvedSalePrice =
+      data.salePricePerShare !== undefined
+        ? Number((data.sharesSold * data.salePricePerShare).toFixed(2))
+        : data.salePrice;
+    if (!resolvedSalePrice || resolvedSalePrice <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['salePricePerShare'],
+        message: 'Either salePricePerShare or salePrice must be provided and greater than zero',
+      });
+      return;
+    }
+    if ((data.fees || 0) > resolvedSalePrice) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['fees'],
-        message: 'Exit fees cannot exceed sale price',
+        message: 'Exit fees cannot exceed gross sale proceeds',
       });
     }
   });
@@ -167,10 +201,13 @@ module.exports = {
   fractionalParamsSchema,
   rentalParamsSchema,
   installmentParamsSchema,
+  purchaseParamsSchema,
+  exitParamsSchema,
   listQuerySchema,
   createFractionalSchema,
   updateFractionalSchema,
   addRentalSchema,
+  addPurchaseTrancheSchema,
   payInstallmentSchema,
   updateInstallmentSchema,
   recordExitSchema,

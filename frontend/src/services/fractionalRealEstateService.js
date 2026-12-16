@@ -58,8 +58,23 @@ export async function updateInstallment(id, installmentId, payload, options = {}
   return res?.data;
 }
 
+export async function addPurchaseTranche(id, payload, options = {}) {
+  const res = await apiClient.post(`/fractional-real-estate/${id}/purchases`, payload, options);
+  return res?.data;
+}
+
+export async function deletePurchaseTranche(id, purchaseId, options = {}) {
+  const res = await apiClient.delete(`/fractional-real-estate/${id}/purchases/${purchaseId}`, options);
+  return res?.data;
+}
+
 export async function recordExit(id, payload, options = {}) {
   const res = await apiClient.post(`/fractional-real-estate/${id}/exits`, payload, options);
+  return res?.data;
+}
+
+export async function deleteExit(id, exitId, options = {}) {
+  const res = await apiClient.delete(`/fractional-real-estate/${id}/exits/${exitId}`, options);
   return res?.data;
 }
 
@@ -71,9 +86,12 @@ const fractionalRealEstateService = {
   deleteFractionalProperty,
   addRentalPayout,
   deleteRentalPayout,
+  addPurchaseTranche,
+  deletePurchaseTranche,
   payInstallment,
   updateInstallment,
   recordExit,
+  deleteExit,
 };
 
 export default fractionalRealEstateService;

@@ -670,11 +670,178 @@ async function updateInstallment({ userId, id, installmentId, data, canModify })
   return computeFractionalMetrics(doc);
 }
 
+async function addPurchaseTranche({ userId, id, data, canModify, onBeforeCommit = null }) {
+  assertCanModify(canModify);
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+  const shares = Number(data.shares);
+  const pricePerShareP = toPiastres(data.pricePerShare);
+  const feesP = toPiastres(data.fees || 0);
+  const totalCostP = Math.round(shares * pricePerShareP) + feesP;
+  const shouldSync = Boolean(data.syncToLedger) && totalCostP > 0;
+  const paymentMethod = data.paymentMethod || 'Bank';
+  const updateCurrentPrice = data.updateCurrentPrice !== false;
+
+  return executeInTransaction(
+    async (session) => {
+      const doc = await FractionalProperty.findOne({
+        _id: id,
+        user: userObjectId,
+        deletedAt: null,
+      }).session(session);
+      if (!doc) {
+        throw new NotFoundError('Fractional real estate position not found');
+      }
+      if (doc.provider !== 'SAFE_Madinet_Masr' || doc.fundingType !== 'fully_funded') {
+        throw new BadRequestError('Buying additional share tranches is only supported on SAFE by Madinet Masr positions');
+      }
+
+      const purchaseId = new mongoose.Types.ObjectId();
+      doc.purchases.push({
+        _id: purchaseId,
+        date: new Date(data.date),
+        shares,
+        pricePerShare: fromPiastres(pricePerShareP),
+        pricePerShareInPiastres: pricePerShareP,
+        fees: fromPiastres(feesP),
+        feesInPiastres: feesP,
+        totalCost: fromPiastres(totalCostP),
+        totalCostInPiastres: totalCostP,
+        note: data.note || '',
+        linkedExpenditureId: null,
+      });
+
+      const pushed = doc.purchases[doc.purchases.length - 1];
+
+      // Update aggregate shares, total contract cost, weighted-average unitPurchasePrice, & status
+      doc.totalShares = Number((Number(doc.totalShares || 0) + shares).toFixed(6));
+      const newContractP = Number(doc.totalContractPriceInPiastres || 0) + totalCostP;
+      doc.totalContractPriceInPiastres = newContractP;
+      doc.totalContractPrice = fromPiastres(newContractP);
+      doc.downPaymentInPiastres = newContractP;
+      doc.downPayment = fromPiastres(newContractP);
+
+      const weightedAvgP = doc.totalShares > 0 ? Math.round(newContractP / doc.totalShares) : pricePerShareP;
+      doc.unitPurchasePriceInPiastres = weightedAvgP;
+      doc.unitPurchasePrice = fromPiastres(weightedAvgP);
+
+      if (updateCurrentPrice) {
+        doc.currentUnitPriceInPiastres = pricePerShareP;
+        doc.currentUnitPrice = fromPiastres(pricePerShareP);
+      }
+
+      doc.status = (doc.exits || []).length > 0 ? 'partially_exited' : 'active';
+
+      if (shouldSync) {
+        const exp = await createExpenditureFromFractionalEvent({
+          property: doc,
+          eventId: purchaseId,
+          amountInPiastres: totalCostP,
+          date: pushed.date,
+          direction: 'outflow',
+          category: 'Real Estate',
+          description: `SAFE Additional Shares (${shares}): ${doc.propertyName}`,
+          paymentMethod,
+          userId: userObjectId,
+          session,
+        });
+        if (exp) {
+          pushed.linkedExpenditureId = exp._id;
+        }
+      }
+
+      await doc.save({ session });
+      const serialized = computeFractionalMetrics(doc);
+      if (onBeforeCommit) {
+        await onBeforeCommit(session, serialized);
+      }
+      return serialized;
+    },
+    { userId: userObjectId, acquireLedgerLock: shouldSync }
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
+}
+
+async function deletePurchaseTranche({ userId, id, purchaseId, canModify }) {
+  assertCanModify(canModify);
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+
+  return executeInTransaction(
+    async (session) => {
+      const doc = await FractionalProperty.findOne({
+        _id: id,
+        user: userObjectId,
+        deletedAt: null,
+      }).session(session);
+      if (!doc) {
+        throw new NotFoundError('Fractional real estate position not found');
+      }
+
+      const target = (doc.purchases || []).find((p) => p._id.toString() === purchaseId.toString());
+      if (!target) {
+        throw new NotFoundError('Purchase tranche not found');
+      }
+
+      const sharesSold = Number(
+        (doc.exits || []).reduce((sum, ex) => sum + Number(ex.sharesSold || 0), 0).toFixed(6)
+      );
+      const newTotalShares = Number((Number(doc.totalShares || 0) - Number(target.shares || 0)).toFixed(6));
+      if (newTotalShares < sharesSold - 1e-6 || newTotalShares <= 0) {
+        throw new BadRequestError(
+          `Cannot delete this tranche; remaining total shares (${newTotalShares}) would be below shares already sold (${sharesSold})`
+        );
+      }
+
+      if (target.linkedExpenditureId) {
+        await reverseIncomeExpenditure(target.linkedExpenditureId, userObjectId, session);
+      }
+
+      doc.purchases = doc.purchases.filter((p) => p._id.toString() !== purchaseId.toString());
+      doc.totalShares = newTotalShares;
+      const newContractP = Math.max(
+        0,
+        Number(doc.totalContractPriceInPiastres || 0) - Number(target.totalCostInPiastres || 0)
+      );
+      doc.totalContractPriceInPiastres = newContractP;
+      doc.totalContractPrice = fromPiastres(newContractP);
+      doc.downPaymentInPiastres = newContractP;
+      doc.downPayment = fromPiastres(newContractP);
+
+      const weightedAvgP = newTotalShares > 0 ? Math.round(newContractP / newTotalShares) : 0;
+      doc.unitPurchasePriceInPiastres = weightedAvgP;
+      doc.unitPurchasePrice = fromPiastres(weightedAvgP);
+
+      const remainingShares = Math.max(0, Number((newTotalShares - sharesSold).toFixed(6)));
+      doc.status = remainingShares <= 0 ? 'exited' : (doc.exits || []).length > 0 ? 'partially_exited' : 'active';
+
+      await doc.save({ session });
+      return computeFractionalMetrics(doc);
+    },
+    { userId: userObjectId, acquireLedgerLock: true }
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
+}
+
 async function recordExit({ userId, id, data, canModify, onBeforeCommit = null }) {
   assertCanModify(canModify);
   const userObjectId = new mongoose.Types.ObjectId(userId);
-  const salePriceP = toPiastres(data.salePrice);
+  const pricePerShareP =
+    data.salePricePerShare !== undefined
+      ? toPiastres(data.salePricePerShare)
+      : data.sharesSold > 0
+        ? Math.round(toPiastres(data.salePrice) / Number(data.sharesSold))
+        : 0;
+  const salePriceP =
+    data.salePricePerShare !== undefined
+      ? Math.round(Number(data.sharesSold) * pricePerShareP)
+      : toPiastres(data.salePrice);
   const feesP = toPiastres(data.fees || 0);
+  if (feesP > salePriceP) {
+    throw new BadRequestError('Exit fees cannot exceed gross sale proceeds');
+  }
   const netProceedsP = salePriceP - feesP;
   const shouldSync = Boolean(data.syncToLedger) && netProceedsP > 0;
   const paymentMethod = data.paymentMethod || 'Bank';
@@ -725,10 +892,10 @@ async function recordExit({ userId, id, data, canModify, onBeforeCommit = null }
           }
         }
       } else {
-        // share_sale: exact remaining unrecovered cost basis on final exit prevents rounding drift
+        // share_sale: Weighted Average Cost from active remaining cost basis (0-piastre drift on final exit)
         costBasisP = isFinalExit
           ? preMetrics.activeCostBasisInPiastres
-          : Math.round(doc.totalContractPriceInPiastres * (data.sharesSold / doc.totalShares));
+          : Math.round(preMetrics.activeCostBasisInPiastres * (data.sharesSold / preMetrics.remainingShares));
       }
 
       const realizedPnLP = netProceedsP - costBasisP;
@@ -739,6 +906,8 @@ async function recordExit({ userId, id, data, canModify, onBeforeCommit = null }
         exitType: data.exitType,
         date: new Date(data.date),
         sharesSold: data.sharesSold,
+        pricePerShare: fromPiastres(pricePerShareP),
+        pricePerShareInPiastres: pricePerShareP,
         salePrice: fromPiastres(salePriceP),
         salePriceInPiastres: salePriceP,
         fees: fromPiastres(feesP),
@@ -789,6 +958,43 @@ async function recordExit({ userId, id, data, canModify, onBeforeCommit = null }
   });
 }
 
+async function deleteExit({ userId, id, exitId, canModify }) {
+  assertCanModify(canModify);
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+
+  return executeInTransaction(
+    async (session) => {
+      const doc = await FractionalProperty.findOne({
+        _id: id,
+        user: userObjectId,
+        deletedAt: null,
+      }).session(session);
+      if (!doc) {
+        throw new NotFoundError('Fractional real estate position not found');
+      }
+
+      const target = (doc.exits || []).find((ex) => ex._id.toString() === exitId.toString());
+      if (!target) {
+        throw new NotFoundError('Exit event not found');
+      }
+
+      if (target.linkedExpenditureId) {
+        await reverseIncomeExpenditure(target.linkedExpenditureId, userObjectId, session);
+      }
+
+      doc.exits = doc.exits.filter((ex) => ex._id.toString() !== exitId.toString());
+      doc.status = doc.exits.length > 0 ? 'partially_exited' : 'active';
+
+      await doc.save({ session });
+      return computeFractionalMetrics(doc);
+    },
+    { userId: userObjectId, acquireLedgerLock: true }
+  ).then((res) => {
+    clearPortfolioCache(userId);
+    return res;
+  });
+}
+
 async function deleteFractionalProperty({ userId, id, canModify }) {
   assertCanModify(canModify);
   const userObjectId = new mongoose.Types.ObjectId(userId);
@@ -811,6 +1017,9 @@ async function deleteFractionalProperty({ userId, id, canModify }) {
       }
       for (const r of doc.rentalPayouts || []) {
         if (r.linkedExpenditureId) linkedIds.push(r.linkedExpenditureId);
+      }
+      for (const p of doc.purchases || []) {
+        if (p.linkedExpenditureId) linkedIds.push(p.linkedExpenditureId);
       }
       for (const ex of doc.exits || []) {
         if (ex.linkedExpenditureId) linkedIds.push(ex.linkedExpenditureId);
@@ -839,8 +1048,11 @@ module.exports = {
   updateFractionalProperty,
   addRentalPayout,
   deleteRentalPayout,
+  addPurchaseTranche,
+  deletePurchaseTranche,
   payInstallment,
   updateInstallment,
   recordExit,
+  deleteExit,
   deleteFractionalProperty,
 };

@@ -248,13 +248,14 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
             </div>
 
             <div className="fractional-field">
-              <label htmlFor="frac-shares">Your Shares Owned *</label>
+              <label htmlFor="frac-shares">Number of Shares Bought *</label>
               <input
                 id="frac-shares"
                 type="number"
                 step="any"
                 min="0.0001"
                 required
+                placeholder="e.g. 5"
                 value={totalShares}
                 onChange={(e) => setTotalShares(e.target.value)}
               />
@@ -268,7 +269,7 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
                 step="0.01"
                 min="1"
                 required
-                placeholder="e.g. 5000"
+                placeholder="Price of 1 share (e.g. 5000)"
                 value={unitPurchasePrice}
                 onChange={(e) => setUnitPurchasePrice(e.target.value)}
               />
@@ -286,18 +287,18 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
             </div>
 
             <div className="fractional-field">
-              <label htmlFor="frac-current-price">Current Price / Share (EGP)</label>
+              <label htmlFor="frac-current-price">Current Price per Share (EGP)</label>
               <input
                 id="frac-current-price"
                 type="number"
                 step="0.01"
                 min="1"
-                placeholder={isEditing ? '' : 'Defaults to purchase price per share'}
+                placeholder={isEditing ? '' : 'Leave blank to use Purchase Price / Share'}
                 value={currentUnitPrice}
                 onChange={(e) => setCurrentUnitPrice(e.target.value)}
               />
               <small className="fractional-field-hint">
-                Price per single share only (not whole property value).
+                Price of 1 share only — Total Paid is calculated automatically as Shares × Price / Share.
               </small>
             </div>
 
@@ -368,7 +369,8 @@ const FractionalFormModal = ({ isOpen, onClose, onSubmit, initialData = null }) 
                 <div className="fractional-preview-banner" data-testid="fractional-investment-preview">
                   {previewInvestment > 0 && (
                     <span>
-                      Your Investment: <strong className="fs-num">{formatCurrency(previewInvestment)}</strong>
+                      Total Paid (Auto-calculated):{' '}
+                      <strong className="fs-num">{formatCurrency(previewInvestment)}</strong>
                     </span>
                   )}
                   {previewOwnershipPct && (

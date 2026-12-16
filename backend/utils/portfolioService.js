@@ -724,12 +724,20 @@ async function getPortfolioCashFlows(effectiveUserId, totalTerminalValue = 0) {
     fracCashFlowDocs = Array.isArray(rawFracCf) ? rawFracCf : [];
   }
   for (const frac of fracCashFlowDocs) {
+    const tranches = Array.isArray(frac.purchases) ? frac.purchases : [];
+    const tranchesTotalP = tranches.reduce((sum, p) => sum + Number(p.totalCostInPiastres || 0), 0);
     const initialOutflow =
       frac.fundingType === 'installment'
         ? fromPiastres(frac.downPaymentInPiastres || 0)
-        : fromPiastres(frac.totalContractPriceInPiastres || 0);
+        : fromPiastres(Math.max(0, Number(frac.totalContractPriceInPiastres || 0) - tranchesTotalP));
     if (initialOutflow > 0 && frac.purchaseDate) {
       cashFlows.push({ amount: -Math.abs(initialOutflow), date: new Date(frac.purchaseDate) });
+    }
+    for (const p of tranches) {
+      const amt = fromPiastres(p.totalCostInPiastres || 0);
+      if (amt > 0 && p.date) {
+        cashFlows.push({ amount: -Math.abs(amt), date: new Date(p.date) });
+      }
     }
     for (const inst of frac.installments || []) {
       if (inst.status === 'paid' && inst.amountInPiastres > 0) {

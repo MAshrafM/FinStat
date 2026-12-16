@@ -120,6 +120,16 @@ const ExitEventSchema = new mongoose.Schema(
       required: true,
       min: 0.0001,
     },
+    pricePerShare: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
+    pricePerShareInPiastres: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
     salePrice: {
       type: Number,
       required: true,
@@ -163,6 +173,62 @@ const ExitEventSchema = new mongoose.Schema(
     realizedPnLInPiastres: {
       type: Number,
       required: true,
+    },
+    note: {
+      type: String,
+      trim: true,
+      maxlength: 300,
+      default: '',
+    },
+    linkedExpenditureId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Expenditure',
+      default: null,
+    },
+  },
+  { timestamps: true }
+);
+
+const PurchaseTrancheSchema = new mongoose.Schema(
+  {
+    date: {
+      type: Date,
+      required: true,
+    },
+    shares: {
+      type: Number,
+      required: true,
+      min: 0.0001,
+    },
+    pricePerShare: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    pricePerShareInPiastres: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+    fees: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    feesInPiastres: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    totalCost: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    totalCostInPiastres: {
+      type: Number,
+      required: true,
+      min: 1,
     },
     note: {
       type: String,
@@ -302,6 +368,10 @@ const FractionalPropertySchema = new mongoose.Schema(
     },
     rentalPayouts: {
       type: [RentalPayoutSchema],
+      default: [],
+    },
+    purchases: {
+      type: [PurchaseTrancheSchema],
       default: [],
     },
     exits: {

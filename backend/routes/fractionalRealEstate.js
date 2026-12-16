@@ -10,10 +10,13 @@ const {
   fractionalParamsSchema,
   rentalParamsSchema,
   installmentParamsSchema,
+  purchaseParamsSchema,
+  exitParamsSchema,
   listQuerySchema,
   createFractionalSchema,
   updateFractionalSchema,
   addRentalSchema,
+  addPurchaseTrancheSchema,
   payInstallmentSchema,
   updateInstallmentSchema,
   recordExitSchema,
@@ -131,6 +134,62 @@ router.delete(
       userId: req.effectiveUserId,
       id,
       rentalId,
+      canModify: req.canModify,
+    });
+    res.json({ success: true, data });
+  })
+);
+
+// POST /api/fractional-real-estate/:id/purchases
+router.post(
+  '/:id/purchases',
+  auth,
+  idempotency,
+  validate({ params: fractionalParamsSchema, body: addPurchaseTrancheSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = getValidated(req, 'params');
+    const body = getValidated(req, 'body');
+    const data = await service.addPurchaseTranche({
+      userId: req.effectiveUserId,
+      id,
+      data: body,
+      canModify: req.canModify,
+      onBeforeCommit: res.locals.completeIdempotency
+        ? (session, result) => res.locals.completeIdempotency(session, 201, { success: true, data: result })
+        : null,
+    });
+    res.status(201).json({ success: true, data });
+  })
+);
+
+// DELETE /api/fractional-real-estate/:id/purchases/:purchaseId
+router.delete(
+  '/:id/purchases/:purchaseId',
+  auth,
+  validate({ params: purchaseParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id, purchaseId } = getValidated(req, 'params');
+    const data = await service.deletePurchaseTranche({
+      userId: req.effectiveUserId,
+      id,
+      purchaseId,
+      canModify: req.canModify,
+    });
+    res.json({ success: true, data });
+  })
+);
+
+// DELETE /api/fractional-real-estate/:id/exits/:exitId
+router.delete(
+  '/:id/exits/:exitId',
+  auth,
+  validate({ params: exitParamsSchema }),
+  asyncHandler(async (req, res) => {
+    const { id, exitId } = getValidated(req, 'params');
+    const data = await service.deleteExit({
+      userId: req.effectiveUserId,
+      id,
+      exitId,
       canModify: req.canModify,
     });
     res.json({ success: true, data });
