@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const CategorizationRule = require('../../models/CategorizationRule');
 
@@ -16,7 +16,7 @@ describe('Categorization Rules API Integration Tests', () => {
   let userToken, viewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     const usernames = ['rules_test_user', 'rules_test_viewer'];
     const existingUsers = await User.find({ username: { $in: usernames } });
@@ -67,7 +67,7 @@ describe('Categorization Rules API Integration Tests', () => {
       await CategorizationRule.deleteMany({ user: testUser._id });
       await User.deleteMany({ _id: { $in: [testUser._id, viewerUser._id] } });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   test('POST /api/categorization-rules/test evaluates sample text against rule spec', async () => {

@@ -7,9 +7,6 @@ import { axe, toHaveNoViolations } from 'jest-axe';
 import ReconciliationPage from '../ReconciliationPage';
 import * as creditCardService from '../../../services/creditCardService';
 
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 expect.extend(toHaveNoViolations);
 

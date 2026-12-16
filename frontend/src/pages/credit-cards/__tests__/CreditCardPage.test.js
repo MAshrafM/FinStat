@@ -10,9 +10,6 @@ import * as currencyService from '../../../services/currencyService';
 import * as AuthContext from '../../../context/AuthContext';
 import * as CreditContext from '../../../context/CreditContext';
 
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 expect.extend(toHaveNoViolations);
 

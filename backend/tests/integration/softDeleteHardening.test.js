@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const SocialInsurance = require('../../models/SocialInsurance');
 const Expenditure = require('../../models/Expenditure');
@@ -30,7 +30,7 @@ describe('Phase A2-1c Soft-Delete Systemic Hardening Integration Suite [AUD2-DB-
   let managerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
     await User.deleteMany({ username: { $in: ['a21c_admin', 'a21c_manager'] } });
 
     const hashedPassword = await bcrypt.hash('Password123!', 10);
@@ -67,7 +67,7 @@ describe('Phase A2-1c Soft-Delete Systemic Hardening Integration Suite [AUD2-DB-
       SalaryProfile.deleteMany({ user: { $in: userIds } }),
       User.deleteMany({ _id: { $in: userIds } }),
     ]);
-    await mongoose.disconnect();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('1. Explicit Leak Sites Exclude Soft-Deleted Docs Even When Flag Is Off', () => {

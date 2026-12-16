@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Expenditure = require('../../models/Expenditure');
 
@@ -16,7 +16,7 @@ describe('Expenditure Ledger Running Balances & Backdating (Integration Tests)',
   let userToken, viewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     const testUsernames = ['ledger_test_user', 'ledger_test_viewer'];
     const existingUsers = await User.find({ username: { $in: testUsernames } });
@@ -77,7 +77,7 @@ describe('Expenditure Ledger Running Balances & Backdating (Integration Tests)',
       await Expenditure.deleteMany({ user: testUser._id });
       await User.deleteMany({ _id: { $in: [testUser._id, viewerUser._id] } });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('Backdated Insertions & Propagation', () => {

@@ -15,7 +15,7 @@ jest.mock('react-router-dom', () => ({
   useParams: () => ({ id: 'loan-123' }),
   useNavigate: () => jest.fn(),
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 describe('Step 7A.5.4: LoanDetailPage Component Tests [FEAT-005]', () => {
   const mockLoan = {

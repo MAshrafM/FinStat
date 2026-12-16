@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Paycheck = require('../../models/Paycheck');
 const Expenditure = require('../../models/Expenditure');
@@ -37,7 +37,7 @@ describe('Phase A2-1b IDOR Normalization, Export & Input Hardening Integration S
   let ownerSuggestion;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     await User.deleteMany({
       username: { $in: ['a21b_owner', 'a21b_viewer', 'a21b_attacker'] },
@@ -173,7 +173,7 @@ describe('Phase A2-1b IDOR Normalization, Export & Input Hardening Integration S
       Category.deleteMany({ user: { $in: userIds } }),
       User.deleteMany({ _id: { $in: userIds } }),
     ]);
-    await mongoose.disconnect();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('1. Cross-Tenant IDOR Normalization (returns 404 across all 9 modules)', () => {

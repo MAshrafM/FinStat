@@ -2,7 +2,7 @@
 jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),
   Link: ({ children, to }) => require('react').createElement('a', { href: to }, children),
-}), { virtual: true });
+}));
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';

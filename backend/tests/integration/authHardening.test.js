@@ -7,7 +7,7 @@ const speakeasy = require('speakeasy');
 const express = require('express');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const RefreshToken = require('../../models/RefreshToken');
 const LoginAudit = require('../../models/LoginAudit');
@@ -22,7 +22,7 @@ describe('Auth Hardening & Scalability Suite', () => {
   let adminUser;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
     // Clean up test collections
     await User.deleteMany({ username: { $in: ['test_auth_user', 'test_admin_user'] } });
     await RefreshToken.deleteMany({});
@@ -47,7 +47,7 @@ describe('Auth Hardening & Scalability Suite', () => {
     await User.deleteMany({ username: { $in: ['test_auth_user', 'test_admin_user'] } });
     await RefreshToken.deleteMany({});
     await LoginAudit.deleteMany({});
-    await mongoose.disconnect();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('1. Standard Login & Refresh Token Rotation', () => {

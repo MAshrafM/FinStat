@@ -111,10 +111,10 @@ jobs:
         working-directory: backend
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Run Backend Integration Tests (In-Band)
+      - name: Run Backend Integration Tests (Parallel 2 Workers)
         if: steps.filter.outputs.backend == 'true'
         working-directory: backend
-        run: npx jest --runInBand --detectOpenHandles --coverage --coverageReporters=text-summary
+        run: npx jest --maxWorkers=2 --detectOpenHandles --coverage --coverageReporters=text-summary
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/finstat_ci_test?replicaSet=rs0&directConnection=true
@@ -175,10 +175,7 @@ jobs:
 
       - name: Run Frontend Tests (In-Band)
         working-directory: frontend
-        run: |
-          npm test -- --watchAll=false --coverage --coverageReporters=text-summary
-          npx jest --runInBand tests/a11y/expectNoA11yViolations.test.js
-          npx jest --runInBand tests/calculations.spec.js
+        run: npm test -- --watchAll=false --coverage --coverageReporters=text-summary
         env:
           CI: true
           NODE_OPTIONS: --max-old-space-size=4096
@@ -304,3 +301,52 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_BACKEND_PROJECT_ID }}
+
+  e2e-smoke:
+    name: E2E Critical Flows Smoke (Non-Gating)
+    runs-on: ubuntu-latest
+    needs: [frontend-build, backend-tests]
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    timeout-minutes: 6
+
+    services:
+      mongodb:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        env:
+          MONGO_INITDB_DATABASE: finstat_e2e_smoke
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+
+      - name: Install Backend & Frontend Dependencies
+        run: |
+          (cd backend && npm ci)
+          (cd frontend && npm ci)
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Critical E2E Smoke Suite
+        run: |
+          MONGO_URI="mongodb://127.0.0.1:27017/finstat_e2e_smoke" \
+          JWT_SECRET="test_jwt_secret_must_be_at_least_32_characters_long_for_security" \
+          CRON_SECRET="test_cron_secret_min_16_chars" \
+          ENCRYPTION_KEY="dGVzdF9lbmNyeXB0aW9uX2tleV8zMmJ5dGVzX2xvbmc=" \
+          PORT=5000 node backend/server.js &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:5000/api/health && break; sleep 1; done
+          (cd frontend && npx playwright test tests/e2e/critical-flows.e2e.spec.js)

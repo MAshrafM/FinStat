@@ -1,7 +1,4 @@
 // frontend/src/pages/__tests__/NotFoundPage.test.js
-jest.mock('react-router-dom', () => {
-  return require('../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';

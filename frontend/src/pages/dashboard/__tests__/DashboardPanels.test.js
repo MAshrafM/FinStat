@@ -7,7 +7,7 @@ import SavingsForexCard from '../SavingsForexCard';
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 describe('Step 8B.1c: DashboardPanels Component Tests [AUD-ARCH-001]', () => {
   describe('BudgetPulseCard', () => {

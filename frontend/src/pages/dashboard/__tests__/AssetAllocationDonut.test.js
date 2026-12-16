@@ -9,7 +9,7 @@ const mockChartUpdate = jest.fn();
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 jest.mock('react-chartjs-2', () => {
   const ReactActual = require('react');

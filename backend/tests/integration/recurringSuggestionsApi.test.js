@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Expenditure = require('../../models/Expenditure');
 const RecurringSuggestion = require('../../models/RecurringSuggestion');
@@ -17,7 +17,7 @@ describe('Recurring Suggestions API Integration Tests', () => {
   let userToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     const username = 'recur_test_user';
     const existing = await User.findOne({ username });
@@ -66,7 +66,7 @@ describe('Recurring Suggestions API Integration Tests', () => {
       await RecurringSuggestion.deleteMany({ user: testUser._id });
       await User.deleteOne({ _id: testUser._id });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   test('POST /api/recurring-suggestions/detect identifies recurring rent pattern', async () => {

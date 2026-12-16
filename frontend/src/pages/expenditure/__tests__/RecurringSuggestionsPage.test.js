@@ -10,7 +10,7 @@ jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
   useNavigate: () => jest.fn(),
   useLocation: () => ({ pathname: '/expenditures/recurring' }),
-}), { virtual: true });
+}));
 
 jest.mock('../../../services/recurringSuggestionService', () => ({
   getRecurringSuggestions: jest.fn(),

@@ -9,9 +9,6 @@ import AddCertificatePage from '../AddCertificatePage';
 import EditCertificatePage from '../EditCertificatePage';
 import * as certificateService from '../../../services/certificateService';
 
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 expect.extend(toHaveNoViolations);
 

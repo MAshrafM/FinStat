@@ -9,7 +9,7 @@ jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),
   useParams: () => ({}),
   useLocation: () => ({ pathname: '/' }),
-}), { virtual: true });
+}));
 
 const mockShowToast = jest.fn();
 

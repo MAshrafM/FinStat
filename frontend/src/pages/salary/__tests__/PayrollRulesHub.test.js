@@ -1,8 +1,5 @@
 /* eslint-disable testing-library/no-wait-for-multiple-assertions */
 // frontend/src/pages/salary/__tests__/PayrollRulesHub.test.js
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';

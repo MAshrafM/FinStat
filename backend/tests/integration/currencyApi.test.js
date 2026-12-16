@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Currency = require('../../models/Currency');
 const ForexRateHistory = require('../../models/ForexRateHistory');
@@ -20,7 +20,7 @@ describe('Currency API Integration Tests (Phase 7)', () => {
   let viewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     const mUsername = 'curr_test_manager';
     const vUsername = 'curr_test_viewer';
@@ -62,7 +62,7 @@ describe('Currency API Integration Tests (Phase 7)', () => {
       await Expenditure.deleteMany({ user: testManager._id });
       await User.deleteMany({ _id: { $in: [testManager._id, testViewer._id] } });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   let createdCurrencyId;

@@ -19,7 +19,7 @@ jest.mock('react-router-dom', () => ({
   useParams: () => ({ id: 'p1' }),
   useNavigate: () => mockNavigate,
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 const MOCK_PERSON = {
   _id: 'p1',

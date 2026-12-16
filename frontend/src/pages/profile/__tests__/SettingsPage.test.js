@@ -9,7 +9,7 @@ const mockAddToast = jest.fn();
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children, to, ...props }) => <a href={to} {...props}>{children}</a>,
-}), { virtual: true });
+}));
 
 jest.mock('../../../context/ToastContext', () => ({
   useToast: () => ({

@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const RefreshToken = require('../../models/RefreshToken');
 const LoginAudit = require('../../models/LoginAudit');
@@ -20,7 +20,7 @@ describe('Role Hierarchy & Data Ownership (Integration Tests)', () => {
   let adminToken, managerToken, adminViewerToken, managerViewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     // Clean up test data
     const testUsernames = [
@@ -153,7 +153,7 @@ describe('Role Hierarchy & Data Ownership (Integration Tests)', () => {
       await LoginAudit.deleteMany({ userId: { $in: testUserIds } });
     }
     await User.deleteMany({ username: { $in: testUsernames } });
-    await mongoose.disconnect();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('1. Data Scoping & Read Operations', () => {

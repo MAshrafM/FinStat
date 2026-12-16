@@ -11,7 +11,7 @@ import { ToastProvider } from '../../../context/ToastContext';
 jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),
   useParams: () => ({ id: undefined }),
-}), { virtual: true });
+}));
 
 jest.mock('../../../services/paycheckService', () => ({
   createPaycheck: jest.fn(),

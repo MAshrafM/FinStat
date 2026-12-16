@@ -8,9 +8,6 @@ import RealEstateLogPage from '../RealEstateLogPage';
 import * as realEstateService from '../../../services/realEstateService';
 import * as AuthContext from '../../../context/AuthContext';
 
-jest.mock('react-router-dom', () => {
-  return require('../../../../node_modules/react-router/dist/development/index.js');
-}, { virtual: true });
 
 expect.extend(toHaveNoViolations);
 
