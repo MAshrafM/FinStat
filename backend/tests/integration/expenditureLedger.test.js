@@ -1,6 +1,5 @@
 // backend/tests/integration/expenditureLedger.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
@@ -81,7 +80,7 @@ describe('Expenditure Ledger Running Balances & Backdating (Integration Tests)',
   });
 
   describe('Backdated Insertions & Propagation', () => {
-    let day1Id, day3Id, backdatedDay2Id;
+    let day3Id;
 
     it('1. Create Day 1 (+1000 Bank) and Day 3 (+500 Bank)', async () => {
       // Day 1
@@ -100,7 +99,6 @@ describe('Expenditure Ledger Running Balances & Backdating (Integration Tests)',
       expect(res1.body.runningBalances.bank).toBe(1000);
       expect(res1.body.runningBalances.cash).toBe(0);
       expect(res1.body.runningBalances.prepaid).toBe(0);
-      day1Id = res1.body._id;
 
       // Day 3
       const res3 = await request(app)
@@ -134,7 +132,6 @@ describe('Expenditure Ledger Running Balances & Backdating (Integration Tests)',
 
       expect(res2.statusCode).toBe(201);
       expect(res2.body.runningBalances.bank).toBe(800); // 1000 - 200
-      backdatedDay2Id = res2.body._id;
 
       // Check Day 3 record in DB -> should now be 1300 (1500 - 200)
       const day3Doc = await Expenditure.findById(day3Id);

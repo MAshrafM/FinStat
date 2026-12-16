@@ -22,9 +22,7 @@ const {
   createExpenditureFromMfBuy,
   createExpenditureFromMfCoupon,
   reverseMfTradeExpenditure,
-  syncMfTradeExpenditure,
   reverseIncomeExpenditure,
-  reverseTradeExpenditure,
   syncPaycheckExpenditure,
 } = require('../../utils/incomeBridge');
 

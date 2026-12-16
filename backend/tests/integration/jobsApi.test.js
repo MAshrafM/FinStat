@@ -1,6 +1,5 @@
 // backend/tests/integration/jobsApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const app = require('../../server');
 const testDbReplSet = require('../helpers/testDbReplSet');
 

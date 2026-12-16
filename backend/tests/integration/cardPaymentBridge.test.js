@@ -1,5 +1,4 @@
 // backend/tests/integration/cardPaymentBridge.test.js
-const mongoose = require('mongoose');
 const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const CreditCard = require('../../models/CreditCard');

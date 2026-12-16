@@ -1,5 +1,4 @@
 // backend/tests/integration/certificatePayoutJob.test.js
-const mongoose = require('mongoose');
 const testDbReplSet = require('../helpers/testDbReplSet');
 const Certificate = require('../../models/Certificate');
 const Expenditure = require('../../models/Expenditure');

@@ -1,6 +1,5 @@
 // backend/tests/integration/authHardening.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const speakeasy = require('speakeasy');

@@ -1,6 +1,5 @@
 // backend/tests/integration/categorizationRulesApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
