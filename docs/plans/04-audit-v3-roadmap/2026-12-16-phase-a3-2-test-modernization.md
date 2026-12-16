@@ -9,7 +9,7 @@
 | **Tier reason and exclusion checks** | Modifies 18+ backend integration test suites, `backend/package.json` Jest coverage thresholds, `backend/tests/fixtures/newEndpoints.js`, `frontend/jest.config.js`, 63 frontend test files, new `renderWithProviders.js` + `mockApiServer.js`, 7 core financial page suites, and `.github/workflows/ci.yml`. Checked: zero production financial-logic changes, zero DB schema/migration changes, zero auth/security-boundary changes, zero new npm dependencies. T0/T1 ineligible due to broad cross-repo test & CI pipeline scope → **T2**. |
 | **Plan version** | `v0.2` |
 | **Date** | `2026-12-16` |
-| **Status** | `Ready for Merge (All Gates W2a/W2b/W2c Verified)` |
+| **Status** | `Completed` |
 | **Author** | Antigravity AI Agent |
 
 ### Change Log
@@ -162,7 +162,7 @@
 - [x] **[GATE]** `eslint --max-warnings=0`, `testid-guard.js`, and `calculations.spec.js` green on `phase-a3-2-test-modernization`
 - [x] Every §5 item `Verified` with cited artifact (CI pending push)
 - [x] `CHANGELOG.md` updated under `## [Unreleased]` + `W2` walkthrough delivered
-- [ ] Plan status set to `Completed` upon merge to `main`
+- [x] Plan status set to `Completed` upon merge to `main`
 
 ---
 
