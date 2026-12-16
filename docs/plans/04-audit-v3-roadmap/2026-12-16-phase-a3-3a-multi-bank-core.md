@@ -9,7 +9,7 @@
 | **Tier reason and exclusion checks** | Introduces new `BankAccount` Mongoose schema, optional `bankAccountId`/`toBankAccountId` refs on `Expenditure`, `User.featureFlags.multiBankLiquidBalanceEnabled` (`default: false`), admin-only `PUT /api/admin/users/:userId/feature-flags`, dual-write across all 5 balance-mutating ledger/bridge writers, `backupExporter`/`backupImporter` cross-version compatibility, and idempotent `migrateMultiBankAccounts.js`. High risk `K1` (score 9) & data-migration scope force T2 with mandatory T3-grade RS rehearsal & rollback test before merge to `main`. Zero frontend UI changes (`W3b`), zero new npm dependencies. |
 | **Plan version** | `v0.2` |
 | **Date** | `2026-12-16` |
-| **Status** | `Approved` |
+| **Status** | `Completed` |
 | **Author** | Antigravity AI Agent |
 
 ### Change Log
@@ -182,7 +182,7 @@
 - [x] **[GATE]** `eslint --max-warnings=0`, `observabilityTelemetry.test.js` (`0` runtime `console.*`), and CI green on `phase-a3-3a-multi-bank-core`
 - [x] Every §5 item `Verified` with cited artifact
 - [x] `CHANGELOG.md` updated under `## [Unreleased]` + `W3a` walkthrough delivered
-- [ ] Plan status set to `Completed` upon merge to `main`
+- [x] Plan status set to `Completed` upon merge to `main`
 
 ---
 
