@@ -4,6 +4,7 @@ const { EJSON } = require('bson');
 const { BadRequestError } = require('./errors');
 const { COLLECTIONS_TO_EXPORT, BLOCKED_COLLECTIONS, sanitizeBackupUserDoc } = require('./backupExporter');
 const { safeToPiastres } = require('./piastreDualWrite');
+const { ensureDefaultAccounts } = require('../services/bankAccountService');
 const { logger } = require('./logger');
 
 /**
@@ -21,6 +22,9 @@ function normalizeBackupDocPiastres(collName, doc) {
   };
 
   switch (collName) {
+    case 'bankaccounts':
+      fillIfMissing(out, 'currentBalance', 'currentBalanceInPiastres');
+      break;
     case 'budgets':
     case 'recurringsuggestions':
       fillIfMissing(out, 'amount', 'amountInPiastres');
@@ -222,6 +226,20 @@ function normalizeAndValidateCollections(parsedData, allowUsers = false) {
     delete normalizedData.users;
   }
 
+  // Audit v3 R6a-5 / MINOR-2: Pre-Phase-3 backups lacking `bankaccounts` must nullify
+  // any dangling Expenditure account refs so auto-seeded default accounts reconcile cleanly.
+  const hasBankAccountsInBackup = Object.prototype.hasOwnProperty.call(
+    normalizedData,
+    'bankaccounts'
+  );
+  if (!hasBankAccountsInBackup && Array.isArray(normalizedData.expenditures)) {
+    normalizedData.expenditures = normalizedData.expenditures.map((exp) => ({
+      ...exp,
+      bankAccountId: null,
+      toBankAccountId: null,
+    }));
+  }
+
   return normalizedData;
 }
 
@@ -267,6 +285,30 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
     'Starting backup import'
   );
 
+  const hasBankAccountsInBackup = Object.prototype.hasOwnProperty.call(
+    normalizedData,
+    'bankaccounts'
+  );
+
+  const collectTenantUserIdsForSeeding = () => {
+    const idMap = new Map();
+    if (Array.isArray(normalizedData.expenditures)) {
+      for (const exp of normalizedData.expenditures) {
+        if (exp && exp.user) {
+          idMap.set(String(exp.user), exp.user);
+        }
+      }
+    }
+    if (Array.isArray(normalizedData.users)) {
+      for (const u of normalizedData.users) {
+        if (u && u._id) {
+          idMap.set(String(u._id), u._id);
+        }
+      }
+    }
+    return Array.from(idMap.values());
+  };
+
   if (supportsTransactions) {
     // ----------------------------------------------------
     // Replica Set Path: ACID Transaction
@@ -279,6 +321,13 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
           await coll.deleteMany({}, { session });
           if (docs.length > 0) {
             await coll.insertMany(docs, { session, ordered: true });
+          }
+        }
+
+        if (!hasBankAccountsInBackup) {
+          await db.collection('bankaccounts').deleteMany({}, { session });
+          for (const tenantUserId of collectTenantUserIdsForSeeding()) {
+            await ensureDefaultAccounts({ userId: tenantUserId, session });
           }
         }
       });
@@ -345,6 +394,13 @@ async function importBackupBuffer(fileBuffer, { dryRun = false, allowUsers = fal
       for (const mod of modifiedCollections) {
         if (mod.hasActiveCollection) {
           await db.collection(mod.preRestoreBackupName).drop().catch(() => {});
+        }
+      }
+
+      if (!hasBankAccountsInBackup) {
+        await db.collection('bankaccounts').deleteMany({});
+        for (const tenantUserId of collectTenantUserIdsForSeeding()) {
+          await ensureDefaultAccounts({ userId: tenantUserId });
         }
       }
     } catch (swapErr) {
