@@ -117,7 +117,18 @@ const ExpenditureForm = ({
     bankAccountService
       .listAccounts()
       .then((list) => {
-        if (isMounted && Array.isArray(list)) setBankAccounts(list);
+        if (isMounted && Array.isArray(list)) {
+          setBankAccounts(list);
+          if (mode === 'create' && list.length > 0) {
+            setBankAccountId((prev) => {
+              if (prev) return prev;
+              const match =
+                list.find((a) => a.accountType === 'Bank' && a.isDefault) ||
+                list.find((a) => a.accountType === 'Bank');
+              return match ? match._id : '';
+            });
+          }
+        }
       })
       .catch(() => {
         if (isMounted) setBankAccounts([]);
@@ -126,7 +137,7 @@ const ExpenditureForm = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     if (mode === 'edit' && initialData) {
@@ -249,63 +260,89 @@ const ExpenditureForm = ({
     setSuggestedCategory(null);
   }, [description, withdrawSource, isSplit, activeRules]);
 
-  // Calculate new totals based on transaction type
+  const toLegacyPaymentMethod = (typeOrMethod) => {
+    if (typeOrMethod === 'EWallet') return 'Prepaid';
+    if (typeOrMethod === 'Cash') return 'Cash';
+    if (typeOrMethod === 'Prepaid') return 'Prepaid';
+    return 'Bank';
+  };
+
+  const pickDefaultAccountForType = (accountType) => {
+    const matching = bankAccounts.filter((a) => a.accountType === accountType);
+    if (matching.length === 0) return '';
+    const def = matching.find((a) => a.isDefault) || matching[0];
+    return def._id;
+  };
+
+  // Calculate new totals across Bank, Cash, Prepaid, and E-Wallet based on transaction type
   const calculateNewTotals = () => {
     const value = parseFloat(transactionValue) || 0;
+
+    const hasAccounts = bankAccounts.length > 0;
+    const sumByType = (type) =>
+      bankAccounts
+        .filter((a) => a.accountType === type)
+        .reduce((acc, item) => acc + (Number(item.currentBalance) || 0), 0);
 
     if (mode === 'edit') {
       return {
         newBank: initialData.bank || 0,
         newCash: initialData.cash || 0,
         newPrepaid: initialData.prepaid || 0,
+        newEWallet: hasAccounts ? sumByType('EWallet') : 0,
       };
     }
 
-    let newBank = lastRecord.bank || 0;
-    let newCash = lastRecord.cash || 0;
-    let newPrepaid = lastRecord.prepaid || 0;
+    let newBank = hasAccounts ? sumByType('Bank') : lastRecord.bank || 0;
+    let newCash = hasAccounts ? sumByType('Cash') : lastRecord.cash || 0;
+    let newPrepaid = hasAccounts ? sumByType('Prepaid') : lastRecord.prepaid || 0;
+    let newEWallet = hasAccounts ? sumByType('EWallet') : 0;
+
+    const applyToType = (accountType, delta) => {
+      if (accountType === 'Bank') newBank += delta;
+      else if (accountType === 'Cash') newCash += delta;
+      else if (accountType === 'EWallet') newEWallet += delta;
+      else newPrepaid += delta;
+    };
 
     switch (transactionType) {
       case 'T': // Top-up
-        if (topupTarget === 'Bank') {
-          newBank += value;
-        } else {
-          newPrepaid += value;
-        }
+        applyToType(topupTarget, value);
         break;
       case 'S': // Saving
         newBank -= value;
         break;
       case 'W': // Withdraw
-        if (withdrawSource === 'Bank') {
-          newBank -= value;
-        } else if (withdrawSource === 'Cash') {
-          newCash -= value;
-        } else {
-          newPrepaid -= value;
-        }
+        applyToType(withdrawSource, -value);
         break;
       case 'na': // Log / Transfer
-        if (logBankOp === '+') newBank += value;
-        else if (logBankOp === '-') newBank -= value;
-        if (logCashOp === '+') newCash += value;
-        else if (logCashOp === '-') newCash -= value;
-        if (logPrepaidOp === '+') newPrepaid += value;
-        else if (logPrepaidOp === '-') newPrepaid -= value;
+        if (bankAccounts.length >= 2 && bankAccountId && toBankAccountId) {
+          const src = bankAccounts.find((a) => a._id === bankAccountId);
+          const dst = bankAccounts.find((a) => a._id === toBankAccountId);
+          if (src) applyToType(src.accountType, -value);
+          if (dst) applyToType(dst.accountType, value);
+        } else {
+          if (logBankOp === '+') newBank += value;
+          else if (logBankOp === '-') newBank -= value;
+          if (logCashOp === '+') newCash += value;
+          else if (logCashOp === '-') newCash -= value;
+          if (logPrepaidOp === '+') newPrepaid += value;
+          else if (logPrepaidOp === '-') newPrepaid -= value;
+        }
         break;
       default:
         break;
     }
 
-    return { newBank, newCash, newPrepaid };
+    return { newBank, newCash, newPrepaid, newEWallet };
   };
 
-  const { newBank, newCash, newPrepaid } = calculateNewTotals();
+  const { newBank, newCash, newPrepaid, newEWallet } = calculateNewTotals();
 
-  // Determine paymentMethod based on transaction details
+  // Determine canonical backend paymentMethod ('Bank' | 'Cash' | 'Prepaid')
   const getPaymentMethod = () => {
-    if (transactionType === 'W') return withdrawSource;
-    if (transactionType === 'T') return topupTarget;
+    if (transactionType === 'W') return toLegacyPaymentMethod(withdrawSource);
+    if (transactionType === 'T') return toLegacyPaymentMethod(topupTarget);
     return 'Bank';
   };
 
@@ -410,7 +447,13 @@ const ExpenditureForm = ({
     }
 
     const bucketToMethod = { bank: 'Bank', cash: 'Cash', prepaid: 'Prepaid' };
+    const usesDirectTransfer = transactionType === 'na' && bankAccounts.length >= 2;
     const isNamedTransfer = transactionType === 'na' && Boolean(bankAccountId && toBankAccountId);
+
+    if (usesDirectTransfer && (!bankAccountId || !toBankAccountId)) {
+      if (notify) notify('Please select both From Account and To Account for a transfer.', 'error');
+      return;
+    }
 
     if (isNamedTransfer && bankAccountId === toBankAccountId) {
       if (notify) notify('Source and destination accounts cannot be the same.', 'error');
@@ -497,6 +540,12 @@ const ExpenditureForm = ({
                 {formatCurrency(newPrepaid)}
               </strong>
             </div>
+            <div className="fs-balance-item">
+              <span className="fs-balance-label">E-Wallet</span>
+              <strong className={`fs-balance-val fs-num ${newEWallet < 0 ? 'fs-delta--negative' : ''}`}>
+                {formatCurrency(newEWallet)}
+              </strong>
+            </div>
           </div>
 
           {mode === 'edit' && (
@@ -535,7 +584,22 @@ const ExpenditureForm = ({
                 id="transaction-type"
                 className="fs-select"
                 value={transactionType}
-                onChange={(e) => setTransactionType(e.target.value)}
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setTransactionType(nextType);
+                  if (nextType === 'W') {
+                    setBankAccountId(pickDefaultAccountForType(withdrawSource));
+                    setToBankAccountId('');
+                  } else if (nextType === 'T') {
+                    setBankAccountId(pickDefaultAccountForType(topupTarget));
+                    setToBankAccountId('');
+                  } else if (nextType === 'na' && bankAccounts.length >= 2) {
+                    const first = bankAccounts.find((a) => a.isDefault) || bankAccounts[0];
+                    const second = bankAccounts.find((a) => a._id !== first._id) || bankAccounts[1];
+                    setBankAccountId(first._id);
+                    setToBankAccountId(second ? second._id : '');
+                  }
+                }}
                 required
                 aria-required="true"
               >
@@ -634,118 +698,113 @@ const ExpenditureForm = ({
 
           {/* Conditional Options Based on Transaction Type */}
           {transactionType === 'W' && (
-            <div className="fs-field">
-              <label htmlFor="withdraw-source" className="fs-field-label">
-                Withdraw From
-              </label>
-              <select
-                id="withdraw-source"
-                className="fs-select"
-                value={withdrawSource}
-                onChange={(e) => {
-                  setWithdrawSource(e.target.value);
-                  setBankAccountId('');
-                }}
-              >
-                <option value="Bank">Bank</option>
-                <option value="Cash">Cash</option>
-                <option value="Prepaid">Prepaid</option>
-              </select>
+            <div className="fs-grid-2col">
+              <div className="fs-field">
+                <label htmlFor="withdraw-source" className="fs-field-label">
+                  Withdraw From
+                </label>
+                <select
+                  id="withdraw-source"
+                  className="fs-select"
+                  value={withdrawSource}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setWithdrawSource(nextType);
+                    setBankAccountId(pickDefaultAccountForType(nextType));
+                  }}
+                >
+                  <option value="Bank">Bank</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Prepaid">Prepaid</option>
+                  <option value="EWallet">E-Wallet</option>
+                </select>
+              </div>
               {bankAccounts.length > 0 && (
-                <>
+                <div className="fs-field">
                   <label htmlFor="withdraw-named-account" className="fs-field-label">
-                    Specific Account (Optional)
+                    Specific {withdrawSource === 'EWallet' ? 'E-Wallet' : withdrawSource} Account
                   </label>
                   <select
                     id="withdraw-named-account"
                     className="fs-select"
                     data-testid="expenditure-bank-account-select"
                     value={bankAccountId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setBankAccountId(nextId);
-                      const picked = bankAccounts.find((a) => a._id === nextId);
-                      if (picked) {
-                        const mapped =
-                          picked.legacyBucket === 'cash'
-                            ? 'Cash'
-                            : picked.legacyBucket === 'prepaid'
-                              ? 'Prepaid'
-                              : 'Bank';
-                        setWithdrawSource(mapped);
-                      }
-                    }}
+                    onChange={(e) => setBankAccountId(e.target.value)}
                   >
-                    <option value="">Default ({withdrawSource})</option>
-                    {bankAccounts.map((acc) => (
-                      <option key={acc._id} value={acc._id}>
-                        {acc.name} ({acc.accountType})
-                      </option>
-                    ))}
+                    {bankAccounts.filter((a) => a.accountType === withdrawSource).length === 0 ? (
+                      <option value="">Default ({toLegacyPaymentMethod(withdrawSource)})</option>
+                    ) : (
+                      bankAccounts
+                        .filter((a) => a.accountType === withdrawSource)
+                        .map((acc) => (
+                          <option key={acc._id} value={acc._id}>
+                            {acc.name} ({formatCurrency(acc.currentBalance || 0)})
+                          </option>
+                        ))
+                    )}
                   </select>
-                </>
+                </div>
               )}
             </div>
           )}
 
           {transactionType === 'T' && (
-            <div className="fs-field">
-              <label htmlFor="topup-target" className="fs-field-label">
-                Top-up Target
-              </label>
-              <select
-                id="topup-target"
-                className="fs-select"
-                value={topupTarget}
-                onChange={(e) => {
-                  setTopupTarget(e.target.value);
-                  setBankAccountId('');
-                }}
-              >
-                <option value="Bank">Bank</option>
-                <option value="Prepaid">Prepaid</option>
-              </select>
+            <div className="fs-grid-2col">
+              <div className="fs-field">
+                <label htmlFor="topup-target" className="fs-field-label">
+                  Top-up Target
+                </label>
+                <select
+                  id="topup-target"
+                  className="fs-select"
+                  value={topupTarget}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setTopupTarget(nextType);
+                    setBankAccountId(pickDefaultAccountForType(nextType));
+                  }}
+                >
+                  <option value="Bank">Bank</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Prepaid">Prepaid</option>
+                  <option value="EWallet">E-Wallet</option>
+                </select>
+              </div>
               {bankAccounts.length > 0 && (
-                <>
+                <div className="fs-field">
                   <label htmlFor="topup-named-account" className="fs-field-label">
-                    Specific Account (Optional)
+                    Specific {topupTarget === 'EWallet' ? 'E-Wallet' : topupTarget} Account
                   </label>
                   <select
                     id="topup-named-account"
                     className="fs-select"
                     data-testid="expenditure-bank-account-select"
                     value={bankAccountId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setBankAccountId(nextId);
-                      const picked = bankAccounts.find((a) => a._id === nextId);
-                      if (picked) {
-                        const mapped = picked.legacyBucket === 'prepaid' ? 'Prepaid' : 'Bank';
-                        setTopupTarget(mapped);
-                      }
-                    }}
+                    onChange={(e) => setBankAccountId(e.target.value)}
                   >
-                    <option value="">Default ({topupTarget})</option>
-                    {bankAccounts
-                      .filter((a) => a.legacyBucket === 'bank' || a.legacyBucket === 'prepaid')
-                      .map((acc) => (
-                        <option key={acc._id} value={acc._id}>
-                          {acc.name} ({acc.accountType})
-                        </option>
-                      ))}
+                    {bankAccounts.filter((a) => a.accountType === topupTarget).length === 0 ? (
+                      <option value="">Default ({toLegacyPaymentMethod(topupTarget)})</option>
+                    ) : (
+                      bankAccounts
+                        .filter((a) => a.accountType === topupTarget)
+                        .map((acc) => (
+                          <option key={acc._id} value={acc._id}>
+                            {acc.name} ({formatCurrency(acc.currentBalance || 0)})
+                          </option>
+                        ))
+                    )}
                   </select>
-                </>
+                </div>
               )}
             </div>
           )}
 
           {transactionType === 'na' && (
-            <div className="log-operations">
-              {bankAccounts.length >= 2 && (
-                <div className="operation-group">
-                  <h4>Account-to-Account Transfer (Optional)</h4>
+            bankAccounts.length >= 2 ? (
+              <div className="fs-grid-2col">
+                <div className="fs-field">
                   <label htmlFor="transfer-from-account" className="fs-field-label">
-                    From Account
+                    From Account <span className="fs-req" aria-hidden="true">*</span>
                   </label>
                   <select
                     id="transfer-from-account"
@@ -753,16 +812,19 @@ const ExpenditureForm = ({
                     data-testid="transfer-from-account-select"
                     value={bankAccountId}
                     onChange={(e) => setBankAccountId(e.target.value)}
+                    required
                   >
-                    <option value="">Use bucket ops below</option>
+                    <option value="">Select source account</option>
                     {bankAccounts.map((acc) => (
                       <option key={acc._id} value={acc._id}>
-                        {acc.name} ({acc.accountType})
+                        {acc.name} ({acc.accountType === 'EWallet' ? 'E-Wallet' : acc.accountType}) — {formatCurrency(acc.currentBalance || 0)}
                       </option>
                     ))}
                   </select>
+                </div>
+                <div className="fs-field">
                   <label htmlFor="transfer-to-account" className="fs-field-label">
-                    To Account
+                    To Account <span className="fs-req" aria-hidden="true">*</span>
                   </label>
                   <select
                     id="transfer-to-account"
@@ -770,16 +832,19 @@ const ExpenditureForm = ({
                     data-testid="transfer-to-account-select"
                     value={toBankAccountId}
                     onChange={(e) => setToBankAccountId(e.target.value)}
+                    required
                   >
                     <option value="">Select destination account</option>
                     {bankAccounts.map((acc) => (
                       <option key={acc._id} value={acc._id}>
-                        {acc.name} ({acc.accountType})
+                        {acc.name} ({acc.accountType === 'EWallet' ? 'E-Wallet' : acc.accountType}) — {formatCurrency(acc.currentBalance || 0)}
                       </option>
                     ))}
                   </select>
                 </div>
-              )}
+              </div>
+            ) : (
+            <div className="log-operations">
               <div className="operation-group">
                 <h4>Bank</h4>
                 <div className="radio-group" role="radiogroup" aria-label="Bank operation">
@@ -924,6 +989,7 @@ const ExpenditureForm = ({
                 </div>
               </div>
             </div>
+            )
           )}
         </section>
 

@@ -1868,6 +1868,12 @@ const createExpenditureFromLoanTransaction = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  newExp.bank = runningBalances.bank;
+  newExp.cash = runningBalances.cash;
+  newExp.prepaid = runningBalances.prepaid;
+  newExp.bankInPiastres = runningBalancesInPiastres.bank;
+  newExp.cashInPiastres = runningBalancesInPiastres.cash;
+  newExp.prepaidInPiastres = runningBalancesInPiastres.prepaid;
   await applyAccountDeltas({
     userId,
     deltas,
@@ -1951,6 +1957,12 @@ const createExpenditureFromRealEstatePurchase = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  newExp.bank = runningBalances.bank;
+  newExp.cash = runningBalances.cash;
+  newExp.prepaid = runningBalances.prepaid;
+  newExp.bankInPiastres = runningBalancesInPiastres.bank;
+  newExp.cashInPiastres = runningBalancesInPiastres.cash;
+  newExp.prepaidInPiastres = runningBalancesInPiastres.prepaid;
   await applyAccountDeltas({
     userId,
     deltas,
@@ -2034,6 +2046,12 @@ const createExpenditureFromRealEstateSale = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  newExp.bank = runningBalances.bank;
+  newExp.cash = runningBalances.cash;
+  newExp.prepaid = runningBalances.prepaid;
+  newExp.bankInPiastres = runningBalancesInPiastres.bank;
+  newExp.cashInPiastres = runningBalancesInPiastres.cash;
+  newExp.prepaidInPiastres = runningBalancesInPiastres.prepaid;
   await applyAccountDeltas({
     userId,
     deltas,
@@ -2113,6 +2131,12 @@ const createExpenditureFromFractionalEvent = async ({
 
   newExp.runningBalances = runningBalances;
   newExp.runningBalancesInPiastres = runningBalancesInPiastres;
+  newExp.bank = runningBalances.bank;
+  newExp.cash = runningBalances.cash;
+  newExp.prepaid = runningBalances.prepaid;
+  newExp.bankInPiastres = runningBalancesInPiastres.bank;
+  newExp.cashInPiastres = runningBalancesInPiastres.cash;
+  newExp.prepaidInPiastres = runningBalancesInPiastres.prepaid;
   await applyAccountDeltas({
     userId,
     deltas,

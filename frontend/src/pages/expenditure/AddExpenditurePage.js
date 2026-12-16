@@ -18,7 +18,11 @@ const AddExpenditurePage = () => {
     getLatestExpenditure()
       .then((data) => {
         if (data) {
-          setLastRecord({ bank: data.bank, cash: data.cash, prepaid: data.prepaid || 0 });
+          setLastRecord({
+            bank: data.runningBalances?.bank ?? data.bank ?? 0,
+            cash: data.runningBalances?.cash ?? data.cash ?? 0,
+            prepaid: data.runningBalances?.prepaid ?? data.prepaid ?? 0,
+          });
         }
         setIsLoading(false);
       })
