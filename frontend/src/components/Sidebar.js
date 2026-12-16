@@ -37,6 +37,7 @@ const HUB_DEFINITIONS = [
     icon: '💰',
     items: [
       { path: '/expenditures', icon: '💰', title: 'Expenditure Log', description: 'Track transactions' },
+      { path: '/accounts', icon: '🏦', title: 'Accounts & Wallets', description: 'Banks, cash, prepaid & e-wallets' },
       { path: '/expenditures/budgets', icon: '🎯', title: 'Budget Tracker', description: 'Budget vs. actual tracking' },
       { path: '/expenditures/rules', icon: '🏷️', title: 'Auto-Categorization', description: 'Smart rule engine' },
       { path: '/expenditures/recurring', icon: '🔁', title: 'Recurring Expenses', description: 'Subscription scanner' },
