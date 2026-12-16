@@ -556,6 +556,48 @@ const deleteAccount = async ({ userId, id, canModify }) => {
   }, { userId });
 };
 
+/**
+ * Returns tenant liquid balances in integer piastres aggregated from active BankAccount docs
+ * when `User.featureFlags.multiBankLiquidBalanceEnabled === true` (Audit v3 R6b-1 / MINOR-1).
+ * Uses canonical ACCOUNT_TYPE_TO_BUCKET mapping (`Bank`->'bank', `Cash`->'cash', `Prepaid`/`EWallet`->'prepaid')
+ * and includes archived accounts with non-zero balances so active bucket sums always match 0-piastre parity.
+ * Returns `null` when the flag is disabled or the user has 0 BankAccount docs so callers fall back to legacy.
+ *
+ * @param {string|ObjectId} userId
+ * @returns {Promise<{ source: 'bank_accounts', bank: number, cash: number, prepaid: number, accounts: Array }|null>}
+ */
+const getTenantLiquidBalancesInPiastres = async (userId) => {
+  const enabled = await isMultiBankEnabled(userId);
+  if (!enabled) {
+    return null;
+  }
+
+  const accounts = await BankAccount.find({ user: userId, deletedAt: null })
+    .select('_id name accountType legacyBucket institution last4 currentBalance currentBalanceInPiastres isDefault isArchived')
+    .sort({ legacyBucket: 1, isDefault: -1, name: 1, _id: 1 })
+    .lean();
+
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    return null;
+  }
+
+  const sums = { bank: 0, cash: 0, prepaid: 0 };
+  for (const acc of accounts) {
+    const bucket = ACCOUNT_TYPE_TO_BUCKET[acc.accountType] || acc.legacyBucket;
+    if (bucket && Object.prototype.hasOwnProperty.call(sums, bucket)) {
+      sums[bucket] += Math.round(Number(acc.currentBalanceInPiastres) || 0);
+    }
+  }
+
+  return {
+    source: 'bank_accounts',
+    bank: sums.bank,
+    cash: sums.cash,
+    prepaid: sums.prepaid,
+    accounts,
+  };
+};
+
 module.exports = {
   ACCOUNT_TYPE_TO_BUCKET,
   DEFAULT_ACCOUNTS_BLUEPRINT,
@@ -564,6 +606,7 @@ module.exports = {
   invalidateFeatureFlagCache,
   isMultiBankEnabled,
   setMultiBankEnabled,
+  getTenantLiquidBalancesInPiastres,
   ensureDefaultAccounts,
   applyAccountDeltas,
   listAccounts,

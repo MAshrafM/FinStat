@@ -9,6 +9,8 @@ const FractionalProperty = require('../models/FractionalProperty');
 const { computeAllCardSummaries } = require('./creditCardService');
 const { addMonthsClamped, calculateNextPayoutDate } = require('../utils/interestAccrual');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
+const { resolveLiquidBalanceInPiastres } = require('../utils/ledgerHelpers');
+const { getTenantLiquidBalancesInPiastres } = require('./bankAccountService');
 const { toUtcDateKey } = require('./netWorthSnapshotService');
 
 const MAX_ITERATIONS = 60;
@@ -49,11 +51,20 @@ async function getCashFlowRunway(userId, days = 30, now = new Date()) {
   const windowEnd = new Date(windowStart.getTime() + horizonDays * 24 * 60 * 60 * 1000);
   const paycheckLookbackStart = new Date(windowStart.getTime() - 90 * 24 * 60 * 60 * 1000);
 
-  const [latestExp, bills, cards, certificates, recentPaychecks, fractionalProps] = await Promise.all([
+  const [
+    latestExp,
+    multiBankLiquid,
+    bills,
+    cards,
+    certificates,
+    recentPaychecks,
+    fractionalProps,
+  ] = await Promise.all([
     Expenditure.findOne({ user: userObjectId, deletedAt: null })
       .sort({ date: -1, _id: -1 })
-      .select('bank cash prepaid runningBalances')
+      .select('bank cash prepaid runningBalances runningBalancesInPiastres')
       .lean(),
+    getTenantLiquidBalancesInPiastres(userObjectId).catch(() => null),
     RecurringBill.find({ user: userObjectId, isActive: true, deletedAt: null })
       .select('name amount amountInPiastres frequency nextDueDate category')
       .lean(),
@@ -83,9 +94,16 @@ async function getCashFlowRunway(userId, days = 30, now = new Date()) {
       : Promise.resolve([]),
   ]);
 
-  const bankP = toPiastres(latestExp?.runningBalances?.bank ?? latestExp?.bank ?? 0);
-  const cashP = toPiastres(latestExp?.runningBalances?.cash ?? latestExp?.cash ?? 0);
-  const prepaidP = toPiastres(latestExp?.runningBalances?.prepaid ?? latestExp?.prepaid ?? 0);
+  const useMultiBank = Boolean(multiBankLiquid);
+  const bankP = useMultiBank
+    ? multiBankLiquid.bank
+    : resolveLiquidBalanceInPiastres(latestExp, 'bank');
+  const cashP = useMultiBank
+    ? multiBankLiquid.cash
+    : resolveLiquidBalanceInPiastres(latestExp, 'cash');
+  const prepaidP = useMultiBank
+    ? multiBankLiquid.prepaid
+    : resolveLiquidBalanceInPiastres(latestExp, 'prepaid');
   const startingLiquidCashInPiastres = bankP + cashP + prepaidP;
 
   let inflowsInPiastres = 0;
@@ -252,6 +270,8 @@ async function getCashFlowRunway(userId, days = 30, now = new Date()) {
     windowStart: toUtcDateKey(windowStart),
     windowEnd: toUtcDateKey(windowEnd),
     startingLiquidCash: fromPiastres(startingLiquidCashInPiastres),
+    startingLiquidCashInPiastres,
+    liquidAccountsSource: useMultiBank ? 'bank_accounts' : 'legacy_expenditure',
     projectedInflows: fromPiastres(inflowsInPiastres),
     projectedOutflows: fromPiastres(outflowsInPiastres),
     netCashFlow: fromPiastres(netCashFlowInPiastres),
