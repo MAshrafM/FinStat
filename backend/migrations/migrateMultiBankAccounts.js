@@ -107,6 +107,9 @@ const verifyUserPerBucketParity = async (userId, session = null) => {
  *     and computing exact per-BankAccount balances using explicit transfer leg binding.
  *  5. Persists updates (unless `dryRun`) and verifies 0-piastre per-bucket parity.
  */
+const REPLAY_PROJECTION =
+  '_id date bank cash prepaid bankInPiastres cashInPiastres prepaidInPiastres runningBalances runningBalancesInPiastres transactionValue transactionValueInPiastres transactionType paymentMethod fromAccount toAccount logBankOp logCashOp logPrepaidOp bankAccountId toBankAccountId';
+
 const migrateUserMultiBankAccounts = async ({
   userId,
   dryRun = false,
@@ -115,12 +118,14 @@ const migrateUserMultiBankAccounts = async ({
   if (!dryRun) {
     assertNotMaintenanceReadOnly('migrateUserMultiBankAccounts', { allowDuringFreeze });
   }
-  return executeInTransaction(
-    async (session) => {
-      const rows = await Expenditure.find({ user: userId, deletedAt: null })
+
+  const runMigration = async (session) => {
+      const rowsQuery = Expenditure.find({ user: userId, deletedAt: null })
+        .select(REPLAY_PROJECTION)
         .sort({ date: 1, _id: 1 })
-        .session(session)
         .lean();
+      if (session) rowsQuery.session(session);
+      const rows = await rowsQuery.exec();
 
       const deltasPerRow = rows.map((row) => calculateSignedDeltas(row));
 
@@ -191,10 +196,11 @@ const migrateUserMultiBankAccounts = async ({
       // Ensure default BankAccount docs exist (in dryRun, read existing or simulate defaults)
       let accounts;
       if (dryRun) {
-        accounts = await BankAccount.find({ user: userId, deletedAt: null })
+        const accQuery = BankAccount.find({ user: userId, deletedAt: null })
           .sort({ createdAt: 1, _id: 1 })
-          .session(session)
           .lean();
+        if (session) accQuery.session(session);
+        accounts = await accQuery.exec();
       } else {
         accounts = await ensureDefaultAccounts({
           userId,
@@ -362,9 +368,12 @@ const migrateUserMultiBankAccounts = async ({
         finalBalancesInPiastres: running,
         parity,
       };
-    },
-    { userId }
-  );
+  };
+
+  if (dryRun) {
+    return runMigration(null);
+  }
+  return executeInTransaction(runMigration, { userId });
 };
 
 // Optional CLI runner: `node backend/migrations/migrateMultiBankAccounts.js --userId=<id> [--dry-run]`
