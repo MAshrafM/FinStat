@@ -1,6 +1,6 @@
 // backend/tests/integration/certificatePayoutJob.test.js
 const mongoose = require('mongoose');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const Certificate = require('../../models/Certificate');
 const Expenditure = require('../../models/Expenditure');
 const User = require('../../models/User');
@@ -15,7 +15,7 @@ describe('Certificate Payout Job Integration Tests', () => {
   let testUser;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
     testUser = await User.findOne({ role: 'admin' });
     if (!testUser) {
       testUser = await User.create({
@@ -30,7 +30,7 @@ describe('Certificate Payout Job Integration Tests', () => {
   afterAll(async () => {
     await Certificate.deleteMany({ user: testUser._id, name: /^Test Payout CD/ });
     await Expenditure.deleteMany({ user: testUser._id, description: /Test Payout CD/ });
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   beforeEach(async () => {

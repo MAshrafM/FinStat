@@ -2,17 +2,17 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 
 jest.setTimeout(60000);
 
 describe('Jobs API Integration Tests (Cron)', () => {
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
   });
 
   afterAll(async () => {
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   it('should reject GET /api/jobs/forex-revaluation without secret (401 Unauthorized)', async () => {

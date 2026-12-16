@@ -6,7 +6,7 @@ const jwt = require('jsonwebtoken');
 const speakeasy = require('speakeasy');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const RefreshToken = require('../../models/RefreshToken');
 const AccountDelegation = require('../../models/AccountDelegation');
@@ -23,7 +23,7 @@ describe('Phase A2-1a Security & Session Containment Integration Suite', () => {
   let delegateToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
     await User.deleteMany({
       username: { $in: ['a21a_owner_admin', 'a21a_delegate_user', 'a21a_third_user'] },
     });
@@ -77,7 +77,7 @@ describe('Phase A2-1a Security & Session Containment Integration Suite', () => {
     await User.deleteMany({
       _id: { $in: [ownerAdmin._id, delegateUser._id, thirdUser._id] },
     });
-    await mongoose.disconnect();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('1. Server-Side 2FA Setup, Password Re-Auth & Monotonic Replay Protection', () => {

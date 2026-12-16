@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Expenditure = require('../../models/Expenditure');
 const CategorizationRule = require('../../models/CategorizationRule');
@@ -17,7 +17,7 @@ describe('Expenditures Automation & Splits API Integration Tests', () => {
   let userToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     const username = 'auto_exp_test_user';
     const existing = await User.findOne({ username });
@@ -61,7 +61,7 @@ describe('Expenditures Automation & Splits API Integration Tests', () => {
       await CategorizationRule.deleteMany({ user: testUser._id });
       await User.deleteOne({ _id: testUser._id });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   test('POST /api/expenditures auto-categorizes when matching description rule exists', async () => {

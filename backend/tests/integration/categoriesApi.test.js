@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Category = require('../../models/Category');
 const Expenditure = require('../../models/Expenditure');
@@ -18,7 +18,7 @@ describe('Step 4D.2: [MF-DEF-008] Categories API & Deletion Guard Tests', () => 
   let viewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     // Seed system categories
     await categoriesRouter.seedSystemCategories();
@@ -63,7 +63,7 @@ describe('Step 4D.2: [MF-DEF-008] Categories API & Deletion Guard Tests', () => 
     if (viewerUser) {
       await User.deleteOne({ _id: viewerUser._id });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   test('GET /api/categories returns system categories for all authenticated users including viewers', async () => {

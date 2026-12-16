@@ -1,6 +1,6 @@
 // backend/tests/integration/cardPaymentBridge.test.js
 const mongoose = require('mongoose');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const CreditCard = require('../../models/CreditCard');
 const CardTransaction = require('../../models/CardTransaction');
@@ -19,7 +19,7 @@ describe('Card Payment Bridge Integration Tests', () => {
   let testCard;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     // Clean up any existing test user
     await User.deleteMany({ username: 'bridge_test_user' });
@@ -64,7 +64,7 @@ describe('Card Payment Bridge Integration Tests', () => {
       await CreditCard.deleteMany({ user: testUser._id });
       await User.deleteMany({ _id: testUser._id });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   it('should create an expenditure with real category, paidWithCreditCard: true, and 0 bank balance impact', async () => {

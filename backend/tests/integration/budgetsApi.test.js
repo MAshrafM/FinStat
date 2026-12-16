@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Expenditure = require('../../models/Expenditure');
 const Budget = require('../../models/Budget');
@@ -17,7 +17,7 @@ describe('Budgets API Integration Tests', () => {
   let userToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     const username = 'budget_test_user';
     const existing = await User.findOne({ username });
@@ -49,7 +49,7 @@ describe('Budgets API Integration Tests', () => {
       await Budget.deleteMany({ user: testUser._id });
       await User.deleteOne({ _id: testUser._id });
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   test('POST /api/budgets creates a monthly budget and calculates initial progress', async () => {

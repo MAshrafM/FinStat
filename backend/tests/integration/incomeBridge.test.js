@@ -1,6 +1,6 @@
 // backend/tests/integration/incomeBridge.test.js
 const mongoose = require('mongoose');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Paycheck = require('../../models/Paycheck');
 const Gold = require('../../models/Gold');
@@ -34,7 +34,7 @@ describe('Step 7B.1a: Income Settlement Bridge Integration Tests [FEAT-002, GAP-
   let testUser;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     await User.deleteMany({ username: 'income_bridge_user' });
     testUser = await User.create({
@@ -85,7 +85,7 @@ describe('Step 7B.1a: Income Settlement Bridge Integration Tests [FEAT-002, GAP-
       await User.deleteMany({ _id: testUser._id });
     }
     delete process.env.ENABLE_UNIFIED_CASH_FLOW;
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   test('1. createExpenditureFromPaycheck credits Bank by net salary (10,000 EGP) and sets linkedPaycheckId', async () => {

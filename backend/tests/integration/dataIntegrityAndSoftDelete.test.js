@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const Certificate = require('../../models/Certificate');
 const CreditCard = require('../../models/CreditCard');
@@ -25,7 +25,7 @@ describe('Data Integrity, Piastre Conversions & Soft Delete System (Integration 
   let managerToken, viewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     // Drop any legacy global index on year in SocialInsurance if present
     try {
@@ -116,7 +116,7 @@ describe('Data Integrity, Piastre Conversions & Soft Delete System (Integration 
         User.deleteMany({ _id: { $in: userIds } }),
       ]);
     }
-    await mongoose.connection.close();
+    await testDbReplSet.closeDatabase();
   });
 
   // 1. Certificate Module

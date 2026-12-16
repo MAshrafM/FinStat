@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const app = require('../../server');
-const connectDB = require('../../config/db');
+const testDbReplSet = require('../helpers/testDbReplSet');
 const User = require('../../models/User');
 const RefreshToken = require('../../models/RefreshToken');
 const AccountDelegation = require('../../models/AccountDelegation');
@@ -20,7 +20,7 @@ describe('Admin User Management API (Integration Tests)', () => {
   let viewerToken;
 
   beforeAll(async () => {
-    await connectDB();
+    await testDbReplSet.connect();
 
     // Clean up test data
     await User.deleteMany({
@@ -64,7 +64,7 @@ describe('Admin User Management API (Integration Tests)', () => {
     });
     await RefreshToken.deleteMany({});
     await LoginAudit.deleteMany({});
-    await mongoose.disconnect();
+    await testDbReplSet.closeDatabase();
   });
 
   describe('1. GET /api/admin/users', () => {
