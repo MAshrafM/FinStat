@@ -104,6 +104,16 @@ const ExpenditureSchema = new mongoose.Schema({
     type: String,
     default: null,
   },
+  bankAccountId: {
+    type: Schema.Types.ObjectId,
+    ref: 'BankAccount',
+    default: null,
+  },
+  toBankAccountId: {
+    type: Schema.Types.ObjectId,
+    ref: 'BankAccount',
+    default: null,
+  },
   runningBalances: {
     bank: {
       type: Number,
@@ -332,5 +342,14 @@ for (const linkedField of [
     { partialFilterExpression: { [linkedField]: { $type: 'objectId' } } }
   );
 }
+
+ExpenditureSchema.index(
+  { user: 1, bankAccountId: 1 },
+  { partialFilterExpression: { bankAccountId: { $type: 'objectId' } } }
+);
+ExpenditureSchema.index(
+  { user: 1, toBankAccountId: 1 },
+  { partialFilterExpression: { toBankAccountId: { $type: 'objectId' } } }
+);
 
 module.exports = mongoose.model('Expenditure', ExpenditureSchema);

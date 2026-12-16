@@ -188,6 +188,22 @@ const listExpenditures = async ({ userId, query = {} }) => {
 };
 
 /**
+ * Validates transfer endpoints to allow distinct same-bucket BankAccount transfers (e.g. CIB -> NBE)
+ * while rejecting same-account transfers (R5-2 / AUD2-FUNC-022).
+ */
+const assertNotSelfTransfer = ({ fromAccount, toAccount, bankAccountId, toBankAccountId }) => {
+  if (bankAccountId && toBankAccountId) {
+    if (String(bankAccountId) === String(toBankAccountId)) {
+      throw new BadRequestError('Self-transfers (source and destination account being the same) are not allowed');
+    }
+    return;
+  }
+  if (fromAccount && toAccount && normalizeAccount(fromAccount) === normalizeAccount(toAccount)) {
+    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
+  }
+};
+
+/**
  * Creates expenditure record and propagates running balance changes across ledger.
  * @param {Object} params
  * @param {ObjectId|string} params.userId
@@ -201,14 +217,13 @@ const createExpenditure = async ({ userId, data, userRole = 'viewer', canModify,
     throw new ForbiddenError('Viewers have read-only access');
   }
 
-  // AUD2-FUNC-022: Reject self-transfers before entering transaction
-  if (
-    data.fromAccount &&
-    data.toAccount &&
-    normalizeAccount(data.fromAccount) === normalizeAccount(data.toAccount)
-  ) {
-    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
-  }
+  // AUD2-FUNC-022 + Audit v3 R5-2: Reject self-transfers before entering transaction
+  assertNotSelfTransfer({
+    fromAccount: data.fromAccount,
+    toAccount: data.toAccount,
+    bankAccountId: data.bankAccountId,
+    toBankAccountId: data.toBankAccountId,
+  });
 
   const currency = (data.currency || 'EGP').trim().toUpperCase();
   let finalExchangeRate = 1;
@@ -768,12 +783,19 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     );
   }
 
-  // AUD2-FUNC-022: Reject self-transfers when effective fromAccount === toAccount
+  // AUD2-FUNC-022 + Audit v3 R5-2: Reject self-transfers when effective endpoints match
   const effectiveFrom = data.fromAccount !== undefined ? data.fromAccount : existingExpenditure.fromAccount;
   const effectiveTo = data.toAccount !== undefined ? data.toAccount : existingExpenditure.toAccount;
-  if (effectiveFrom && effectiveTo && normalizeAccount(effectiveFrom) === normalizeAccount(effectiveTo)) {
-    throw new BadRequestError('Self-transfers (fromAccount and toAccount being the same) are not allowed');
-  }
+  const effectiveBankAccountId =
+    data.bankAccountId !== undefined ? data.bankAccountId : existingExpenditure.bankAccountId;
+  const effectiveToBankAccountId =
+    data.toBankAccountId !== undefined ? data.toBankAccountId : existingExpenditure.toBankAccountId;
+  assertNotSelfTransfer({
+    fromAccount: effectiveFrom,
+    toAccount: effectiveTo,
+    bankAccountId: effectiveBankAccountId,
+    toBankAccountId: effectiveToBankAccountId,
+  });
 
   return executeInTransaction(async (session) => {
     // 1. Revert previous transaction deltas on future records
@@ -841,6 +863,8 @@ const updateExpenditure = async ({ userId, id, data, userRole = 'viewer', canMod
     if (data.logPrepaidOp !== undefined) existingExpenditure.logPrepaidOp = data.logPrepaidOp;
     if (data.fromAccount !== undefined) existingExpenditure.fromAccount = data.fromAccount;
     if (data.toAccount !== undefined) existingExpenditure.toAccount = data.toAccount;
+    if (data.bankAccountId !== undefined) existingExpenditure.bankAccountId = data.bankAccountId;
+    if (data.toBankAccountId !== undefined) existingExpenditure.toBankAccountId = data.toBankAccountId;
     if (data.isRecurring !== undefined) existingExpenditure.isRecurring = data.isRecurring;
     if (data.recurringId !== undefined) existingExpenditure.recurringId = data.recurringId;
 

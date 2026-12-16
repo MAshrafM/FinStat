@@ -10,6 +10,7 @@ const {
   calculateSignedDeltas,
   executeInTransaction,
   acquireUserLedgerLock,
+  resolveLiquidBalanceInPiastres,
 } = require('../utils/ledgerHelpers');
 const { toPiastres, fromPiastres } = require('../utils/currencyUtils');
 const { BadRequestError, ForbiddenError } = require('../utils/errors');
@@ -456,9 +457,9 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
       .session(session)
       .lean();
 
-    let bankPiastres = toPiastres(priorDoc?.runningBalances?.bank ?? priorDoc?.bank ?? 0);
-    let cashPiastres = toPiastres(priorDoc?.runningBalances?.cash ?? priorDoc?.cash ?? 0);
-    let prepaidPiastres = toPiastres(priorDoc?.runningBalances?.prepaid ?? priorDoc?.prepaid ?? 0);
+    let bankPiastres = resolveLiquidBalanceInPiastres(priorDoc, 'bank');
+    let cashPiastres = resolveLiquidBalanceInPiastres(priorDoc, 'cash');
+    let prepaidPiastres = resolveLiquidBalanceInPiastres(priorDoc, 'prepaid');
 
     // Step 2: Disjoint merge set strictly AT OR AFTER earliestDate
     const existingFromBoundary = await Expenditure.find({
@@ -537,6 +538,11 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
                   cash: nextCash,
                   prepaid: nextPrepaid,
                 },
+                runningBalancesInPiastres: {
+                  bank: bankPiastres,
+                  cash: cashPiastres,
+                  prepaid: prepaidPiastres,
+                },
               },
             },
           },
@@ -567,6 +573,11 @@ const commitStatementImport = async ({ userId, rows, canModify, onBeforeCommit }
             bank: nextBank,
             cash: nextCash,
             prepaid: nextPrepaid,
+          },
+          runningBalancesInPiastres: {
+            bank: bankPiastres,
+            cash: cashPiastres,
+            prepaid: prepaidPiastres,
           },
           transactionValue: item.transactionValue,
           transactionValueInPiastres: toPiastres(item.transactionValue),
