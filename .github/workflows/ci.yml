@@ -111,10 +111,10 @@ jobs:
         working-directory: backend
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Run Backend Integration Tests (In-Band)
+      - name: Run Backend Integration Tests (Parallel 2 Workers)
         if: steps.filter.outputs.backend == 'true'
         working-directory: backend
-        run: npx jest --runInBand --detectOpenHandles --coverage --coverageReporters=text-summary
+        run: npx jest --maxWorkers=2 --detectOpenHandles --coverage --coverageReporters=text-summary
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/finstat_ci_test?replicaSet=rs0&directConnection=true

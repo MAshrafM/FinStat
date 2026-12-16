@@ -79,6 +79,36 @@
         "branches": 65,
         "functions": 75,
         "lines": 75
+      },
+      "./services/ledgerService.js": {
+        "statements": 55,
+        "branches": 45,
+        "functions": 55,
+        "lines": 55
+      },
+      "./services/payrollService.js": {
+        "statements": 55,
+        "branches": 45,
+        "functions": 55,
+        "lines": 55
+      },
+      "./services/tradeExecutionService.js": {
+        "statements": 55,
+        "branches": 45,
+        "functions": 55,
+        "lines": 55
+      },
+      "./services/creditCardService.js": {
+        "statements": 55,
+        "branches": 45,
+        "functions": 55,
+        "lines": 55
+      },
+      "./middleware/auth.js": {
+        "statements": 65,
+        "branches": 55,
+        "functions": 65,
+        "lines": 65
       }
     }
   }

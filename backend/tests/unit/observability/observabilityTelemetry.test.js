@@ -3,6 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const mongoose = require('mongoose');
+const request = require('supertest');
+const app = require('../../../server');
+const { NEW_ENDPOINTS } = require('../../fixtures/newEndpoints');
 const { logger } = require('../../../utils/logger');
 const errorHandler = require('../../../middleware/errorHandler');
 const connectDB = require('../../../config/db');
@@ -229,4 +232,37 @@ describe('Phase A2-6a: Observability, PII Scrubbing, DB Telemetry & Tx Metrics',
       'FATAL: Environment validation failed'
     );
   });
+
+  test.each(NEW_ENDPOINTS)(
+    'T7 [W2a T11-W2]: $method $path ($phase) emits X-Request-Id & structured latency telemetry without PII',
+    async ({ method, path: routePath }) => {
+      const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => {});
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+
+      const reqId = `req-manifest-${routePath.replace(/[^a-z0-9]/gi, '-')}`;
+      const httpMethod = method.toLowerCase();
+      const res = await request(app)[httpMethod](
+        `${routePath}?secretToken=pii_must_not_log`
+      ).set('X-Request-Id', reqId);
+
+      // Route must be mounted (auth returns 401 or DB guard 503; never 404 unmounted)
+      expect(res.status).not.toBe(404);
+      expect(res.headers['x-request-id']).toBe(reqId);
+
+      const allLogs = [...infoSpy.mock.calls, ...warnSpy.mock.calls, ...errorSpy.mock.calls];
+      const completionLog = allLogs.find(([, msg]) => msg === 'HTTP request completed');
+      expect(completionLog).toBeDefined();
+      expect(completionLog[0]).toEqual(
+        expect.objectContaining({
+          requestId: reqId,
+          method,
+          path: routePath,
+          statusCode: res.status,
+          durationMs: expect.any(Number),
+        })
+      );
+      expect(JSON.stringify(completionLog[0])).not.toContain('pii_must_not_log');
+    }
+  );
 });
