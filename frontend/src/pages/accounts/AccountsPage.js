@@ -153,7 +153,7 @@ const AccountsPage = () => {
       return;
     }
 
-    await submitGuard.runWithGuard(async (idempotencyKey) => {
+    await submitGuard.runWithGuard(async ({ idempotencyKey }) => {
       try {
         if (editingAccount) {
           await bankAccountService.updateAccount(editingAccount._id, {

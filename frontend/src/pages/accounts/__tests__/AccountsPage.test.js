@@ -80,7 +80,9 @@ describe('Audit v3 Phase 3b (T6a-UI & T6a-Pickers): AccountsPage, AccountSelecto
       status: 200,
       body: { success: true, data: accountsDb },
     }));
-    apiServer.post('/api/bank-accounts', ({ body }) => {
+    let capturedIdempotencyKey = null;
+    apiServer.post('/api/bank-accounts', ({ body, headers }) => {
+      capturedIdempotencyKey = headers?.['Idempotency-Key'] || headers?.['idempotency-key'] || null;
       const created = {
         _id: '65f100000000000000000005',
         ...body,
@@ -132,6 +134,9 @@ describe('Audit v3 Phase 3b (T6a-UI & T6a-Pickers): AccountsPage, AccountSelecto
     await waitFor(() => {
       expect(screen.getAllByText('Telda Card').length).toBeGreaterThan(0);
     });
+    expect(capturedIdempotencyKey).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    );
 
     // Attempt delete on non-zero NBE Savings -> ConfirmModal -> 400 error toast
     await userEvent.click(screen.getByRole('button', { name: 'Delete NBE Savings' }));
