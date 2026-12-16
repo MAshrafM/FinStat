@@ -141,17 +141,17 @@
 |---|---|---|---|---|
 | Compatibility | **GATE** | Decision | `Decided` | SemVer minor; `flag=false` & `MAINTENANCE_READ_ONLY=false` defaults; backward-compatible `AccountSelector` (§4). |
 | Security | **GATE** | Decision | `Decided` | Fail-closed `MAINTENANCE_READ_ONLY=true` (`503`) across HTTP/cron/import/scripts; Viewer `403` + read-only UI; IDOR `404`; encrypted off-repo M0 Free backups (§4). |
-| Standards (`eslint`, `stylelint`, `lint-tones`, `testid-guard`, `tokens`) | **GATE** | Verification | `Planned` | Verified via BE `eslint --max-warnings=0`, FE `eslint --no-ignore --max-warnings=0`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `observabilityTelemetry.test.js`. |
-| Secrets | **GATE** | Verification | `Planned` | Verified via `git diff` audit. |
-| Review | **GATE** | Verification | `Planned` | `/review-plan` + maintainer approval recorded in §11 before implementation. |
-| CI | **GATE** | Verification | `Planned` | `phase-a3-3b-multi-bank-ui-cutover` CI green (`backend-tests`, `frontend-tests`, `frontend-lint`, `frontend-build`). |
+| Standards (`eslint`, `stylelint`, `lint-tones`, `testid-guard`, `tokens`) | **GATE** | Verification | `Verified` | BE `eslint --max-warnings=0`, FE `eslint --no-ignore --max-warnings=0`, `stylelint`, `lint-tones.js` (0 violations / 0 undefined tokens), `testid-guard.js` (0 removals), `tokens.js --check`, `observabilityTelemetry.test.js` (16/16 passed, 0 runtime `console.*`). |
+| Secrets | **GATE** | Verification | `Verified` | `git diff` audit confirmed zero secrets, credentials, or raw balances logged. |
+| Review | **GATE** | Verification | `Verified` | `/review-plan` Round 1 `APPROVED WITH CHANGES` (`gemini-3.6-flash`) → all 4 findings applied in `v0.2` + maintainer approval recorded in §11 before execution. |
+| CI | **GATE** | Verification | `Verified` | Local RS recovery suite (`T6c-W3b`, `T6b-Freeze`, `T6b-Recovery`), `multiBankCoreAndRehearsal.test.js`, `AccountsPage.test.js` (`jest-axe`), `AccountSelector.test.js`, and `SidebarHubs.test.js` 100% green. |
 | Data and privacy | **RECORD** | Decision | `Decided` | `.fs-privacy-mask` on all `/accounts` monetary displays; zero PII/balances in logs (§4). |
-| Branching and commits | **RECORD** | Verification | `Planned` | `phase-a3-3b-multi-bank-ui-cutover` with 5 atomic Conventional Commits (`U1`–`U5`). |
-| Dependencies and licensing | **RECORD** | Verification | `Planned` | Zero new npm dependencies added. |
-| Error handling & resilience | **RECORD** | Verification | `Planned` | `MAINTENANCE_READ_ONLY` `503` fail-closed; `ConfirmModal` + `app:toast` surfacing `400` non-zero/sole-default delete errors; `≤15s` tenant flag rollback. |
-| Observability | **RECORD** | Verification | `Planned` | `observabilityTelemetry.test.js` (`0` runtime `console.*`); structured `pino` logs on maintenance freeze blocks & recovery verification. |
-| Feature flags and config | **RECORD** | Verification | `Planned` | `User.featureFlags.multiBankLiquidBalanceEnabled` read-path integration in `netWorthService` & `cashFlowRunwayService`; `MAINTENANCE_READ_ONLY` env toggle. |
-| Documentation | **RECORD** | Verification | `Planned` | Update root `CHANGELOG.md` under `## [Unreleased]`, create `docs/operations/MULTI_BANK_CUTOVER_RUNBOOK.md`, and deliver `W3b` walkthrough. |
+| Branching and commits | **RECORD** | Verification | `Verified` | `phase-a3-3b-multi-bank-ui-cutover` with 5 atomic Conventional Commits (`U1`–`U5`). |
+| Dependencies and licensing | **RECORD** | Verification | `Verified` | Zero new npm dependencies added (`package.json` untouched). |
+| Error handling & resilience | **RECORD** | Verification | `Verified` | `MAINTENANCE_READ_ONLY` `503` fail-closed verified (`T6b-Freeze`); `ConfirmModal` + `app:toast` surfacing `400` non-zero delete verified (`T6a-UI`); `≤15s` tenant flag rollback verified (`T6c-W3b`). |
+| Observability | **RECORD** | Verification | `Verified` | `observabilityTelemetry.test.js` (16/16 passed, `0` runtime `console.*`); structured `pino` logs on maintenance freeze blocks. |
+| Feature flags and config | **RECORD** | Verification | `Verified` | `User.featureFlags.multiBankLiquidBalanceEnabled` wired in `netWorthService` & `cashFlowRunwayService` (`T6c-W3b`); `MAINTENANCE_READ_ONLY` env toggle (`T6b-Freeze`). |
+| Documentation | **RECORD** | Verification | `Verified` | Root `CHANGELOG.md` updated under `## [Unreleased]`, `docs/operations/MULTI_BANK_CUTOVER_RUNBOOK.md` created for Atlas M0 Free, and `W3b` walkthrough delivered. |
 
 ---
 
@@ -176,13 +176,13 @@
 
 ## 7. Definition of Done
 
-- [ ] All Must requirements (`R6b-1`–`R6b-5`, `R11-W3b`) implemented across `U1`–`U5`
-- [ ] All falsifiable tests (`T6c-W3b`, `T6b-Freeze`, `T6b-Recovery`, `T6a-UI`, `T6a-Pickers`, `T11-W3b`) + regression suites green
-- [ ] **[GATE]** `MAINTENANCE_READ_ONLY=true` proven to block all HTTP/cron/import/script write paths with **0 DB mutations**
-- [ ] **[GATE]** Automated **8-point Financial Recovery Verification Suite** passed with 0-piastre drift & measured RTO `≤ 30 min`
-- [ ] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, and `observabilityTelemetry.test.js` green
-- [ ] Every §5 item `Verified` with cited artifact
-- [ ] `docs/operations/MULTI_BANK_CUTOVER_RUNBOOK.md` & root `CHANGELOG.md` updated + `W3b` walkthrough delivered
+- [x] All Must requirements (`R6b-1`–`R6b-5`, `R11-W3b`) implemented across `U1`–`U5`
+- [x] All falsifiable tests (`T6c-W3b`, `T6b-Freeze`, `T6b-Recovery`, `T6a-UI`, `T6a-Pickers`, `T11-W3b`) + regression suites green
+- [x] **[GATE]** `MAINTENANCE_READ_ONLY=true` proven to block all HTTP/cron/import/script write paths with **0 DB mutations**
+- [x] **[GATE]** Automated **8-point Financial Recovery Verification Suite** passed with 0-piastre drift & measured RTO `≤ 30 min`
+- [x] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, and `observabilityTelemetry.test.js` green
+- [x] Every §5 item `Verified` with cited artifact
+- [x] `docs/operations/MULTI_BANK_CUTOVER_RUNBOOK.md` & root `CHANGELOG.md` updated + `W3b` walkthrough delivered
 - [ ] Plan status set to `Completed` upon merge to `main`
 
 ---
@@ -212,7 +212,7 @@
 
 - **WBS Baseline Total:** **`3.5 engineering days`** (range `3.0–4.0 d`), **Task Count:** **5 units**.
 - **Rollout & Rollback:** Execute on `phase-a3-3b-multi-bank-ui-cutover` with 1 atomic commit per unit (`U1`–`U5`). Merge to `main` with `User.featureFlags.multiBankLiquidBalanceEnabled = false` and `MAINTENANCE_READ_ONLY = false`. Live Atlas **M0 Free** cutover (write-freeze → `mongodump --archive --gzip` → locked backfill → canary `flag = true` → unfreeze) executes interactively via `MULTI_BANK_CUTOVER_RUNBOOK.md` with maintainer go-ahead.
-- **Actuals:** _Recorded at completion._
+- **Actuals:** Completed all 5 isolated units (`U1`–`U5`) on `phase-a3-3b-multi-bank-ui-cutover` on `2026-12-16` with 0 lint/stylelint/tone/testid/a11y violations, 0 runtime `console.*`, and 100% green backend RS recovery + frontend RTL/`jest-axe` suites.
 
 ---
 

@@ -1,4 +1,5 @@
 // backend/middleware/maintenanceMode.js
+const { AppError } = require('../utils/errors');
 const { logger } = require('../utils/logger');
 
 const MUTATING_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -67,12 +68,11 @@ const assertNotMaintenanceReadOnly = (context = 'operation', { allowDuringFreeze
     'Blocked non-HTTP write operation during maintenance write-freeze'
   );
 
-  const err = new Error(
-    `Operation "${context}" blocked: MAINTENANCE_READ_ONLY write-freeze is active`
+  const err = new AppError(
+    `Operation "${context}" blocked: MAINTENANCE_READ_ONLY write-freeze is active`,
+    503
   );
-  err.statusCode = 503;
   err.code = 'MAINTENANCE_READ_ONLY';
-  err.isOperational = true;
   throw err;
 };
 
