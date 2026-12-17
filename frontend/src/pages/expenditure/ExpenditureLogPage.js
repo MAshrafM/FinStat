@@ -8,11 +8,12 @@ import {
   bulkUpdateCategory,
   bulkDeleteExpenditures,
 } from '../../services/expenditureService';
+import bankAccountService from '../../services/bankAccountService';
 import apiClient from '../../services/apiClient';
 import { BASE_API_URL } from '../../config/api';
 import UndoToast from '../../components/common/UndoToast';
 import { formatCurrency, formatDate } from '../../utils/formatters';
-import { FaPencilAlt, FaTrash, FaUniversity, FaMoneyBillWave, FaCreditCard, FaWallet, FaPlus } from 'react-icons/fa';
+import { FaPencilAlt, FaTrash, FaUniversity, FaMoneyBillWave, FaCreditCard, FaMobileAlt, FaWallet, FaPlus } from 'react-icons/fa';
 import { Upload, X } from 'lucide-react';
 import StatementImportModal from './StatementImportModal';
 import '../../components/Table.css'; // Reuse table styles
@@ -35,12 +36,23 @@ const transactionTypeMap = {
   Cash: 'Cash',
 };
 
-const getAccountInfo = (log) => {
+const getAccountInfo = (log, accountsById = {}) => {
   if (log.paidWithCreditCard || log.paymentMethod === 'Credit Card') {
     return {
       accountName: 'Credit Card',
       balanceLabel: 'Bank Balance After',
       balanceValue: log.runningBalances?.bank ?? log.bank,
+    };
+  }
+
+  const linkedAcc = log.bankAccountId ? accountsById[String(log.bankAccountId)] : null;
+  if (linkedAcc) {
+    const typeLabel = linkedAcc.accountType === 'EWallet' ? 'E-Wallet' : linkedAcc.accountType;
+    const bucket = linkedAcc.legacyBucket || 'bank';
+    return {
+      accountName: `${linkedAcc.name} (${typeLabel})`,
+      balanceLabel: `${typeLabel} Bucket After`,
+      balanceValue: log.runningBalances?.[bucket] ?? log[bucket],
     };
   }
 
@@ -90,7 +102,8 @@ const ExpenditureLogPage = () => {
   const [deletingId, setDeletingId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletedUndoItem, setDeletedUndoItem] = useState(null);
-  const [latestHolding, setLatestHolding] = useState({ bank: 0, cash: 0, prepaid: 0 });
+  const [latestHolding, setLatestHolding] = useState({ bank: 0, cash: 0, prepaid: 0, ewallet: 0 });
+  const [accountsById, setAccountsById] = useState({});
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [targetCategory, setTargetCategory] = useState(EXPENDITURE_CATEGORIES[0]?.name || 'Groceries');
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
@@ -243,13 +256,40 @@ const ExpenditureLogPage = () => {
   }, []);
 
   const loadLatestHolding = useCallback(() => {
-    getLatestExpenditure()
-      .then(data => {
-        if (data) {
+    Promise.all([
+      bankAccountService.listAccounts({ includeArchived: true }).catch(() => []),
+      getLatestExpenditure().catch(() => null),
+    ])
+      .then(([accounts, latestData]) => {
+        if (Array.isArray(accounts) && accounts.length > 0) {
+          const map = {};
+          let bankP = 0;
+          let cashP = 0;
+          let prepaidP = 0;
+          let ewalletP = 0;
+          for (const acc of accounts) {
+            map[String(acc._id)] = acc;
+            const p = Math.round(
+              Number(acc.currentBalanceInPiastres ?? Math.round((acc.currentBalance || 0) * 100))
+            );
+            if (acc.accountType === 'Bank') bankP += p;
+            else if (acc.accountType === 'Cash') cashP += p;
+            else if (acc.accountType === 'EWallet') ewalletP += p;
+            else prepaidP += p;
+          }
+          setAccountsById(map);
           setLatestHolding({
-            bank: data.runningBalances?.bank ?? data.bank ?? 0,
-            cash: data.runningBalances?.cash ?? data.cash ?? 0,
-            prepaid: data.runningBalances?.prepaid ?? data.prepaid ?? 0,
+            bank: bankP / 100,
+            cash: cashP / 100,
+            prepaid: prepaidP / 100,
+            ewallet: ewalletP / 100,
+          });
+        } else if (latestData) {
+          setLatestHolding({
+            bank: latestData.runningBalances?.bank ?? latestData.bank ?? 0,
+            cash: latestData.runningBalances?.cash ?? latestData.cash ?? 0,
+            prepaid: latestData.runningBalances?.prepaid ?? latestData.prepaid ?? 0,
+            ewallet: 0,
           });
         }
       })
@@ -379,29 +419,41 @@ const ExpenditureLogPage = () => {
           <div className="holdings-tile">
             <FaUniversity className="holdings-tile-icon" />
             <div className="holdings-tile-label">Bank</div>
-            <div className="holdings-tile-value fs-num">{formatCurrency(latestHolding.bank || 0)}</div>
+            <div className="holdings-tile-value fs-num fs-privacy-mask">{formatCurrency(latestHolding.bank || 0)}</div>
           </div>
 
           {/* Cash */}
           <div className="holdings-tile">
             <FaMoneyBillWave className="holdings-tile-icon" />
             <div className="holdings-tile-label">Cash</div>
-            <div className="holdings-tile-value fs-num">{formatCurrency(latestHolding.cash || 0)}</div>
+            <div className="holdings-tile-value fs-num fs-privacy-mask">{formatCurrency(latestHolding.cash || 0)}</div>
           </div>
 
           {/* Prepaid */}
           <div className="holdings-tile">
             <FaCreditCard className="holdings-tile-icon" />
             <div className="holdings-tile-label">Prepaid</div>
-            <div className="holdings-tile-value fs-num">{formatCurrency(latestHolding.prepaid || 0)}</div>
+            <div className="holdings-tile-value fs-num fs-privacy-mask">{formatCurrency(latestHolding.prepaid || 0)}</div>
+          </div>
+
+          {/* E-Wallet */}
+          <div className="holdings-tile">
+            <FaMobileAlt className="holdings-tile-icon" />
+            <div className="holdings-tile-label">E-Wallet</div>
+            <div className="holdings-tile-value fs-num fs-privacy-mask">{formatCurrency(latestHolding.ewallet || 0)}</div>
           </div>
 
           {/* Total Holding */}
           <div className="holdings-tile">
             <FaWallet className="holdings-tile-icon" />
             <div className="holdings-tile-label">Total Holding</div>
-            <div className="holdings-tile-value fs-num">
-              {formatCurrency((latestHolding.bank || 0) + (latestHolding.cash || 0) + (latestHolding.prepaid || 0))}
+            <div className="holdings-tile-value fs-num fs-privacy-mask">
+              {formatCurrency(
+                (latestHolding.bank || 0) +
+                (latestHolding.cash || 0) +
+                (latestHolding.prepaid || 0) +
+                (latestHolding.ewallet || 0)
+              )}
             </div>
           </div>
         </div>
@@ -643,7 +695,7 @@ const ExpenditureLogPage = () => {
             </div>
           ) : (
             processedExpenditures.map((log) => {
-              const accountInfo = getAccountInfo(log);
+              const accountInfo = getAccountInfo(log, accountsById);
               return (
                 <article
                   key={log._id}
