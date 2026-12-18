@@ -55,6 +55,7 @@ const TradeLogPage = React.lazy(() => import('./pages/trades/TradeLogPage'));
 const AddTradePage = React.lazy(() => import('./pages/trades/AddTradePage'));
 const EditTradePage = React.lazy(() => import('./pages/trades/EditTradePage'));
 const TradeSummaryPage = React.lazy(() => import('./pages/trades/TradeSummaryPage'));
+const StockTrendsPage = React.lazy(() => import('./pages/trades/StockTrendsPage'));
 
 // Mutual Funds
 const MutualFundLogPage = React.lazy(() => import('./pages/mutual-funds/MutualFundLogPage'));
@@ -194,6 +195,7 @@ function App() {
                 <Route path="/trades/add" element={<AddTradePage />} />
                 <Route path="/trades/edit/:id" element={<EditTradePage />} />
                 <Route path="/trade-summary" element={<TradeSummaryPage />} />
+                <Route path="/trades/trends" element={<StockTrendsPage />} />
                 <Route path="/mutual-funds" element={<MutualFundLogPage />} />
                 <Route path="/mutual-funds/new" element={<AddMutualFundPage />} />
                 <Route path="/mutual-funds/edit/:id" element={<EditMutualFundPage />} />

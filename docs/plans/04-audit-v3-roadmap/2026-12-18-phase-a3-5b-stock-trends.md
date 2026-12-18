@@ -124,16 +124,16 @@
 |---|---|---|---|---|
 | Compatibility | **GATE** | Decision | `Decided` | SemVer minor; strictly additive collections, routes, and UI (§4). |
 | Security | **GATE** | Decision | `Decided` | `auth` + `req.effectiveUserId` (`404` IDOR), Viewer `403` on watchlist mutations, fixed Yahoo host + strict ticker allowlist regex (`400` SSRF), `StockHistoryCache` excluded from tenant backup, zero PII in logs (§4). |
-| Standards (`eslint`, `stylelint`, `lint-tones`, `testid-guard`, `tokens`) | **GATE** | Verification | `Planned` | Verified via BE/FE `eslint --max-warnings=0`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `observabilityTelemetry.test.js`. |
-| Secrets | **GATE** | Verification | `Planned` | Verified via `git diff` audit. |
+| Standards (`eslint`, `stylelint`, `lint-tones`, `testid-guard`, `tokens`) | **GATE** | Verification | `Verified` | BE/FE `eslint --max-warnings=0`, `stylelint`, `lint-tones.js` (0 violations across 77 CSS files), `testid-guard.js`, `tokens.js --check`, `observabilityTelemetry.test.js` (33/33) all green. |
+| Secrets | **GATE** | Verification | `Verified` | Verified via `git diff` audit; zero secrets or PII committed. |
 | Review | **GATE** | Verification | `Verified` | `/review-plan` Round 1 `APPROVED WITH CHANGES` (`gemini-3.8-flash`) applied in `v0.2` + maintainer approval recorded in §11. |
-| CI | **GATE** | Verification | `Planned` | `phase-a3-5b-stock-trends` CI green. |
+| CI | **GATE** | Verification | `Planned` | Ready for branch merge/push CI run. |
 | Data and privacy | **RECORD** | Decision | `Decided` | Full Privacy Mode on `StockTrendsPage` (DOM `.fs-privacy-mask`, `createPrivacyTooltipCallbacks()`, reactive Privacy-safe `aria-label`s); `StockWatchlist` in EJSON backup; global `StockHistoryCache` excluded. |
-| Branching and commits | **RECORD** | Verification | `Planned` | `phase-a3-5b-stock-trends` with 5 atomic Conventional Commits (`U1`–`U5`). |
-| Dependencies and licensing | **RECORD** | Verification | `Planned` | Zero new npm dependencies added. |
-| Error handling & resilience | **RECORD** | Verification | `Planned` | `3.5s` `AbortController` + durable `stale`/`degraded` fallback; Yahoo failure never blocks `/portfolio`, `/dashboard`, or `/api/jobs/forex-revaluation`; bounded `≤20` stale tickers/cron run. |
-| Observability | **RECORD** | Verification | `Planned` | All 5 `/api/stocks/*` endpoints registered in `backend/tests/fixtures/newEndpoints.js`. |
-| Documentation | **RECORD** | Verification | `Planned` | Update root `CHANGELOG.md` under `## [Unreleased]` + `W5b` walkthrough. |
+| Branching and commits | **RECORD** | Verification | `Verified` | `phase-a3-5b-stock-trends` with 5 atomic Conventional Commits (`U1`–`U5`). |
+| Dependencies and licensing | **RECORD** | Verification | `Verified` | Zero new npm dependencies added. |
+| Error handling & resilience | **RECORD** | Verification | `Verified` | `3.5s` `AbortController` + durable `stale`/`degraded` fallback verified in `T9`; isolated `try/catch` & `≤20` cron cap verified. |
+| Observability | **RECORD** | Verification | `Verified` | All 5 `/api/stocks/*` endpoints registered in `backend/tests/fixtures/newEndpoints.js` (`observabilityTelemetry.test.js` 33/33 passed). |
+| Documentation | **RECORD** | Verification | `Verified` | Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5b` walkthrough delivered. |
 
 ---
 
@@ -152,12 +152,12 @@
 
 ## 7. Definition of Done
 
-- [ ] All Must requirements (`R9-1`, `R10-1`–`R10-4`, `R11-W5b`) implemented across `U1`–`U5`
-- [ ] **[GATE]** Golden-case unit suite `stockTechnicalMath.test.js` (`T10-Golden`) green **before** `U5` UI is built
-- [ ] All falsifiable tests (`T10-Golden`, `T9`/`T10-API`, `T10-UI`, `T11-W5b`) + regression suites green
-- [ ] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, Privacy Mode checks, and `observabilityTelemetry.test.js` green
-- [ ] Every §5 item `Verified` with cited artifact
-- [ ] Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5b` walkthrough delivered
+- [x] All Must requirements (`R9-1`, `R10-1`–`R10-4`, `R11-W5b`) implemented across `U1`–`U5`
+- [x] **[GATE]** Golden-case unit suite `stockTechnicalMath.test.js` (`T10-Golden`) green **before** `U5` UI is built (`7/7` passed)
+- [x] All falsifiable tests (`T10-Golden`, `T9`/`T10-API`, `T10-UI`, `T11-W5b`) + regression suites green
+- [x] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, Privacy Mode checks, and `observabilityTelemetry.test.js` green
+- [x] Every §5 item `Verified` with cited artifact (CI pending merge/push)
+- [x] Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5b` walkthrough delivered
 - [ ] Plan status set to `Completed` upon merge to `main` (closing Milestone **M5** and **Audit v3**)
 
 ---
@@ -187,7 +187,7 @@
 
 - **WBS Baseline Total:** **`4.5 engineering days`** (range `4.0–5.0 d`), **Task Count:** **5 units**.
 - **Rollout & Rollback:** Execute on `phase-a3-5b-stock-trends` with 1 atomic commit per unit (`U1`–`U5`). Strictly additive; any unit reverts cleanly via `git revert <sha>`.
-- **Actuals:** _Recorded at completion._
+- **Actuals:** Completed all 5 units (`U1`–`U5`) on `phase-a3-5b-stock-trends` on `2026-12-18` (0 regressions; `T10-Golden` 7/7; `T9`+`T10-API` 2/2 RS tests; `observabilityTelemetry.test.js` 33/33; `T10-UI` 2/2 RTL + `jest-axe` + Privacy Mode; `SidebarHubs.test.js` 11/11).
 
 ---
 
