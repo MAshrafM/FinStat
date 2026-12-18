@@ -13,8 +13,22 @@ const { invalidatePortfolioCache } = require('../utils/portfolioService');
 const {
   createCorporateActionSchema,
   queryCorporateActionSchema,
+  rightsGrantSchema,
+  rightsBuySchema,
+  rightsSellSchema,
+  rightsExerciseSchema,
+  rightsExpireSchema,
+  rightsPositionsQuerySchema,
   paramsSchema,
 } = require('../validationSchemas/corporateActionSchemas');
+const {
+  grantRights,
+  buyRights,
+  sellRights,
+  exerciseRights,
+  expireRights,
+  getRightsPositions,
+} = require('../services/rightsIssueService');
 
 // @route   GET /api/corporate-actions
 // @desc    List all corporate actions for current user
@@ -83,6 +97,102 @@ router.post(
     invalidatePortfolioCache(req.effectiveUserId);
 
     res.status(201).json(corporateAction);
+  })
+);
+
+// Phase 5a (W5a): EGX Subscription Rights routes (mounted BEFORE /:id to prevent Express param capture)
+router.get(
+  '/rights/positions',
+  auth,
+  validate({ query: rightsPositionsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const query = getValidated(req, 'query');
+    const positions = await getRightsPositions({
+      userId: req.effectiveUserId,
+      broker: query.broker,
+      underlyingStockCode: query.underlyingStockCode,
+    });
+    res.json({ data: positions });
+  })
+);
+
+router.post(
+  '/rights/grant',
+  auth,
+  validate({ body: rightsGrantSchema }),
+  idempotency,
+  asyncHandler(async (req, res) => {
+    const result = await grantRights({
+      userId: req.effectiveUserId,
+      data: getValidated(req, 'body'),
+      canModify: req.canModify,
+      completeIdempotency: res.locals.completeIdempotency,
+    });
+    res.status(201).json(result);
+  })
+);
+
+router.post(
+  '/rights/buy',
+  auth,
+  validate({ body: rightsBuySchema }),
+  idempotency,
+  asyncHandler(async (req, res) => {
+    const trade = await buyRights({
+      userId: req.effectiveUserId,
+      data: getValidated(req, 'body'),
+      canModify: req.canModify,
+      completeIdempotency: res.locals.completeIdempotency,
+    });
+    res.status(201).json(trade);
+  })
+);
+
+router.post(
+  '/rights/sell',
+  auth,
+  validate({ body: rightsSellSchema }),
+  idempotency,
+  asyncHandler(async (req, res) => {
+    const trade = await sellRights({
+      userId: req.effectiveUserId,
+      data: getValidated(req, 'body'),
+      canModify: req.canModify,
+      completeIdempotency: res.locals.completeIdempotency,
+    });
+    res.status(201).json(trade);
+  })
+);
+
+router.post(
+  '/rights/exercise',
+  auth,
+  validate({ body: rightsExerciseSchema }),
+  idempotency,
+  asyncHandler(async (req, res) => {
+    const trade = await exerciseRights({
+      userId: req.effectiveUserId,
+      data: getValidated(req, 'body'),
+      canModify: req.canModify,
+      completeIdempotency: res.locals.completeIdempotency,
+    });
+    res.status(201).json(trade);
+  })
+);
+
+router.post(
+  '/rights/expire',
+  auth,
+  validate({ body: rightsExpireSchema }),
+  idempotency,
+  asyncHandler(async (req, res) => {
+    const trade = await expireRights({
+      userId: req.effectiveUserId,
+      data: getValidated(req, 'body'),
+      canModify: req.canModify,
+      completeIdempotency: res.locals.completeIdempotency,
+    });
+    res.status(201).json(trade);
   })
 );
 

@@ -1,4 +1,10 @@
 // backend/utils/costBasisEngine.js
+const {
+  resolvePiastres,
+  applyReturnOfCapitalReduction,
+  consumeRightsLots,
+  summarizeRightsLots,
+} = require('./rightsAccountingEngine');
 
 /**
  * Calculates Cost of Goods Sold (COGS), Realized Gain, and Cost Basis for an array of trades.
@@ -129,9 +135,14 @@ function calculateRealizedGain(buyLots, sellTrade, method = 'average') {
  */
 function calculateCostBasis(trades = [], method = 'average') {
   const normalizedMethod = (method || 'average').toLowerCase();
-  const sortedTrades = [...trades].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const sortedTrades = [...trades].sort((a, b) => {
+    const diff = new Date(a.date) - new Date(b.date);
+    if (diff !== 0) return diff;
+    return String(a._id || '').localeCompare(String(b._id || ''));
+  });
 
   const activeLots = [];
+  const rightsLots = [];
   let totalSharesBought = 0;
   let totalBuyValue = 0;
   let totalSharesSold = 0;
@@ -140,6 +151,8 @@ function calculateCostBasis(trades = [], method = 'average') {
   let totalDividendValue = 0;
   let totalFees = 0;
   let totalCogs = 0;
+  let rightsRealizedPLInPiastres = 0;
+  let returnOfCapitalReductionInPiastres = 0;
 
   for (const trade of sortedTrades) {
     const type = trade.type;
@@ -203,6 +216,90 @@ function calculateCostBasis(trades = [], method = 'average') {
 
       const { cogs } = calculateRealizedGain(activeLots, trade, normalizedMethod);
       totalCogs += cogs;
+    } else if (type === 'RightsGrant') {
+      const units = Number(trade.rightsUnits || shares || 0);
+      if (units > 0) {
+        rightsLots.push({
+          _id: trade._id,
+          date: trade.date,
+          rightsTicker: trade.stockCode,
+          source: 'granted',
+          remainingRights: units,
+          remainingCostInPiastres: 0,
+        });
+      }
+    } else if (type === 'RightsBuy') {
+      const units = Number(trade.rightsUnits || shares || 0);
+      const costP = resolvePiastres(trade.totalValueInPiastres, totalValue);
+      if (units > 0) {
+        rightsLots.push({
+          _id: trade._id,
+          date: trade.date,
+          rightsTicker: trade.stockCode,
+          source: 'purchased',
+          remainingRights: units,
+          remainingCostInPiastres: Math.max(0, costP),
+        });
+      }
+    } else if (type === 'RightsSell') {
+      const units = Number(trade.rightsUnits || shares || 0);
+      const netProceedsP = Math.max(0, resolvePiastres(trade.totalValueInPiastres, totalValue));
+      const { grantedUnitsConsumed, purchasedUnitsConsumed, purchasedCostInPiastres } =
+        consumeRightsLots(rightsLots, units, trade.rightsSource || null);
+
+      const totalConsumed = grantedUnitsConsumed + purchasedUnitsConsumed;
+      if (totalConsumed <= 0) {
+        // Standalone granted-rights sale (without prior RightsGrant) defaults to Return of Capital
+        if (trade.rightsSource !== 'purchased') {
+          const { costBasisReductionInPiastres, excessRealizedGainInPiastres } =
+            applyReturnOfCapitalReduction(activeLots, netProceedsP);
+          returnOfCapitalReductionInPiastres += costBasisReductionInPiastres;
+          rightsRealizedPLInPiastres += excessRealizedGainInPiastres;
+        } else {
+          rightsRealizedPLInPiastres += netProceedsP;
+        }
+      } else {
+        const grantedProceedsP = Math.round((netProceedsP * grantedUnitsConsumed) / totalConsumed);
+        const purchasedProceedsP = netProceedsP - grantedProceedsP;
+
+        if (grantedProceedsP > 0) {
+          const { costBasisReductionInPiastres, excessRealizedGainInPiastres } =
+            applyReturnOfCapitalReduction(activeLots, grantedProceedsP);
+          returnOfCapitalReductionInPiastres += costBasisReductionInPiastres;
+          rightsRealizedPLInPiastres += excessRealizedGainInPiastres;
+        }
+        if (purchasedUnitsConsumed > 0) {
+          rightsRealizedPLInPiastres += purchasedProceedsP - purchasedCostInPiastres;
+        }
+      }
+    } else if (type === 'RightsExercise') {
+      const unitsToConsume = Number(trade.rightsUnits || shares || 0);
+      const { purchasedCostInPiastres } = consumeRightsLots(rightsLots, unitsToConsume, null);
+      const subscriptionTotalP = Math.max(0, resolvePiastres(trade.totalValueInPiastres, totalValue));
+      const combinedCostP = subscriptionTotalP + purchasedCostInPiastres;
+      const combinedCostEgp = combinedCostP / 100;
+
+      totalSharesBought += shares;
+      totalBuyValue += combinedCostEgp;
+
+      const lotPrice = shares > 0 ? combinedCostEgp / shares : price;
+      activeLots.push({
+        _id: trade._id,
+        date: trade.date,
+        shares,
+        remainingShares: shares,
+        price: lotPrice,
+        rawPrice: price,
+        totalValue: Number(combinedCostEgp.toFixed(2)),
+        isRightsExercise: true,
+      });
+    } else if (type === 'RightsExpire') {
+      const units = Number(trade.rightsUnits || shares || 0);
+      const { purchasedCostInPiastres } = consumeRightsLots(rightsLots, units, null);
+      // Granted expired rights -> 0 P&L; purchased expired rights -> realized capital loss
+      if (purchasedCostInPiastres > 0) {
+        rightsRealizedPLInPiastres -= purchasedCostInPiastres;
+      }
     }
   }
 
@@ -229,12 +326,21 @@ function calculateCostBasis(trades = [], method = 'average') {
     0
   );
 
-  const tradingPL = totalSellValue - totalCogs;
+  const rightsRealizedPL = rightsRealizedPLInPiastres / 100;
+  const tradingPL = totalSellValue - totalCogs + rightsRealizedPL;
   const totalRealizedReturn = tradingPL + totalDividendValue;
 
   const netBreakEvenPrice = currentShares > 0
     ? (totalBuyValue - (totalSellValue + totalDividendValue)) / currentShares
     : 0;
+
+  const rightsSummary = {
+    ...summarizeRightsLots(rightsLots),
+    returnOfCapitalReductionInPiastres,
+    returnOfCapitalReduction: Number((returnOfCapitalReductionInPiastres / 100).toFixed(2)),
+    rightsRealizedPLInPiastres,
+    rightsRealizedPL: Number(rightsRealizedPL.toFixed(2)),
+  };
 
   return {
     method: normalizedMethod,
@@ -254,6 +360,7 @@ function calculateCostBasis(trades = [], method = 'average') {
     remainingCostBasis: Number(remainingCostBasis.toFixed(2)),
     netBreakEvenPrice: Number(netBreakEvenPrice.toFixed(4)),
     costBasisLots: activeLots.map(cloneLot),
+    rightsSummary,
   };
 }
 

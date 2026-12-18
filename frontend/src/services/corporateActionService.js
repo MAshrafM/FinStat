@@ -40,3 +40,29 @@ export const deleteCorporateAction = (id, options = {}) => {
 export const executeCorporateActionWizard = (data, options = {}) => {
   return apiClient.post(`${BASE_API_URL}/trades/corporate-action/wizard`, data, options);
 };
+
+/**
+ * Phase 5a (W5a): EGX Subscription Rights API helpers
+ */
+export const getRightsPositions = (params = {}, options = {}) => {
+  const queryParams = new URLSearchParams();
+  if (params.broker) queryParams.append('broker', params.broker);
+  if (params.underlyingStockCode) queryParams.append('underlyingStockCode', params.underlyingStockCode);
+  const qs = queryParams.toString();
+  return apiClient.get(qs ? `${API_URL}/rights/positions?${qs}` : `${API_URL}/rights/positions`, options);
+};
+
+export const grantRights = (data, options = {}) =>
+  apiClient.post(`${API_URL}/rights/grant`, data, options);
+
+export const buyRights = (data, options = {}) =>
+  apiClient.post(`${API_URL}/rights/buy`, data, options);
+
+export const sellRights = (data, options = {}) =>
+  apiClient.post(`${API_URL}/rights/sell`, data, options);
+
+export const exerciseRights = (data, options = {}) =>
+  apiClient.post(`${API_URL}/rights/exercise`, data, options);
+
+export const expireRights = (data, options = {}) =>
+  apiClient.post(`${API_URL}/rights/expire`, data, options);

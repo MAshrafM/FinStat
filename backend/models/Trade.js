@@ -23,12 +23,36 @@ const TradeSchema = new mongoose.Schema({
   stockCode: {
     type: String,
     // Not required for cash transactions like TopUp/Withdraw
-    required: function () { return ['Buy', 'Sell', 'Dividend', 'Split'].includes(this.type); },
+    required: function () {
+      return [
+        'Buy',
+        'Sell',
+        'Dividend',
+        'Split',
+        'RightsGrant',
+        'RightsBuy',
+        'RightsSell',
+        'RightsExercise',
+        'RightsExpire',
+      ].includes(this.type);
+    },
   },
   type: {
     type: String,
     required: true,
-    enum: ['Buy', 'Sell', 'TopUp', 'Dividend', 'Withdraw', 'Split'],
+    enum: [
+      'Buy',
+      'Sell',
+      'TopUp',
+      'Dividend',
+      'Withdraw',
+      'Split',
+      'RightsGrant',
+      'RightsBuy',
+      'RightsSell',
+      'RightsExercise',
+      'RightsExpire',
+    ],
   },
   splitRatio: {
     type: Number,
@@ -74,6 +98,35 @@ const TradeSchema = new mongoose.Schema({
     ref: 'Expenditure',
     default: null,
     index: true,
+  },
+  // Phase 5a (W5a / ADR-05): Optional EGX Subscription Rights fields
+  underlyingStockCode: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    default: null,
+  },
+  rightsSource: {
+    type: String,
+    enum: ['granted', 'purchased', null],
+    default: null,
+  },
+  rightsUnits: {
+    type: Number,
+    default: null,
+  },
+  subscriptionPrice: {
+    type: Number,
+    default: null,
+  },
+  subscriptionPriceInPiastres: {
+    type: Number,
+    default: null,
+  },
+  linkedRightsActionId: {
+    type: Schema.Types.ObjectId,
+    ref: 'CorporateAction',
+    default: null,
   },
 }, {
   timestamps: true,

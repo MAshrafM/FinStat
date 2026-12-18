@@ -6,6 +6,7 @@ import { useData } from '../../context/DataContext';
 import { executeCorporateActionWizard } from '../../services/corporateActionService';
 import { useToast } from '../../context/ToastContext';
 import { formatCurrency } from '../../utils/formatters';
+import RightsIssuePanel from './RightsIssuePanel';
 import './CorporateActionWizard.css';
 
 const CorporateActionWizard = () => {
@@ -13,6 +14,7 @@ const CorporateActionWizard = () => {
   const { addToast } = useToast();
   const { openPosData, isLoading } = useData();
 
+  const [wizardMode, setWizardMode] = useState('split_bonus'); // 'split_bonus' | 'rights'
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
 
@@ -138,6 +140,29 @@ const CorporateActionWizard = () => {
       </div>
 
       <div className="wizard-card">
+        <div className="fs-rights-tabs" role="group" aria-label="Corporate action category">
+          <button
+            type="button"
+            className={`fs-btn ${wizardMode === 'split_bonus' ? 'fs-btn-primary' : 'fs-btn-secondary'}`}
+            aria-pressed={wizardMode === 'split_bonus'}
+            onClick={() => setWizardMode('split_bonus')}
+          >
+            Splits &amp; Bonuses
+          </button>
+          <button
+            type="button"
+            className={`fs-btn ${wizardMode === 'rights' ? 'fs-btn-primary' : 'fs-btn-secondary'}`}
+            aria-pressed={wizardMode === 'rights'}
+            onClick={() => setWizardMode('rights')}
+          >
+            Subscription Rights (EGX)
+          </button>
+        </div>
+
+        {wizardMode === 'rights' ? (
+          <RightsIssuePanel availablePositions={availablePositions} />
+        ) : (
+          <>
         {/* Step Indicator */}
         <div className="wizard-steps">
           <div className={`step-item ${step >= 1 ? 'active' : ''} ${step > 1 ? 'completed' : ''}`}>
@@ -386,6 +411,8 @@ const CorporateActionWizard = () => {
               </button>
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

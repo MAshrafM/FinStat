@@ -25,6 +25,12 @@ const NEW_ENDPOINTS = [
   { method: 'POST', path: '/api/analytics/fire-simulate', phase: 'W4' },
   { method: 'GET', path: '/api/analytics/income-mix', phase: 'W4' },
   { method: 'GET', path: '/api/analytics/anomalies', phase: 'W4' },
+  { method: 'GET', path: '/api/corporate-actions/rights/positions', phase: 'W5a' },
+  { method: 'POST', path: '/api/corporate-actions/rights/grant', phase: 'W5a' },
+  { method: 'POST', path: '/api/corporate-actions/rights/buy', phase: 'W5a' },
+  { method: 'POST', path: '/api/corporate-actions/rights/sell', phase: 'W5a' },
+  { method: 'POST', path: '/api/corporate-actions/rights/exercise', phase: 'W5a' },
+  { method: 'POST', path: '/api/corporate-actions/rights/expire', phase: 'W5a' },
 ];
 
 module.exports = { NEW_ENDPOINTS };

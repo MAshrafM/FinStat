@@ -17,6 +17,16 @@ import { Loading } from '../../components/ui';
 import '../../components/Table.css';
 import './Trades.css';
 
+const TRADE_TYPE_LABELS = {
+  RightsGrant: 'Rights Grant',
+  RightsBuy: 'Rights Buy',
+  RightsSell: 'Rights Sell',
+  RightsExercise: 'Rights Exercise',
+  RightsExpire: 'Rights Expire',
+};
+
+const formatTradeTypeLabel = (type) => TRADE_TYPE_LABELS[type] || type;
+
 const TradeLogPage = () => {
   const { showToast } = useToast();
   const [trades, setTrades] = useState([]);
@@ -236,7 +246,7 @@ const TradeLogPage = () => {
                     </div>
                     <div className="trade-card-header-right">
                       <span className={`trade-type-badge trade-type-${tradeType.toLowerCase()}`}>
-                        {tradeType}
+                        {formatTradeTypeLabel(tradeType)}
                       </span>
                       <span className="trade-card-total fs-num">{formatCurrency(trade.totalValue || 0)}</span>
                     </div>

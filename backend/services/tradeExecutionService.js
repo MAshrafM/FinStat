@@ -100,16 +100,17 @@ const getPortfolioSummary = async ({ userId }) => {
 
   const adjustedTrades = applyCorporateActions(rawTrades, corporateActions);
 
-  // Group by broker, stockCode, iteration
+  // Group by broker, canonical underlying stockCode (combining rights events with underlying), iteration
   const groupMap = new Map();
   for (const t of adjustedTrades) {
-    if (!t.stockCode) continue;
+    const groupSymbol = t.underlyingStockCode || t.stockCode;
+    if (!groupSymbol) continue;
     const iter = t.iteration !== undefined && t.iteration !== null ? t.iteration : 0;
-    const key = `${t.broker}_${t.stockCode}_${iter}`;
+    const key = `${t.broker}_${groupSymbol}_${iter}`;
     if (!groupMap.has(key)) {
       groupMap.set(key, {
         broker: t.broker,
-        stockCode: t.stockCode,
+        stockCode: groupSymbol,
         iteration: iter,
         trades: [],
       });
