@@ -24,6 +24,9 @@ jest.mock('../../../models/Currency', () => ({
 jest.mock('../../../models/ForexRateHistory', () => ({
   find: jest.fn(),
 }));
+jest.mock('../../../services/benchmarkService', () => ({
+  getGold24kBenchmarkBarsSafe: jest.fn().mockResolvedValue([]),
+}));
 
 const portfolioService = require('../../../utils/portfolioService');
 const marketPriceService = require('../../../utils/marketPriceService');
@@ -31,6 +34,7 @@ const forexRevaluation = require('../../../utils/forexRevaluation');
 const netWorthService = require('../../../services/netWorthService');
 const Currency = require('../../../models/Currency');
 const ForexRateHistory = require('../../../models/ForexRateHistory');
+const benchmarkService = require('../../../services/benchmarkService');
 const { calculatePurchasingPower } = require('../../../services/fxService');
 
 const mockHistoryFind = (docs) => {
@@ -54,6 +58,7 @@ const mockCurrencyFind = (docs) => {
 describe('Phase A2-6b [AUD2-QA-004]: fxService Unit Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    benchmarkService.getGold24kBenchmarkBarsSafe.mockResolvedValue([]);
   });
 
   test('computes canonical purchasing power in 24K gold & USD and normalizes "US Dollar" holdings to USD', async () => {
@@ -187,5 +192,42 @@ describe('Phase A2-6b [AUD2-QA-004]: fxService Unit Tests', () => {
     expect(res.currencyHoldings).toHaveLength(2);
     expect(res.currencyHoldings[0].currentValueUsd).toBe(100);
     expect(res.currencyHoldings[1].unrealizedGainLossPercentage).toBe(0);
+  });
+
+  test('prefers COMEX-derived BenchmarkHistory GOLD_24K_EGP bars (exact & nearest-prior) over synthetic USD ratio', async () => {
+    netWorthService.computeCanonicalNetWorth.mockResolvedValue({
+      totalLiquidAssets: 100000,
+      investedMarketValue: 300000,
+      brokerCash: 0,
+      netWorth: 400000,
+    });
+    netWorthService.isCanonicalNetWorthEnabled.mockReturnValue(true);
+    marketPriceService.getGoldPrices.mockResolvedValue({
+      data: { '24': 5000 },
+      isStale: false,
+      source: 'live-gold',
+    });
+    forexRevaluation.fetchLatestRates.mockResolvedValue({
+      rates: { USD: 50 },
+      isStale: false,
+      rateSource: 'CIB',
+    });
+    benchmarkService.getGold24kBenchmarkBarsSafe.mockResolvedValue([
+      { date: '2026-06-01', close: 4200.5 },
+      { date: '2026-06-03', close: 4300.25 },
+    ]);
+    mockHistoryFind([
+      { date: new Date('2026-06-03T00:00:00.000Z'), rates: { USD: 50 } },
+      { date: new Date('2026-06-02T00:00:00.000Z'), rates: { USD: 49.5 } },
+    ]);
+    mockCurrencyFind([]);
+
+    const res = await calculatePurchasingPower('user-4');
+
+    expect(res.timeline).toHaveLength(2);
+    // 2026-06-02 carries forward nearest prior bar (2026-06-01 -> 4200.5)
+    expect(res.timeline[0].goldPrice24k).toBe(4200.5);
+    // 2026-06-03 uses exact bar match (4300.25)
+    expect(res.timeline[1].goldPrice24k).toBe(4300.25);
   });
 });
