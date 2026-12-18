@@ -32,6 +32,7 @@ const COLLECTIONS_TO_EXPORT = [
   'corporateactions',
   'rebalancingtargets',
   'debtpayoffplans',
+  'stockwatchlists',
 ];
 
 // Security-critical collections that must NEVER be exported or imported
