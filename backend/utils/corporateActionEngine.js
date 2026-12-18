@@ -19,6 +19,12 @@ function cloneTrade(trade) {
     feesInPiastres: Number(obj.feesInPiastres || 0),
     totalValueInPiastres: Number(obj.totalValueInPiastres || 0),
     iteration: obj.iteration,
+    underlyingStockCode: obj.underlyingStockCode || null,
+    rightsSource: obj.rightsSource || null,
+    rightsUnits: obj.rightsUnits !== undefined && obj.rightsUnits !== null ? Number(obj.rightsUnits) : null,
+    subscriptionPrice: obj.subscriptionPrice !== undefined && obj.subscriptionPrice !== null ? Number(obj.subscriptionPrice) : null,
+    subscriptionPriceInPiastres: obj.subscriptionPriceInPiastres !== undefined && obj.subscriptionPriceInPiastres !== null ? Number(obj.subscriptionPriceInPiastres) : null,
+    linkedRightsActionId: obj.linkedRightsActionId || null,
   };
 }
 
@@ -72,7 +78,8 @@ function applyCorporateActions(trades = [], corporateActions = []) {
     const actionStock = (action.stockCode || '').toUpperCase().trim();
     const actionBroker = action.broker;
     const actionEffectiveDate = new Date(action.effectiveDate);
-    const type = action.type; // 'split' or 'bonus'
+    const type = action.type; // 'split', 'bonus', or 'rights_issue'
+    if (type !== 'split' && type !== 'bonus') continue;
     const ratio = Number(action.ratio || 1);
 
     if (ratio <= 0) continue;
@@ -106,7 +113,7 @@ function applyCorporateActions(trades = [], corporateActions = []) {
         tradeStock === actionStock &&
         tradeBroker === actionBroker &&
         tradeDate < actionEffectiveDate &&
-        ['Buy', 'Sell', 'Dividend'].includes(trade.type)
+        ['Buy', 'Sell', 'Dividend', 'RightsExercise'].includes(trade.type)
       ) {
         if (type === 'split') {
           // In a 2:1 split (ratio = 2), shares are multiplied by 2, price is divided by 2

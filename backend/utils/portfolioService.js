@@ -145,11 +145,12 @@ async function computeAllHoldings(effectiveUserId, { forceRefresh = false, costB
 
   const stockGroupMap = new Map();
   for (const t of adjustedTrades) {
-    if (!t.stockCode) continue;
+    const groupSymbol = t.underlyingStockCode || t.stockCode;
+    if (!groupSymbol) continue;
     const iter = t.iteration !== undefined && t.iteration !== null ? t.iteration : 0;
-    const key = `${t.broker}_${t.stockCode}_${iter}`;
+    const key = `${t.broker}_${groupSymbol}_${iter}`;
     if (!stockGroupMap.has(key)) {
-      stockGroupMap.set(key, { broker: t.broker, stockCode: t.stockCode, iteration: iter, trades: [] });
+      stockGroupMap.set(key, { broker: t.broker, stockCode: groupSymbol, iteration: iter, trades: [] });
     }
     stockGroupMap.get(key).trades.push(t);
   }
@@ -792,9 +793,10 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
 
   const stockGroupMap = new Map();
   for (const t of adjustedTrades) {
-    if (!t.stockCode) continue;
+    const groupSymbol = t.underlyingStockCode || t.stockCode;
+    if (!groupSymbol) continue;
     const iter = t.iteration !== undefined && t.iteration !== null ? t.iteration : 0;
-    const key = `${t.broker}_${t.stockCode}_${iter}`;
+    const key = `${t.broker}_${groupSymbol}_${iter}`;
     if (!stockGroupMap.has(key)) {
       stockGroupMap.set(key, []);
     }
@@ -804,8 +806,12 @@ async function getRealizedPnL(effectiveUserId, { costBasisMethod: methodOverride
   let stockRealizedPnL = 0;
   for (const groupTrades of stockGroupMap.values()) {
     const costResult = calculateCostBasis(groupTrades, costBasisMethod);
-    // AUD2-FUNC-017: Include dividend income even when zero shares have been sold
-    if (costResult.totalSharesSold > 0 || costResult.totalDividendValue > 0) {
+    // AUD2-FUNC-017 & W5a: Include dividend income and rights realized P&L even when zero shares have been sold
+    if (
+      costResult.totalSharesSold > 0 ||
+      costResult.totalDividendValue > 0 ||
+      (costResult.rightsSummary && costResult.rightsSummary.rightsRealizedPL !== 0)
+    ) {
       stockRealizedPnL += costResult.totalRealizedReturn;
     }
   }
@@ -933,9 +939,9 @@ async function getNetBrokerCash(effectiveUserId) {
     } else if (t.type === 'Withdraw') {
       b.hasTopUp = true;
       b.withdraws += val;
-    } else if (t.type === 'Buy') {
+    } else if (t.type === 'Buy' || t.type === 'RightsBuy' || t.type === 'RightsExercise') {
       b.buys += val;
-    } else if (t.type === 'Sell') {
+    } else if (t.type === 'Sell' || t.type === 'RightsSell') {
       b.sells += val;
     } else if (t.type === 'Dividend') {
       b.dividends += val;

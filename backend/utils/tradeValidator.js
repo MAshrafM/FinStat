@@ -52,7 +52,7 @@ async function validateAvailableShares(userId, broker, stockCode, requestedSellS
     if (excludeTradeId && t._id && t._id.toString() === excludeTradeId.toString()) {
       continue; // Exclude the trade currently being edited
     }
-    if (t.type === 'Buy') {
+    if (t.type === 'Buy' || t.type === 'RightsExercise') {
       totalBought += Number(t.shares || 0);
     } else if (t.type === 'Dividend' && Number(t.shares || 0) > 0) {
       totalBought += Number(t.shares || 0);
