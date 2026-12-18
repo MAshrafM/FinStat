@@ -19,6 +19,12 @@ const NEW_ENDPOINTS = [
   { method: 'PUT', path: '/api/bank-accounts/507f1f77bcf86cd799439011', phase: 'W3a' },
   { method: 'DELETE', path: '/api/bank-accounts/507f1f77bcf86cd799439011', phase: 'W3a' },
   { method: 'PUT', path: '/api/admin/users/507f1f77bcf86cd799439011/feature-flags', phase: 'W3a' },
+  { method: 'GET', path: '/api/analytics/net-worth-breakdown', phase: 'W4' },
+  { method: 'GET', path: '/api/analytics/comparisons', phase: 'W4' },
+  { method: 'GET', path: '/api/analytics/benchmarks', phase: 'W4' },
+  { method: 'POST', path: '/api/analytics/fire-simulate', phase: 'W4' },
+  { method: 'GET', path: '/api/analytics/income-mix', phase: 'W4' },
+  { method: 'GET', path: '/api/analytics/anomalies', phase: 'W4' },
 ];
 
 module.exports = { NEW_ENDPOINTS };

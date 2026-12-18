@@ -55,6 +55,24 @@ const NetWorthSnapshotSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // Phase 4 (R7-1): Optional 8-bucket granular asset allocation in integer piastres.
+    // Intentionally undefined on pre-Phase-4 snapshots so allocationMode cleanly resolves to 'coarse_3'.
+    allocationInPiastres: {
+      type: new mongoose.Schema(
+        {
+          equities: { type: Number, required: true },
+          mutualFunds: { type: Number, required: true },
+          certificates: { type: Number, required: true },
+          gold: { type: Number, required: true },
+          realEstate: { type: Number, required: true },
+          forex: { type: Number, required: true },
+          liquidCash: { type: Number, required: true },
+          receivables: { type: Number, required: true },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true }
 );

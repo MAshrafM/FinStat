@@ -68,6 +68,7 @@ const AddGoldPage = React.lazy(() => import('./pages/gold/AddGoldPage'));
 const EditGoldPage = React.lazy(() => import('./pages/gold/EditGoldPage'));
 const GoldSummaryPage = React.lazy(() => import('./pages/gold/GoldSummaryPage'));
 const PurchasingPowerChart = React.lazy(() => import('./pages/analytics/PurchasingPowerChart'));
+const FinancialAnalyticsPage = React.lazy(() => import('./pages/analytics/FinancialAnalyticsPage'));
 
 // Certificates
 const CertificateLogPage = React.lazy(() => import('./pages/certificates/CertificateLogPage'));
@@ -202,6 +203,7 @@ function App() {
                 <Route path="/gold-wallet/edit/:id" element={<EditGoldPage />} />
                 <Route path="/gold-wallet/summary" element={<GoldSummaryPage />} />
                 <Route path="/analytics/purchasing-power" element={<PurchasingPowerChart />} />
+                <Route path="/analytics/financial" element={<FinancialAnalyticsPage />} />
                 <Route path="/certificates" element={<CertificateLogPage />} />
                 <Route path="/certificates/:id" element={<CertificateDetailPage />} />
                 <Route path="/certificates/new" element={<AddCertificatePage />} />

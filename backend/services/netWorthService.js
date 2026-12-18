@@ -188,6 +188,16 @@ async function computeCanonicalNetWorth(
       liquidCash: fromPiastres(Math.max(0, totalLiquidAssetsInPiastres)),
       receivables: fromPiastres(lendingReceivablesInPiastres),
     },
+    allocationInPiastres: {
+      equities: allocationPiastres.equities,
+      mutualFunds: allocationPiastres.mutualFunds,
+      certificates: allocationPiastres.certificates,
+      gold: allocationPiastres.gold,
+      realEstate: allocationPiastres.realEstate,
+      forex: allocationPiastres.forex,
+      liquidCash: totalLiquidAssetsInPiastres,
+      receivables: lendingReceivablesInPiastres,
+    },
   };
 }
 

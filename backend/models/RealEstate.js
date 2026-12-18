@@ -19,6 +19,10 @@ const RealEstateSchema = new mongoose.Schema({
     enum: ['Residential', 'Commercial', 'Land', 'Villa', 'Other'],
     default: 'Residential',
   },
+  isPrimaryResidence: {
+    type: Boolean,
+    default: false,
+  },
   area: {
     type: Number, // Area in square meters (m²)
     default: 0,
