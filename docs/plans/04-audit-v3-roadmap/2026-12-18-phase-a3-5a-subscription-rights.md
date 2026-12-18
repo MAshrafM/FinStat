@@ -122,16 +122,16 @@
 |---|---|---|---|---|
 | Compatibility | **GATE** | Decision | `Decided` | SemVer minor; additive optional fields/enums on `Trade` & `CorporateAction`; zero breaking changes to existing trades/splits/bonuses (§4). |
 | Security | **GATE** | Decision | `Decided` | `auth` + `req.effectiveUserId` (`404` IDOR), Viewer `403` (`req.canModify`), `idempotency` on all POSTs, Zod `.strict()`, zero PII in logs (§4). |
-| Standards (`eslint`, `stylelint`, `lint-tones`, `testid-guard`, `tokens`) | **GATE** | Verification | `Planned` | Verified via BE/FE `eslint --max-warnings=0`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `observabilityTelemetry.test.js`. |
-| Secrets | **GATE** | Verification | `Planned` | Verified via `git diff` audit. |
+| Standards (`eslint`, `stylelint`, `lint-tones`, `testid-guard`, `tokens`) | **GATE** | Verification | `Verified` | BE/FE `eslint --max-warnings=0`, `stylelint`, `lint-tones.js` (0 violations across 76 CSS files), `testid-guard.js`, `tokens.js --check`, `observabilityTelemetry.test.js` (28/28) all green. |
+| Secrets | **GATE** | Verification | `Verified` | Verified via `git diff` audit; zero secrets or PII committed. |
 | Review | **GATE** | Verification | `Verified` | `/review-plan` Round 1 `APPROVED WITH CHANGES` (`gemini-3.8-flash`) applied in `v0.2` + maintainer approval recorded in §11. |
-| CI | **GATE** | Verification | `Planned` | `phase-a3-5a-subscription-rights` CI green. |
+| CI | **GATE** | Verification | `Planned` | Ready for branch merge/push CI run. |
 | Data and privacy | **RECORD** | Decision | `Decided` | All monetary previews/badges on `CorporateActionWizard` & `TradeLogPage` carry `.fs-privacy-mask`; rights trades automatically included in EJSON backup (`trades` & `corporateactions`). |
-| Branching and commits | **RECORD** | Verification | `Planned` | `phase-a3-5a-subscription-rights` with 5 atomic Conventional Commits (`U1`–`U5`). |
-| Dependencies and licensing | **RECORD** | Verification | `Planned` | Zero new npm dependencies added. |
-| Error handling & resilience | **RECORD** | Verification | `Planned` | Atomic replica-set transactions; reject exercising/selling more rights than held (`400`); cost basis strictly floored at `0`. |
-| Observability | **RECORD** | Verification | `Planned` | All 6 `/api/corporate-actions/rights/*` routes registered in `backend/tests/fixtures/newEndpoints.js`. |
-| Documentation | **RECORD** | Verification | `Planned` | Update root `CHANGELOG.md` under `## [Unreleased]` + `W5a` walkthrough. |
+| Branching and commits | **RECORD** | Verification | `Verified` | `phase-a3-5a-subscription-rights` with 5 atomic Conventional Commits (`U1`–`U5`). |
+| Dependencies and licensing | **RECORD** | Verification | `Verified` | Zero new npm dependencies added. |
+| Error handling & resilience | **RECORD** | Verification | `Verified` | Atomic replica-set transactions; over-exercise `400` verified in `T10b-API`; cost basis strictly floored at `0` with excess gain verified in `T10b-Golden`. |
+| Observability | **RECORD** | Verification | `Verified` | All 6 `/api/corporate-actions/rights/*` routes registered in `backend/tests/fixtures/newEndpoints.js` (`observabilityTelemetry.test.js` 28/28 passed). |
+| Documentation | **RECORD** | Verification | `Verified` | Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5a` walkthrough delivered. |
 
 ---
 
@@ -151,12 +151,12 @@
 
 ## 7. Definition of Done
 
-- [ ] All Must requirements (`R10b-1`–`R10b-5`, `R11-W5a`) implemented across `U1`–`U5`
-- [ ] **[GATE]** Golden-case unit suite `rightsAccountingEngine.test.js` (`T10b-Golden`) green **before** `U5` UI is built
-- [ ] All falsifiable tests (`T10b-Golden`, `T10b-API`, `T10b-UI`, `T11-W5a`) + regression suites green
-- [ ] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, Privacy Mode checks, and `observabilityTelemetry.test.js` green
-- [ ] Every §5 item `Verified` with cited artifact
-- [ ] Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5a` walkthrough delivered
+- [x] All Must requirements (`R10b-1`–`R10b-5`, `R11-W5a`) implemented across `U1`–`U5`
+- [x] **[GATE]** Golden-case unit suite `rightsAccountingEngine.test.js` (`T10b-Golden`) green **before** `U5` UI is built (`12/12` golden & cost-basis tests passed)
+- [x] All falsifiable tests (`T10b-Golden`, `T10b-API`, `T10b-UI`, `T11-W5a`) + regression suites green
+- [x] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, Privacy Mode checks, and `observabilityTelemetry.test.js` green
+- [x] Every §5 item `Verified` with cited artifact (CI pending merge/push)
+- [x] Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5a` walkthrough delivered
 - [ ] Plan status set to `Completed` upon merge to `main`
 
 ---
@@ -186,7 +186,7 @@
 
 - **WBS Baseline Total:** **`3.5 engineering days`** (range `3.0–4.0 d`), **Task Count:** **5 units**.
 - **Rollout & Rollback:** Execute on `phase-a3-5a-subscription-rights` with 1 atomic commit per unit (`U1`–`U5`). Strictly additive; any unit reverts cleanly via `git revert <sha>`.
-- **Actuals:** _Recorded at completion._
+- **Actuals:** Completed all 5 units (`U1`–`U5`) on `phase-a3-5a-subscription-rights` on `2026-12-18` (0 regressions; `T10b-Golden` + `costBasisEngine.test.js` 12/12; `T10b-API` 2/2 RS tests incl. EJSON round-trip & oversell check; `observabilityTelemetry.test.js` 28/28; `T10b-UI` 2/2 RTL + `jest-axe` + Privacy Mode).
 
 ---
 

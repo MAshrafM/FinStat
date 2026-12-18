@@ -1,0 +1,117 @@
+/* frontend/src/pages/trades/RightsIssuePanel.css */
+/* Dark Graphite design system: [data-fs-theme] prefix, canonical tokens.json vars only */
+
+[data-fs-theme] .fs-rights-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+[data-fs-theme] .fs-rights-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+[data-fs-theme] .fs-rights-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.875rem;
+}
+
+[data-fs-theme] .fs-rights-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+[data-fs-theme] .fs-rights-field label {
+  font-size: 0.75rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-rights-field input,
+[data-fs-theme] .fs-rights-field select {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-sm);
+  color: var(--fs-text);
+  font-family: var(--fs-font-mono);
+  padding: 0.5rem 0.625rem;
+  font-size: 0.875rem;
+  min-height: 40px;
+}
+
+[data-fs-theme] .fs-rights-preview {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-rights-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+[data-fs-theme] .fs-rights-stat-label {
+  font-size: 0.75rem;
+  color: var(--fs-text-3);
+  text-transform: uppercase;
+}
+
+[data-fs-theme] .fs-rights-stat-val {
+  font-family: var(--fs-font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-rights-note {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-md);
+  padding: 0.75rem 1rem;
+  font-size: 0.8125rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-rights-positions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+[data-fs-theme] .fs-rights-positions-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-rights-pos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-rights-pos-card {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  padding: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+}
+
+[data-fs-theme] .fs-rights-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
