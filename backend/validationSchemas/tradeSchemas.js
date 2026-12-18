@@ -1,8 +1,30 @@
 const { z } = require('zod');
 const { paramsIdSchema, paginationQuerySchema, dateStringSchema, sanitizeQueryParam } = require('./commonSchemas');
 
-const ALLOWED_TRADE_TYPES = ['Buy', 'Sell', 'TopUp', 'Dividend', 'Withdraw', 'Split'];
-const STOCK_CODE_REQUIRED_TYPES = ['Buy', 'Sell', 'Dividend', 'Split'];
+const ALLOWED_TRADE_TYPES = [
+  'Buy',
+  'Sell',
+  'TopUp',
+  'Dividend',
+  'Withdraw',
+  'Split',
+  'RightsGrant',
+  'RightsBuy',
+  'RightsSell',
+  'RightsExercise',
+  'RightsExpire',
+];
+const STOCK_CODE_REQUIRED_TYPES = [
+  'Buy',
+  'Sell',
+  'Dividend',
+  'Split',
+  'RightsGrant',
+  'RightsBuy',
+  'RightsSell',
+  'RightsExercise',
+  'RightsExpire',
+];
 
 /**
  * Trade creation schema with cross-field refinement ensuring stockCode exists for equity trades.
@@ -38,6 +60,13 @@ const createSchema = z.object({
   ),
   sourceAccount: z.enum(['Bank', 'Cash']).optional(),
   destinationAccount: z.enum(['Bank', 'Cash', 'Prepaid']).optional(),
+  underlyingStockCode: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.string().trim().min(1).toUpperCase().optional()
+  ),
+  rightsSource: z.enum(['granted', 'purchased']).optional(),
+  rightsUnits: z.coerce.number().positive().optional(),
+  subscriptionPrice: z.coerce.number().min(0).optional(),
 })
   .strict()
   .refine(
@@ -88,6 +117,13 @@ const updateSchema = z.object({
   ),
   sourceAccount: z.enum(['Bank', 'Cash']).optional(),
   destinationAccount: z.enum(['Bank', 'Cash', 'Prepaid']).optional(),
+  underlyingStockCode: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.string().trim().min(1).toUpperCase().optional()
+  ),
+  rightsSource: z.enum(['granted', 'purchased']).optional(),
+  rightsUnits: z.coerce.number().positive().optional(),
+  subscriptionPrice: z.coerce.number().min(0).optional(),
 }).strict();
 
 const paramsSchema = paramsIdSchema;

@@ -24,7 +24,7 @@ const CorporateActionSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['split', 'bonus'],
+    enum: ['split', 'bonus', 'rights_issue'],
   },
   ratio: {
     type: Number,
@@ -44,6 +44,25 @@ const CorporateActionSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
     index: true,
+  },
+  // Phase 5a (W5a / ADR-05): Optional EGX Subscription Rights metadata
+  rightsTicker: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    default: null,
+  },
+  subscriptionPrice: {
+    type: Number,
+    default: null,
+  },
+  subscriptionPriceInPiastres: {
+    type: Number,
+    default: null,
+  },
+  expiryDate: {
+    type: Date,
+    default: null,
   },
 }, {
   timestamps: true,
