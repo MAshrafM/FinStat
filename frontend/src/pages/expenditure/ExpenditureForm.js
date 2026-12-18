@@ -45,6 +45,7 @@ const ExpenditureForm = ({
   initialData = {},
   mode = 'create',
   lastRecord = { bank: 0, cash: 0, prepaid: 0 },
+  initialBankAccounts = null,
 }) => {
   const { showToast, addToast } = useToast();
   const notify = showToast || addToast;
@@ -81,8 +82,19 @@ const ExpenditureForm = ({
   const [suggestedCategory, setSuggestedCategory] = useState(null);
 
   // Multi-Bank named accounts state (Audit v3 R6b-4)
-  const [bankAccounts, setBankAccounts] = useState([]);
-  const [bankAccountId, setBankAccountId] = useState(initialData?.bankAccountId || '');
+  const [bankAccounts, setBankAccounts] = useState(() =>
+    Array.isArray(initialBankAccounts) ? initialBankAccounts : []
+  );
+  const [bankAccountId, setBankAccountId] = useState(() => {
+    if (initialData?.bankAccountId) return initialData.bankAccountId;
+    if (mode === 'create' && Array.isArray(initialBankAccounts) && initialBankAccounts.length > 0) {
+      const match =
+        initialBankAccounts.find((a) => a.accountType === 'Bank' && a.isDefault) ||
+        initialBankAccounts.find((a) => a.accountType === 'Bank');
+      return match ? match._id : '';
+    }
+    return '';
+  });
   const [toBankAccountId, setToBankAccountId] = useState(initialData?.toBankAccountId || '');
 
   useEffect(() => {
@@ -114,30 +126,33 @@ const ExpenditureForm = ({
       .catch(() => { });
 
     // Load active BankAccounts for named account & Bank->Bank transfer pickers (Audit v3 R6b-4)
-    bankAccountService
-      .listAccounts()
-      .then((list) => {
-        if (isMounted && Array.isArray(list)) {
-          setBankAccounts(list);
-          if (mode === 'create' && list.length > 0) {
-            setBankAccountId((prev) => {
-              if (prev) return prev;
-              const match =
-                list.find((a) => a.accountType === 'Bank' && a.isDefault) ||
-                list.find((a) => a.accountType === 'Bank');
-              return match ? match._id : '';
-            });
+    // Skip redundant fetch if parent page already pre-loaded initialBankAccounts (prevents initial balance flash)
+    if (!Array.isArray(initialBankAccounts)) {
+      bankAccountService
+        .listAccounts()
+        .then((list) => {
+          if (isMounted && Array.isArray(list)) {
+            setBankAccounts(list);
+            if (mode === 'create' && list.length > 0) {
+              setBankAccountId((prev) => {
+                if (prev) return prev;
+                const match =
+                  list.find((a) => a.accountType === 'Bank' && a.isDefault) ||
+                  list.find((a) => a.accountType === 'Bank');
+                return match ? match._id : '';
+              });
+            }
           }
-        }
-      })
-      .catch(() => {
-        if (isMounted) setBankAccounts([]);
-      });
+        })
+        .catch(() => {
+          if (isMounted) setBankAccounts([]);
+        });
+    }
 
     return () => {
       isMounted = false;
     };
-  }, [mode]);
+  }, [mode, initialBankAccounts]);
 
   useEffect(() => {
     if (mode === 'edit' && initialData) {
