@@ -9,7 +9,7 @@
 | **Tier reason and exclusion checks** | Extends `Trade` and `CorporateAction` Mongoose schemas with additive optional fields and enum values, updates core financial engines (`costBasisEngine.js`, `portfolioService.js`, `tradeExecutionService.js`, `financialAnalyticsService.js`), adds `/api/corporate-actions/rights/*` endpoints, and adds Dark Graphite Rights Issue UI (`CorporateActionWizard`, `TradeLogPage`). Exceeds T0/T1 due to schema changes and core cost-basis/broker-cash accounting. Zero new npm dependencies; zero breaking changes to existing trades, splits/bonuses, or `data-testid`/`aria-label` attributes. |
 | **Plan version** | `v0.2` |
 | **Date** | `2026-12-18` |
-| **Status** | `Approved` |
+| **Status** | `Completed` |
 | **Author** | Antigravity AI Agent |
 
 ### Change Log
@@ -157,7 +157,7 @@
 - [x] **[GATE]** `eslint`, `stylelint`, `lint-tones.js`, `testid-guard.js`, `tokens.js --check`, `jest-axe`, Privacy Mode checks, and `observabilityTelemetry.test.js` green
 - [x] Every §5 item `Verified` with cited artifact (CI pending merge/push)
 - [x] Root `CHANGELOG.md` updated under `## [Unreleased]` + `W5a` walkthrough delivered
-- [ ] Plan status set to `Completed` upon merge to `main`
+- [x] Plan status set to `Completed` upon merge to `main`
 
 ---
 
