@@ -31,6 +31,11 @@ const NEW_ENDPOINTS = [
   { method: 'POST', path: '/api/corporate-actions/rights/sell', phase: 'W5a' },
   { method: 'POST', path: '/api/corporate-actions/rights/exercise', phase: 'W5a' },
   { method: 'POST', path: '/api/corporate-actions/rights/expire', phase: 'W5a' },
+  { method: 'GET', path: '/api/stocks/trends', phase: 'W5b' },
+  { method: 'GET', path: '/api/stocks/watchlist', phase: 'W5b' },
+  { method: 'POST', path: '/api/stocks/watchlist', phase: 'W5b' },
+  { method: 'DELETE', path: '/api/stocks/watchlist/COMI', phase: 'W5b' },
+  { method: 'GET', path: '/api/stocks/COMI/history', phase: 'W5b' },
 ];
 
 module.exports = { NEW_ENDPOINTS };
