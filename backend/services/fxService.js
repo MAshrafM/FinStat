@@ -5,6 +5,7 @@ const forexRevaluation = require('../utils/forexRevaluation');
 const netWorthService = require('./netWorthService');
 const Currency = require('../models/Currency');
 const ForexRateHistory = require('../models/ForexRateHistory');
+const { getGold24kBenchmarkBarsSafe } = require('./benchmarkService');
 
 /**
  * Calculates current purchasing power in 24K gold grams and USD,
@@ -96,15 +97,41 @@ async function calculatePurchasingPower(userId, options = {}) {
     .limit(limit)
     .lean();
 
+  const goldBenchmarkBars = await getGold24kBenchmarkBarsSafe();
+  const goldBenchmarkMap = new Map(goldBenchmarkBars.map((b) => [b.date, b.close]));
+  const goldBenchmarkDates = goldBenchmarkBars.map((b) => b.date);
+
+  const resolveHistoricalGold24k = (dateInput) => {
+    if (goldBenchmarkDates.length === 0 || !dateInput) return null;
+    const d = new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return null;
+    const dateKey = d.toISOString().slice(0, 10);
+    if (goldBenchmarkMap.has(dateKey)) return goldBenchmarkMap.get(dateKey);
+    const targetMs = Date.parse(`${dateKey}T00:00:00Z`);
+    for (let i = goldBenchmarkDates.length - 1; i >= 0; i -= 1) {
+      const candidate = goldBenchmarkDates[i];
+      if (candidate <= dateKey) {
+        const diffDays = (targetMs - Date.parse(`${candidate}T00:00:00Z`)) / (24 * 60 * 60 * 1000);
+        if (diffDays <= 7) return goldBenchmarkMap.get(candidate);
+        break;
+      }
+    }
+    return null;
+  };
+
   const chronologicalSnapshots = rawSnapshots.reverse();
   const timeline = chronologicalSnapshots.map((s) => {
     const snapRates = s.rates instanceof Map ? Object.fromEntries(s.rates) : (s.rates || {});
     const rateUsd = Number(snapRates['USD'] || 0);
 
-    // Dynamic historical gold estimate: parity with current gold / USD ratio
-    const histGold24k = (usdRate > 0 && rateUsd > 0 && price24k > 0)
-      ? Number((price24k * (rateUsd / usdRate)).toFixed(2))
-      : price24k;
+    // Phase 4 (R8-1): Prefer COMEX-derived BenchmarkHistory GOLD_24K_EGP over legacy synthetic USD ratio
+    const benchmarkGold24k = resolveHistoricalGold24k(s.date);
+    const histGold24k =
+      Number.isFinite(benchmarkGold24k) && benchmarkGold24k > 0
+        ? Number(benchmarkGold24k.toFixed(2))
+        : usdRate > 0 && rateUsd > 0 && price24k > 0
+        ? Number((price24k * (rateUsd / usdRate)).toFixed(2))
+        : price24k;
 
     const pGold = histGold24k > 0 ? Number((netWorthEgp / histGold24k).toFixed(2)) : 0;
     const pUsd = rateUsd > 0 ? Number((netWorthEgp / rateUsd).toFixed(2)) : 0;
