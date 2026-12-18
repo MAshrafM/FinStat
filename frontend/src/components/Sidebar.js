@@ -55,6 +55,7 @@ const HUB_DEFINITIONS = [
       { path: '/trades', icon: '📊', title: 'Stock Trading', description: 'Trade logging' },
       { path: '/corporate-actions', icon: '🪄', title: 'Corporate Actions', description: 'Splits & bonus issues' },
       { path: '/trade-summary', icon: '📖', title: 'Trade Summary', description: 'Trading results' },
+      { path: '/trades/trends', icon: '📡', title: 'Stock Signals', description: 'Technical signals & watchlist' },
       { path: '/mutual-funds', icon: '🏢', title: 'Mutual Funds', description: 'Fund investments' },
       { path: '/mutual-funds/summary', icon: '📚', title: 'Fund Summary', description: 'Investment results' },
       { path: '/gold-wallet', icon: '🏅', title: 'Gold Logs', description: 'Track gold investments' },

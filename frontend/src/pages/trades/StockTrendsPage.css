@@ -1,0 +1,206 @@
+/* frontend/src/pages/trades/StockTrendsPage.css */
+/* Dark Graphite design system: [data-fs-theme] prefix, canonical tokens.json vars only */
+
+[data-fs-theme] .fs-trends-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  max-width: 1280px;
+  margin: 0 auto;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-trends-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  border-bottom: 1px solid var(--fs-border);
+  padding-bottom: 1rem;
+}
+
+[data-fs-theme] .fs-trends-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-trends-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fs-trends-card {
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+[data-fs-theme] .fs-trends-card-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-trends-notice {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-md);
+  padding: 0.75rem 1rem;
+  font-size: 0.8125rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-trends-watch-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: flex-end;
+}
+
+[data-fs-theme] .fs-trends-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 180px;
+}
+
+[data-fs-theme] .fs-trends-field label {
+  font-size: 0.75rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-trends-field input {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-sm);
+  color: var(--fs-text);
+  font-family: var(--fs-font-mono);
+  padding: 0.5rem 0.625rem;
+  font-size: 0.875rem;
+  min-height: 40px;
+}
+
+[data-fs-theme] .fs-trends-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+[data-fs-theme] .fs-trends-table th,
+[data-fs-theme] .fs-trends-table td {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--fs-border);
+  text-align: left;
+}
+
+[data-fs-theme] .fs-trends-table th {
+  color: var(--fs-text-3);
+  font-weight: 500;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+[data-fs-theme] .fs-trends-num {
+  font-family: var(--fs-font-mono);
+  text-align: right;
+}
+
+[data-fs-theme] .fs-trends-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border-strong);
+  background: var(--fs-bg);
+  color: var(--fs-text-2);
+  font-size: 0.75rem;
+  font-family: var(--fs-font-mono);
+}
+
+[data-fs-theme] .fs-trends-actions {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+[data-fs-theme] .fs-trends-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-trends-kpi {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  padding: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+[data-fs-theme] .fs-trends-kpi-label {
+  font-size: 0.75rem;
+  color: var(--fs-text-3);
+  text-transform: uppercase;
+}
+
+[data-fs-theme] .fs-trends-kpi-val {
+  font-family: var(--fs-font-mono);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-trends-chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 300px;
+}
+
+[data-fs-theme] .fs-trends-mobile-cards {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  [data-fs-theme] .fs-trends-page {
+    padding: 0.875rem;
+  }
+
+  [data-fs-theme] .fs-trends-table {
+    display: none;
+  }
+
+  [data-fs-theme] .fs-trends-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  [data-fs-theme] .fs-trends-mobile-card {
+    background: var(--fs-bg);
+    border: 1px solid var(--fs-border);
+    border-radius: var(--fs-radius-md);
+    padding: 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: 0.8125rem;
+  }
+
+  [data-fs-theme] .fs-trends-mobile-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+}

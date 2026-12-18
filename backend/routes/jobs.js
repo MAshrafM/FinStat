@@ -7,6 +7,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const { runDailyForexRevaluation } = require('../jobs/forexRevaluationJob');
 const { runDailyMaintenance } = require('../jobs/dailyMaintenanceJob');
 const { syncBenchmarks } = require('../services/benchmarkService');
+const { syncStaleStockHistories } = require('../services/stockHistoryService');
 const { logger } = require('../utils/logger');
 
 // @route   GET api/jobs/daily-maintenance
@@ -38,11 +39,21 @@ router.get('/forex-revaluation', cronAuth, asyncHandler(async (req, res) => {
     benchmarkSync = { skipped: false, syncedSymbols: [], errors: [{ message: err.message }] };
   }
 
+  // Phase 5b (R10-2): Bounded <=20-ticker isolated stock history sync — failure must never fail forex revaluation
+  let stockHistorySync = null;
+  try {
+    stockHistorySync = await syncStaleStockHistories({ maxTickers: 20 });
+  } catch (err) {
+    logger.warn({ module: 'jobs', err: err.message }, 'Isolated stock history sync failed during forex-revaluation cron');
+    stockHistorySync = { skipped: false, syncedCount: 0, syncedTickers: [], error: err.message };
+  }
+
   res.json({
     success: true,
     message: 'Forex revaluation completed successfully',
     ...result,
     benchmarkSync,
+    stockHistorySync,
   });
 }));
 
