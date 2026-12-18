@@ -63,6 +63,7 @@ const HUB_DEFINITIONS = [
       { path: '/currency', icon: '💱', title: 'Foreign Currency', description: 'Currency wallet' },
       { path: '/real-estate', icon: '🏘️', title: 'Real Estate', description: 'Property portfolio' },
       { path: '/analytics/purchasing-power', icon: '⚖️', title: 'Purchasing Power', description: 'Gold & USD real value' },
+      { path: '/analytics/financial', icon: '📈', title: 'Financial Analytics', description: 'Net worth, TWR, FIRE & anomalies' },
       { path: '/reports/financial', icon: '📑', title: 'Financial Report', description: 'Comprehensive report & print PDF' },
       { path: '/reports/tax-summary', icon: '🏛️', title: 'Tax Year-End Summary', description: 'Annual Egyptian tax statement' },
     ],
@@ -86,7 +87,7 @@ const findHubForPath = (pathname, hubs) => {
     }
   }
   // Check common legacy alias mappings
-  if (pathname.startsWith('/analytics/purchasing-power') || pathname.startsWith('/reports')) return 'wealth';
+  if (pathname.startsWith('/analytics') || pathname.startsWith('/reports')) return 'wealth';
   if (pathname.startsWith('/salary-profile')) return 'income';
   if (pathname.startsWith('/paycheck-log')) return 'income';
   if (pathname.startsWith('/taxes') || pathname.startsWith('/social-insurance')) return 'income';
