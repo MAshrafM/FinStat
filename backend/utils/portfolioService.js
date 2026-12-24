@@ -182,6 +182,7 @@ async function computeAllHoldings(effectiveUserId, { forceRefresh = false, costB
       id: `stock_${symbol}_${group.broker}_${group.iteration || 0}`,
       name: `${symbol} (${group.broker})`,
       symbol,
+      broker: group.broker,
       assetType: 'Stock',
       category: 'Equities',
       quantity: shares,
@@ -526,6 +527,7 @@ async function computeAllHoldings(effectiveUserId, { forceRefresh = false, costB
       unrealizedPnL: Number(unrealizedPnL.toFixed(2)),
       unrealizedPnLPercentage: Number(unrealizedPnLPercentage.toFixed(2)),
       priceStatus: 'manual',
+      purchaseDate: frac.purchaseDate || frac.createdAt || null,
       sourceUrl: `/real-estate/fractional/${frac._id}`,
       updatedAt: frac.updatedAt || new Date(),
     });

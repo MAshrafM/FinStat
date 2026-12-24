@@ -437,6 +437,7 @@ export const useDashboardData = () => {
     savingsForexSummary,
     realEstates,
     lendingSummary,
+    emergencyLiquidity: summaryPayload?.emergencyLiquidity || null,
     activeAssetCount,
     monthLabel,
     dateLabel,

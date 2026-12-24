@@ -3,6 +3,7 @@ import React from 'react';
 import useDashboardData from './dashboard/useDashboardData';
 import NetWorthHero from './dashboard/NetWorthHero';
 import DashboardKpiStrip from './dashboard/DashboardKpiStrip';
+import EmergencyCashCard from './dashboard/EmergencyCashCard';
 import AssetAllocationDonut from './dashboard/AssetAllocationDonut';
 import HoldingsGrid from './dashboard/HoldingsGrid';
 import BudgetPulseCard from './dashboard/BudgetPulseCard';
@@ -25,6 +26,7 @@ const DashboardSummary = ({ onOpenLauncher = () => { } }) => {
     budgetTotals,
     budgetProgressList,
     savingsForexSummary,
+    emergencyLiquidity,
     activeAssetCount,
     monthLabel,
     dateLabel,
@@ -63,6 +65,8 @@ const DashboardSummary = ({ onOpenLauncher = () => { } }) => {
         budgetTotals={budgetTotals}
         activeAssetCount={activeAssetCount}
       />
+
+      <EmergencyCashCard emergencyLiquidity={emergencyLiquidity} />
 
       <AssetAllocationDonut
         holdings={holdings}

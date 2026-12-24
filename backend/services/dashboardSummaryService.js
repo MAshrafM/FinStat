@@ -10,6 +10,7 @@ const Certificate = require('../models/Certificate');
 const Currency = require('../models/Currency');
 const RealEstate = require('../models/RealEstate');
 const { computeCanonicalNetWorth } = require('./netWorthService');
+const { computeEmergencyLiquidity } = require('../utils/emergencyLiquidityEngine');
 const { computeAllCardSummaries } = require('./creditCardService');
 const { getSummaryAggregate } = require('./lendingService');
 const portfolioService = require('../utils/portfolioService');
@@ -169,6 +170,12 @@ async function getDashboardSummary(userId, now = new Date()) {
     },
   };
 
+  const emergencyLiquidity = computeEmergencyLiquidity({
+    netWorth,
+    holdings: Array.isArray(portfolio?.holdings) ? portfolio.holdings : [],
+    now,
+  });
+
   return {
     generatedAt: now.toISOString(),
     netWorth,
@@ -179,6 +186,7 @@ async function getDashboardSummary(userId, now = new Date()) {
     savingsForex,
     realEstates,
     assetBreakdown,
+    emergencyLiquidity,
   };
 }
 

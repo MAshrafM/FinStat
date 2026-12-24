@@ -1,0 +1,190 @@
+/* frontend/src/pages/dashboard/EmergencyCashCard.css */
+/* Dark Graphite design system: [data-fs-theme] prefix, canonical tokens.json vars only */
+
+[data-fs-theme] .fs-ec-card {
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+[data-fs-theme] .fs-ec-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-ec-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-ec-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fs-ec-headline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+}
+
+[data-fs-theme] .fs-ec-headline-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fs-ec-headline-value {
+  font-family: var(--fs-font-mono);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-ec-ladder {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-ec-stage {
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  padding: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+[data-fs-theme] .fs-ec-stage-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fs-ec-stage-value {
+  font-family: var(--fs-font-mono);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-ec-stage-meta {
+  font-family: var(--fs-font-mono);
+  font-size: 0.75rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-ec-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-ec-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border-strong);
+  background: var(--fs-bg);
+  color: var(--fs-text-2);
+  font-size: 0.75rem;
+  font-family: var(--fs-font-mono);
+}
+
+[data-fs-theme] .fs-ec-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  border-top: 1px solid var(--fs-border);
+  padding-top: 1rem;
+}
+
+[data-fs-theme] .fs-ec-group-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--fs-text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+[data-fs-theme] .fs-ec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+[data-fs-theme] .fs-ec-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-sm);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+[data-fs-theme] .fs-ec-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+[data-fs-theme] .fs-ec-row-name {
+  font-weight: 500;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-ec-row-rule {
+  font-size: 0.75rem;
+  color: var(--fs-text-3);
+}
+
+[data-fs-theme] .fs-ec-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  font-family: var(--fs-font-mono);
+}
+
+[data-fs-theme] .fs-ec-row-amount {
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-ec-row-eta {
+  font-size: 0.75rem;
+  color: var(--fs-text-2);
+}
+
+@media (max-width: 768px) {
+  [data-fs-theme] .fs-ec-ladder {
+    grid-template-columns: 1fr;
+  }
+
+  [data-fs-theme] .fs-ec-headline {
+    align-items: flex-start;
+  }
+}
