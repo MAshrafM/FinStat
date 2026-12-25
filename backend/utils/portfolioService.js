@@ -1094,6 +1094,7 @@ async function getPortfolioSummary(effectiveUserId, { forceRefresh = false, cost
     xirrMessage: xirrData.message,
     priceHealth,
     holdingsCount: holdings.length,
+    holdings,
     allocations: allocationData.allocations,
     lastCalculatedAt: new Date(),
   };
