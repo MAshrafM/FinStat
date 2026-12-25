@@ -1,7 +1,10 @@
 // backend/services/ledgerService.js
 const Expenditure = require('../models/Expenditure');
 const RecurringBill = require('../models/RecurringBill');
+const CreditCard = require('../models/CreditCard');
+const CardTransaction = require('../models/CardTransaction');
 const CategorizationRule = require('../models/CategorizationRule');
+const { logger } = require('../utils/logger');
 const {
   normalizeAccount,
   calculateSignedDeltas,
@@ -522,12 +525,31 @@ const createRecurringBill = async ({ userId, data, canModify }) => {
     throw new ForbiddenError('Viewers have read-only access');
   }
 
+  const paymentMethod = data.paymentMethod || 'Bank';
+  let creditCardId = null;
+  let autoPay = false;
+
+  if (paymentMethod === 'CreditCard') {
+    if (!data.creditCardId) {
+      throw new BadRequestError('A credit card must be selected when payment method is CreditCard');
+    }
+    const card = await CreditCard.findOne({ _id: data.creditCardId, user: userId, deletedAt: null }).lean();
+    if (!card) {
+      throw new NotFoundError('Selected credit card not found');
+    }
+    creditCardId = card._id;
+    autoPay = Boolean(data.autoPay);
+  }
+
   const amountInPiastres = Math.round(data.amount * 100);
   const nextDueDate = parseToMiddayUtc(data.nextDueDate);
 
   const bill = await RecurringBill.create({
     ...data,
     user: userId,
+    paymentMethod,
+    creditCardId,
+    autoPay,
     amountInPiastres,
     nextDueDate,
   });
@@ -575,6 +597,22 @@ const updateRecurringBill = async ({ userId, id, data, canModify }) => {
   }
   if (updatePayload.nextDueDate !== undefined) {
     updatePayload.nextDueDate = parseToMiddayUtc(updatePayload.nextDueDate);
+  }
+
+  const effectiveMethod = updatePayload.paymentMethod || bill.paymentMethod;
+  if (effectiveMethod === 'CreditCard') {
+    const targetCardId = updatePayload.creditCardId !== undefined ? updatePayload.creditCardId : bill.creditCardId;
+    if (!targetCardId) {
+      throw new BadRequestError('A credit card must be selected when payment method is CreditCard');
+    }
+    const card = await CreditCard.findOne({ _id: targetCardId, user: userId, deletedAt: null }).lean();
+    if (!card) {
+      throw new NotFoundError('Selected credit card not found');
+    }
+    updatePayload.creditCardId = card._id;
+  } else if (updatePayload.paymentMethod && updatePayload.paymentMethod !== 'CreditCard') {
+    updatePayload.creditCardId = null;
+    updatePayload.autoPay = false;
   }
 
   Object.assign(bill, updatePayload);
@@ -646,6 +684,57 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeComm
     }
 
     const paymentMethod = data.paymentMethod || bill.paymentMethod || 'Bank';
+
+    // Credit Card bridge path: creates a Due Purchase CardTransaction without deducting Bank/Cash/Prepaid
+    if (paymentMethod === 'CreditCard') {
+      const targetCardId = data.creditCardId || bill.creditCardId;
+      if (!targetCardId) {
+        throw new BadRequestError('A credit card must be linked to pay this recurring bill by Credit Card');
+      }
+      const card = await CreditCard.findOne({ _id: targetCardId, user: userId, deletedAt: null }).session(session);
+      if (!card) {
+        throw new NotFoundError('Linked credit card not found');
+      }
+
+      const cardTransaction = new CardTransaction({
+        user: userId,
+        card: card._id,
+        description: `Recurring Bill: ${bill.name}`,
+        category: bill.category || 'Other',
+        amount: bill.amount,
+        amountInPiastres: bill.amountInPiastres,
+        date: paymentDate,
+        type: 'Purchase',
+        createExpenditure: false,
+        status: 'Due',
+        paidAmount: 0,
+        paidAmountInPiastres: 0,
+      });
+      await cardTransaction.save({ session });
+
+      const updatedBill = await RecurringBill.findOneAndUpdate(
+        { _id: bill._id, user: userId, deletedAt: null, nextDueDate: expectedNextDue },
+        {
+          $set: {
+            lastPaidDate: paymentDate,
+            lastCardTransactionId: cardTransaction._id,
+            nextDueDate: advanceNextDueDate(bill.nextDueDate, bill.frequency, bill.dueDay),
+          },
+        },
+        { session, returnDocument: 'after' }
+      );
+
+      if (!updatedBill) {
+        throw new ConflictError('Recurring bill was already paid for this cycle');
+      }
+
+      const payload = { expenditure: null, cardTransaction, bill: updatedBill };
+      if (onBeforeCommit) {
+        await onBeforeCommit(session, { msg: 'Bill bridged to credit card successfully', ...payload });
+      }
+      return payload;
+    }
+
     const opKey = `log${paymentMethod}Op`;
 
     const expenditure = new Expenditure({
@@ -726,7 +815,56 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeComm
     return payload;
   }, { userId });
 
-  return { msg: 'Bill paid successfully', expenditure: result.expenditure, bill: result.bill };
+  return {
+    msg: result.cardTransaction ? 'Bill bridged to credit card successfully' : 'Bill paid successfully',
+    expenditure: result.expenditure || null,
+    cardTransaction: result.cardTransaction || null,
+    bill: result.bill,
+  };
+};
+
+/**
+ * Daily cron step: automatically bridges due Credit Card RecurringBills with autoPay=true
+ * into CardTransaction Purchases (idempotent per cycle via expectedNextDueDate).
+ */
+const runAutoPayCreditCardBills = async (asOfDate = new Date()) => {
+  const cutoff = new Date(asOfDate);
+  const dueBills = await RecurringBill.find({
+    isActive: true,
+    deletedAt: null,
+    paymentMethod: 'CreditCard',
+    autoPay: true,
+    creditCardId: { $ne: null },
+    nextDueDate: { $lte: cutoff },
+  })
+    .select('_id user nextDueDate')
+    .lean();
+
+  let processedCount = 0;
+  const errors = [];
+
+  for (const bill of dueBills) {
+    try {
+      await payRecurringBill({
+        userId: bill.user,
+        id: bill._id,
+        data: {
+          paymentDate: bill.nextDueDate,
+          expectedNextDueDate: bill.nextDueDate,
+        },
+        canModify: true,
+      });
+      processedCount += 1;
+    } catch (err) {
+      errors.push({ billId: String(bill._id), message: err.message });
+      logger.warn(
+        { module: 'ledgerService', billId: String(bill._id), err: err.message },
+        'Auto-pay recurring credit card bill failed'
+      );
+    }
+  }
+
+  return { processedCount, errors };
 };
 
 /**
@@ -1148,6 +1286,7 @@ module.exports = {
   updateRecurringBill,
   deleteRecurringBill,
   payRecurringBill,
+  runAutoPayCreditCardBills,
   getDeletedExpenditures,
   getExpenditureById,
   updateExpenditure,

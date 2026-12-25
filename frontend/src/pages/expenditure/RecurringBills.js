@@ -9,6 +9,7 @@ import {
   deleteRecurringBill,
   payRecurringBill,
 } from '../../services/recurringBillService';
+import { getCards } from '../../services/creditCardService';
 import { EXPENDITURE_CATEGORIES } from '../../constants/categories';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import ConfirmModal from '../../components/common/ConfirmModal';
@@ -29,6 +30,7 @@ const PAYMENT_METHODS = [
   { value: 'Bank', label: 'Bank Account' },
   { value: 'Cash', label: 'Cash Ledger' },
   { value: 'Prepaid', label: 'Prepaid Card' },
+  { value: 'CreditCard', label: 'Credit Card' },
 ];
 
 const INITIAL_FORM = {
@@ -39,6 +41,8 @@ const INITIAL_FORM = {
   dueDay: 1,
   nextDueDate: new Date().toISOString().split('T')[0],
   paymentMethod: 'Bank',
+  creditCardId: '',
+  autoPay: false,
   reminderDaysBefore: 3,
   notes: '',
 };
@@ -48,6 +52,7 @@ const RecurringBills = () => {
   const notify = showToast || addToast;
 
   const [bills, setBills] = useState([]);
+  const [creditCards, setCreditCards] = useState([]);
   const [upcomingCount, setUpcomingCount] = useState(0);
   const [upcomingTotal, setUpcomingTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -66,13 +71,16 @@ const RecurringBills = () => {
   const loadBills = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [billsRes, upcomingRes] = await Promise.all([
+      const [billsRes, upcomingRes, cardsRes] = await Promise.all([
         getRecurringBills(),
         getUpcomingBills({ days: 3 }),
+        getCards({ suppressToast: true }).catch(() => []),
       ]);
       setBills(billsRes?.bills || billsRes?.data || []);
       setUpcomingCount(upcomingRes?.upcomingCount || 0);
       setUpcomingTotal(upcomingRes?.totalDue || 0);
+      const rawCards = Array.isArray(cardsRes) ? cardsRes : cardsRes?.cards || cardsRes?.data || [];
+      setCreditCards(rawCards);
     } catch (err) {
       console.error('Failed to load bills:', err);
       if (notify) notify('Failed to load recurring bills', 'error');
@@ -118,6 +126,8 @@ const RecurringBills = () => {
       dueDay: bill.dueDay || 1,
       nextDueDate: bill.nextDueDate ? new Date(bill.nextDueDate).toISOString().split('T')[0] : '',
       paymentMethod: bill.paymentMethod || 'Bank',
+      creditCardId: bill.creditCardId || '',
+      autoPay: Boolean(bill.autoPay),
       reminderDaysBefore: bill.reminderDaysBefore ?? 3,
       notes: bill.notes || '',
     });
@@ -131,11 +141,38 @@ const RecurringBills = () => {
   };
 
   const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: name === 'amount' || name === 'dueDay' || name === 'reminderDaysBefore' ? (value === '' ? '' : Number(value)) : value,
-    }));
+    const { name, value, type, checked } = e.target;
+    setFormData((prev) => {
+      if (type === 'checkbox') {
+        return { ...prev, [name]: checked };
+      }
+      if (name === 'paymentMethod') {
+        if (value === 'CreditCard') {
+          return {
+            ...prev,
+            paymentMethod: value,
+            creditCardId: prev.creditCardId || creditCards[0]?._id || '',
+            autoPay: true,
+          };
+        }
+        return { ...prev, paymentMethod: value, creditCardId: '', autoPay: false };
+      }
+      return {
+        ...prev,
+        [name]:
+          name === 'amount' || name === 'dueDay' || name === 'reminderDaysBefore'
+            ? value === ''
+              ? ''
+              : Number(value)
+            : value,
+      };
+    });
+  };
+
+  const getCardLabel = (cardId) => {
+    if (!cardId) return 'Credit Card';
+    const match = creditCards.find((c) => String(c._id) === String(cardId));
+    return match ? match.name || match.bankName || 'Credit Card' : 'Credit Card';
   };
 
   const handleSaveBill = async (e) => {
@@ -144,14 +181,24 @@ const RecurringBills = () => {
       if (notify) notify('Please provide a name and positive amount', 'error');
       return;
     }
+    if (formData.paymentMethod === 'CreditCard' && !formData.creditCardId) {
+      if (notify) notify('Please select a credit card for this recurring bill', 'error');
+      return;
+    }
+
+    const payload = {
+      ...formData,
+      creditCardId: formData.paymentMethod === 'CreditCard' ? formData.creditCardId : null,
+      autoPay: formData.paymentMethod === 'CreditCard' ? Boolean(formData.autoPay) : false,
+    };
 
     setIsSubmitting(true);
     try {
       if (editingBill) {
-        await updateRecurringBill(editingBill._id, formData);
+        await updateRecurringBill(editingBill._id, payload);
         if (notify) notify('Recurring bill updated successfully', 'success');
       } else {
-        await createRecurringBill(formData);
+        await createRecurringBill(payload);
         if (notify) notify('Recurring bill created successfully', 'success');
       }
       closeModal();
@@ -181,8 +228,18 @@ const RecurringBills = () => {
       await payRecurringBill(billToPay._id, {
         paymentDate: new Date().toISOString().split('T')[0],
         paymentMethod: billToPay.paymentMethod,
+        ...(billToPay.paymentMethod === 'CreditCard' && billToPay.creditCardId
+          ? { creditCardId: billToPay.creditCardId }
+          : {}),
       });
-      if (notify) notify(`Bill "${billToPay.name}" paid and logged to expenditures`, 'success');
+      if (notify) {
+        notify(
+          billToPay.paymentMethod === 'CreditCard'
+            ? `Bill "${billToPay.name}" bridged to ${getCardLabel(billToPay.creditCardId)}`
+            : `Bill "${billToPay.name}" paid and logged to expenditures`,
+          'success'
+        );
+      }
       setBillToPay(null);
       await loadBills();
     } catch (err) {
@@ -332,7 +389,21 @@ const RecurringBills = () => {
                         <td className="cell-right fs-num">{formatCurrency(bill.amount)}</td>
                         <td className="bill-frequency">{bill.frequency}</td>
                         <td className="fs-num">{bill.nextDueDate ? formatDate(bill.nextDueDate) : '-'}</td>
-                        <td>{bill.paymentMethod}</td>
+                        <td>
+                          {bill.paymentMethod === 'CreditCard' ? (
+                            <>
+                              <span>{getCardLabel(bill.creditCardId)}</span>
+                              {bill.autoPay && (
+                                <>
+                                  {' '}
+                                  <Badge tone="neutral">Auto</Badge>
+                                </>
+                              )}
+                            </>
+                          ) : (
+                            bill.paymentMethod
+                          )}
+                        </td>
                         <td className="cell-center">
                           <Badge tone={status.tone} data-testid={`status-badge-${bill._id}`}>
                             {status.label}
@@ -630,6 +701,43 @@ const RecurringBills = () => {
                   </div>
                 </div>
 
+                {formData.paymentMethod === 'CreditCard' && (
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label htmlFor="bill-creditCardId">Credit Card *</label>
+                      <select
+                        id="bill-creditCardId"
+                        name="creditCardId"
+                        className="form-control"
+                        value={formData.creditCardId}
+                        onChange={handleInputChange}
+                        required
+                      >
+                        <option value="">Select credit card...</option>
+                        {creditCards.map((card) => (
+                          <option key={card._id} value={card._id}>
+                            {card.name || card.bankName || 'Credit Card'}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="bill-autoPay">Automatic Credit Card Bridge</label>
+                      <label className="form-checkbox-label">
+                        <input
+                          id="bill-autoPay"
+                          name="autoPay"
+                          type="checkbox"
+                          checked={Boolean(formData.autoPay)}
+                          onChange={handleInputChange}
+                        />{' '}
+                        Auto-charge card on due date (no Bank deduction until card payment)
+                      </label>
+                    </div>
+                  </div>
+                )}
+
                 <div className="form-group">
                   <label htmlFor="bill-notes">Notes / Provider</label>
                   <input
@@ -673,7 +781,9 @@ const RecurringBills = () => {
         title="Record Bill Payment"
         message={
           billToPay
-            ? `Record a payment of ${formatCurrency(billToPay.amount)} for "${billToPay.name}"? This will log an expenditure from your ${billToPay.paymentMethod} ledger and advance the due date to next cycle.`
+            ? billToPay.paymentMethod === 'CreditCard'
+              ? `Record a purchase of ${formatCurrency(billToPay.amount)} for "${billToPay.name}" on ${getCardLabel(billToPay.creditCardId)}? This will add a Due credit card transaction (without deducting Bank cash) and advance the due date to next cycle.`
+              : `Record a payment of ${formatCurrency(billToPay.amount)} for "${billToPay.name}"? This will log an expenditure from your ${billToPay.paymentMethod} ledger and advance the due date to next cycle.`
             : ''
         }
         confirmText="Pay & Record"

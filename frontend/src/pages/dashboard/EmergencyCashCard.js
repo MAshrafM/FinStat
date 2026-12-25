@@ -3,6 +3,9 @@ import React, { useState } from 'react';
 import { formatCurrency } from '../../utils/formatters';
 import './EmergencyCashCard.css';
 
+const sumItems = (items = []) =>
+  items.reduce((acc, item) => acc + (Number(item?.amount) || 0), 0);
+
 const formatEta = (item) => {
   if (!item.isLiquidatable) {
     return item.lockUntilDate ? `Unlocks ${item.lockUntilDate}` : 'Non-liquidatable';
@@ -97,34 +100,45 @@ const EmergencyCashCard = ({ emergencyLiquidity }) => {
 
       {expanded && (
         <div className="fs-ec-breakdown" data-testid="emergency-cash-breakdown">
-          {stageGroups.map(
-            (grp) =>
-              grp.items.length > 0 && (
-                <div key={grp.key}>
-                  <h3 className="fs-ec-group-title">{grp.title}</h3>
-                  <div className="fs-ec-list">
-                    {grp.items.map((item) => (
-                      <div key={item.id || item.name} className="fs-ec-row">
-                        <div className="fs-ec-row-main">
-                          <span className="fs-ec-row-name">{item.name}</span>
-                          <span className="fs-ec-row-rule">{item.ruleLabel}</span>
-                        </div>
-                        <div className="fs-ec-row-right">
-                          <span className="fs-ec-row-amount fs-privacy-mask">
-                            {formatCurrency(item.amount)}
-                          </span>
-                          <span className="fs-ec-row-eta">{formatEta(item)}</span>
-                        </div>
+          {stageGroups.map((grp) => {
+            if (grp.items.length === 0) return null;
+            const groupTotal = sumItems(grp.items);
+            return (
+              <div key={grp.key} data-testid={`ec-group-${grp.key}`}>
+                <h3 className="fs-ec-group-title">
+                  <span>{grp.title}</span>
+                  <span className="fs-ec-group-total">
+                    Total: <span className="fs-privacy-mask">{formatCurrency(groupTotal)}</span>
+                  </span>
+                </h3>
+                <div className="fs-ec-list">
+                  {grp.items.map((item) => (
+                    <div key={item.id || item.name} className="fs-ec-row">
+                      <div className="fs-ec-row-main">
+                        <span className="fs-ec-row-name">{item.name}</span>
+                        <span className="fs-ec-row-rule">{item.ruleLabel}</span>
                       </div>
-                    ))}
-                  </div>
+                      <div className="fs-ec-row-right">
+                        <span className="fs-ec-row-amount fs-privacy-mask">
+                          {formatCurrency(item.amount)}
+                        </span>
+                        <span className="fs-ec-row-eta">{formatEta(item)}</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              )
-          )}
+              </div>
+            );
+          })}
 
           {beyond7Days?.items?.length > 0 && (
-            <div>
-              <h3 className="fs-ec-group-title">Beyond 7 Days</h3>
+            <div data-testid="ec-group-beyond7Days">
+              <h3 className="fs-ec-group-title">
+                <span>Beyond 7 Days</span>
+                <span className="fs-ec-group-total">
+                  Total: <span className="fs-privacy-mask">{formatCurrency(sumItems(beyond7Days.items))}</span>
+                </span>
+              </h3>
               <div className="fs-ec-list">
                 {beyond7Days.items.map((item) => (
                   <div key={item.id || item.name} className="fs-ec-row">
@@ -145,8 +159,13 @@ const EmergencyCashCard = ({ emergencyLiquidity }) => {
           )}
 
           {illiquid?.items?.length > 0 && (
-            <div>
-              <h3 className="fs-ec-group-title">Illiquid / Locked (Excluded)</h3>
+            <div data-testid="ec-group-illiquid">
+              <h3 className="fs-ec-group-title">
+                <span>Illiquid / Locked (Excluded)</span>
+                <span className="fs-ec-group-total">
+                  Total: <span className="fs-privacy-mask">{formatCurrency(sumItems(illiquid.items))}</span>
+                </span>
+              </h3>
               <div className="fs-ec-list">
                 {illiquid.items.map((item) => (
                   <div key={item.id || item.name} className="fs-ec-row">

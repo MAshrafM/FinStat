@@ -1,6 +1,5 @@
 // backend/tests/integration/recurringBillsApi.test.js
 const request = require('supertest');
-const mongoose = require('mongoose');
 const { connect, clearDatabase, closeDatabase } = require('../helpers/testDbReplSet');
 const { createUserWithToken } = require('../helpers/authFixtures');
 const app = require('../../server');
@@ -12,9 +11,7 @@ jest.setTimeout(60000);
 describe('Step 7C.1a: [FEAT-005, GAP-009] Recurring Bills & Scheduler API Integration Tests', () => {
   let managerUser;
   let managerAuth;
-  let viewerUser;
   let viewerAuth;
-  let otherUser;
   let otherAuth;
 
   beforeAll(async () => {
@@ -37,11 +34,9 @@ describe('Step 7C.1a: [FEAT-005, GAP-009] Recurring Bills & Scheduler API Integr
     managerAuth = manager.authHeader;
 
     const viewer = await createUserWithToken({ role: 'viewer', username: 'bill_view', managedBy: managerUser._id });
-    viewerUser = viewer.user;
     viewerAuth = viewer.authHeader;
 
     const other = await createUserWithToken({ role: 'manager', username: 'bill_other' });
-    otherUser = other.user;
     otherAuth = other.authHeader;
   });
 
@@ -533,6 +528,84 @@ describe('Step 7C.1a: [FEAT-005, GAP-009] Recurring Bills & Scheduler API Integr
       const refreshedBill = await RecurringBill.findById(bill._id);
       expect(refreshedBill.lastExpenditureId.toString()).toBe(paidExpId.toString());
       expect(refreshedBill.deletedAt).toBeNull();
+    });
+  });
+
+  describe('7. Credit Card Bridge & Automatic Due-Date Posting', () => {
+    it('25. bridges CreditCard recurring bill into Due CardTransaction (zero Bank deduction) and auto-pays due bills idempotently', async () => {
+      const CreditCard = require('../../models/CreditCard');
+      const CardTransaction = require('../../models/CardTransaction');
+      const { runAutoPayCreditCardBills } = require('../../services/ledgerService');
+
+      const card = await CreditCard.create({
+        user: managerUser._id,
+        name: 'CIB Platinum',
+        bank: 'CIB',
+        limit: 50000,
+        limitInPiastres: 5000000,
+        billingCycleDay: 25,
+        statementCloseDay: 25,
+        paymentDueDay: 15,
+      });
+
+      // Missing creditCardId when paymentMethod === 'CreditCard' -> 400
+      const invalidRes = await request(app)
+        .post('/api/expenditures/bills')
+        .set('Authorization', managerAuth)
+        .send({
+          name: 'Netflix',
+          category: 'Entertainment',
+          amount: 250,
+          dueDay: 10,
+          nextDueDate: '2026-12-10',
+          paymentMethod: 'CreditCard',
+        });
+      expect(invalidRes.status).toBe(400);
+
+      // Create valid CreditCard recurring bill with autoPay: true
+      const createRes = await request(app)
+        .post('/api/expenditures/bills')
+        .set('Authorization', managerAuth)
+        .send({
+          name: 'Netflix',
+          category: 'Entertainment',
+          amount: 250,
+          dueDay: 10,
+          nextDueDate: '2026-12-10',
+          paymentMethod: 'CreditCard',
+          creditCardId: card._id.toString(),
+          autoPay: true,
+        });
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.bill.paymentMethod).toBe('CreditCard');
+      expect(createRes.body.bill.autoPay).toBe(true);
+
+      // Run auto-pay cron on 2026-12-15 -> posts 1 CardTransaction, 0 Expenditures, advances nextDueDate to 2027-01-10
+      const cronRes1 = await runAutoPayCreditCardBills(new Date('2026-12-15T02:00:00Z'));
+      expect(cronRes1.processedCount).toBe(1);
+      expect(cronRes1.errors).toEqual([]);
+
+      const cardTxs = await CardTransaction.find({ user: managerUser._id, card: card._id, deletedAt: null }).lean();
+      expect(cardTxs).toHaveLength(1);
+      expect(cardTxs[0].amountInPiastres).toBe(25000);
+      expect(cardTxs[0].status).toBe('Due');
+      expect(cardTxs[0].createExpenditure).toBe(false);
+
+      const expCount = await Expenditure.countDocuments({ user: managerUser._id, deletedAt: null });
+      expect(expCount).toBe(0);
+
+      // Re-running cron on same day is idempotent (nextDueDate already advanced to 2027-01-10)
+      const cronRes2 = await runAutoPayCreditCardBills(new Date('2026-12-15T02:00:00Z'));
+      expect(cronRes2.processedCount).toBe(0);
+
+      // Manual Pay Now also bridges to CardTransaction
+      const manualPayRes = await request(app)
+        .post(`/api/expenditures/bills/${createRes.body.bill._id}/pay`)
+        .set('Authorization', managerAuth)
+        .send({});
+      expect(manualPayRes.status).toBe(200);
+      expect(manualPayRes.body.cardTransaction).toBeDefined();
+      expect(manualPayRes.body.expenditure).toBeNull();
     });
   });
 });

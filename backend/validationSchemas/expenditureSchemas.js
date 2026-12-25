@@ -417,7 +417,12 @@ const bulkDeleteSchema = z
  * Recurring Bill Schemas [FEAT-005, GAP-009]
  */
 const ALLOWED_BILL_FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'yearly'];
-const ALLOWED_BILL_PAYMENT_METHODS = ['Bank', 'Cash', 'Prepaid'];
+const ALLOWED_BILL_PAYMENT_METHODS = ['Bank', 'Cash', 'Prepaid', 'CreditCard'];
+
+const optionalCreditCardId = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? null : val),
+  mongoIdSchema.nullable().optional()
+);
 
 const createRecurringBillSchema = z
   .object({
@@ -444,8 +449,10 @@ const createRecurringBillSchema = z
       .max(31, 'dueDay cannot exceed 31'),
     nextDueDate: dateStringSchema,
     paymentMethod: z.enum(ALLOWED_BILL_PAYMENT_METHODS, {
-      message: 'Payment method must be Bank, Cash, or Prepaid',
+      message: 'Payment method must be Bank, Cash, Prepaid, or CreditCard',
     }).default('Bank'),
+    creditCardId: optionalCreditCardId,
+    autoPay: z.boolean().default(false).optional(),
     reminderDaysBefore: z
       .number()
       .int()
@@ -456,7 +463,14 @@ const createRecurringBillSchema = z
     isActive: z.boolean().default(true).optional(),
     notes: optionalString('Notes'),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) => data.paymentMethod !== 'CreditCard' || Boolean(data.creditCardId),
+    {
+      message: 'A credit card must be selected when payment method is CreditCard',
+      path: ['creditCardId'],
+    }
+  );
 
 const updateRecurringBillSchema = z
   .object({
@@ -467,6 +481,8 @@ const updateRecurringBillSchema = z
     dueDay: z.number().int().min(1).max(31).optional(),
     nextDueDate: dateStringSchema.optional(),
     paymentMethod: z.enum(ALLOWED_BILL_PAYMENT_METHODS).optional(),
+    creditCardId: optionalCreditCardId,
+    autoPay: z.boolean().optional(),
     reminderDaysBefore: z.number().int().min(1).max(30).optional(),
     isActive: z.boolean().optional(),
     notes: optionalString('Notes'),
@@ -477,6 +493,7 @@ const payRecurringBillSchema = z
   .object({
     paymentDate: dateStringSchema.optional(),
     paymentMethod: z.enum(ALLOWED_BILL_PAYMENT_METHODS).optional(),
+    creditCardId: optionalCreditCardId,
   })
   .strict()
   .optional()

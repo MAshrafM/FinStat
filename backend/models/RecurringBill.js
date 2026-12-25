@@ -49,9 +49,18 @@ const RecurringBillSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['Bank', 'Cash', 'Prepaid'],
+      enum: ['Bank', 'Cash', 'Prepaid', 'CreditCard'],
       default: 'Bank',
       required: true,
+    },
+    creditCardId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CreditCard',
+      default: null,
+    },
+    autoPay: {
+      type: Boolean,
+      default: false,
     },
     reminderDaysBefore: {
       type: Number,
@@ -73,6 +82,11 @@ const RecurringBillSchema = new mongoose.Schema(
     lastExpenditureId: {
       type: Schema.Types.ObjectId,
       ref: 'Expenditure',
+      default: null,
+    },
+    lastCardTransactionId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CardTransaction',
       default: null,
     },
     notes: {

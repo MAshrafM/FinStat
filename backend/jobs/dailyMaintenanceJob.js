@@ -2,6 +2,7 @@
 const { runDailyRecurringScan } = require('./recurringJob');
 const { runDailyCertificatePayouts } = require('./certificatePayoutJob');
 const { runDailyNetWorthSnapshots } = require('../services/netWorthSnapshotService');
+const { runAutoPayCreditCardBills } = require('../services/ledgerService');
 const { logger } = require('../utils/logger');
 
 /**
@@ -47,6 +48,15 @@ async function runDailyMaintenance(asOfDate = new Date()) {
     netWorthSnapshotResult.errorCount += 1;
   }
 
+  // 4. Auto-bridge due Credit Card Recurring Bills
+  let recurringAutoPayResult = { processedCount: 0, errors: [] };
+  try {
+    recurringAutoPayResult = await runAutoPayCreditCardBills(runTimestamp);
+  } catch (err) {
+    logger.error({ module: 'dailyMaintenanceJob', err }, 'Error during recurring credit card auto-pay');
+    recurringAutoPayResult.errors.push({ fatal: err.message });
+  }
+
   logger.info(
     {
       module: 'dailyMaintenanceJob',
@@ -55,6 +65,8 @@ async function runDailyMaintenance(asOfDate = new Date()) {
       certificateErrors: certificateResult.errors.length,
       netWorthSnapshotsProcessed: netWorthSnapshotResult.processedCount,
       netWorthSnapshotErrors: netWorthSnapshotResult.errorCount,
+      recurringAutoPayProcessed: recurringAutoPayResult.processedCount,
+      recurringAutoPayErrors: recurringAutoPayResult.errors.length,
     },
     'Finished combined daily maintenance run'
   );
@@ -65,6 +77,7 @@ async function runDailyMaintenance(asOfDate = new Date()) {
     recurring: recurringResult,
     certificatePayouts: certificateResult,
     netWorthSnapshots: netWorthSnapshotResult,
+    recurringAutoPay: recurringAutoPayResult,
   };
 }
 

@@ -120,6 +120,11 @@ describe('EmergencyCashCard (Dashboard Liquidity Ladder)', () => {
     expect(breakdown).toHaveTextContent('NBE MF 5');
     expect(breakdown).toHaveTextContent('2027-01-03 (10d)');
     expect(breakdown).toHaveTextContent('Unlocks 2027-04-01');
+    expect(screen.getByTestId('ec-group-today')).toHaveTextContent('10,000.00');
+    expect(screen.getByTestId('ec-group-within3Days')).toHaveTextContent('9,000.00');
+    expect(screen.getByTestId('ec-group-within7Days')).toHaveTextContent('20,000.00');
+    expect(screen.getByTestId('ec-group-beyond7Days')).toHaveTextContent('8,000.00');
+    expect(screen.getByTestId('ec-group-illiquid')).toHaveTextContent('11,000.00');
 
     const axeResults = await axe(container);
     expect(axeResults).toHaveNoViolations();

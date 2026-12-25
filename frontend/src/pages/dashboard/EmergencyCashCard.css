@@ -119,11 +119,25 @@
 
 [data-fs-theme] .fs-ec-group-title {
   margin: 0 0 0.4rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--fs-text-2);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+[data-fs-theme] .fs-ec-group-total {
+  font-family: var(--fs-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--fs-text);
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 [data-fs-theme] .fs-ec-list {
