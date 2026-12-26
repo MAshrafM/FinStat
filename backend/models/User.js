@@ -53,6 +53,18 @@ const UserSchema = new mongoose.Schema({
         type: [String], // bcrypt-hashed backup codes
         select: false,
     },
+    smsIngestTokenHash: {
+        type: String,   // SHA-256 hash of scoped mobile SMS ingest token
+        default: null,
+        select: false,
+        index: true,
+        sparse: true,
+    },
+    smsIngestTokenCreatedAt: {
+        type: Date,
+        default: null,
+        select: false,
+    },
     // Personal Information
     fullName: { type: String, trim: true },
     dateOfBirth: { type: Date },

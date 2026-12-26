@@ -96,13 +96,13 @@ describe('Audit v3 Phase 3b (W3b) — Flag-Gated Read Paths, Maintenance Write-F
       await request(app)
         .post('/api/bank-accounts')
         .set('Authorization', `Bearer ${token}`)
-        .send({ name: 'CIB Checking', accountType: 'Bank', isDefault: true })
+        .send({ name: 'CIB Checking', accountType: 'Bank', last4: '1001', isDefault: true })
     ).body.data;
     const nbe = (
       await request(app)
         .post('/api/bank-accounts')
         .set('Authorization', `Bearer ${token}`)
-        .send({ name: 'NBE Savings', accountType: 'Bank' })
+        .send({ name: 'NBE Savings', accountType: 'Bank', last4: '1002' })
     ).body.data;
     const cash = (
       await request(app)
@@ -233,7 +233,7 @@ describe('Audit v3 Phase 3b (W3b) — Flag-Gated Read Paths, Maintenance Write-F
     const postAcc = await request(app)
       .post('/api/bank-accounts')
       .set('Authorization', `Bearer ${token}`)
-      .send({ name: 'Blocked Acc', accountType: 'Bank' });
+      .send({ name: 'Blocked Acc', accountType: 'Bank', last4: '1003' });
     expect(postAcc.status).toBe(503);
 
     const postLogin = await request(app)
@@ -299,13 +299,13 @@ describe('Audit v3 Phase 3b (W3b) — Flag-Gated Read Paths, Maintenance Write-F
       await request(app)
         .post('/api/bank-accounts')
         .set('Authorization', `Bearer ${token}`)
-        .send({ name: 'CIB Main', accountType: 'Bank', isDefault: true })
+        .send({ name: 'CIB Main', accountType: 'Bank', last4: '2001', isDefault: true })
     ).body.data;
     const nbe = (
       await request(app)
         .post('/api/bank-accounts')
         .set('Authorization', `Bearer ${token}`)
-        .send({ name: 'NBE Reserve', accountType: 'Bank' })
+        .send({ name: 'NBE Reserve', accountType: 'Bank', last4: '2002' })
     ).body.data;
 
     await request(app)

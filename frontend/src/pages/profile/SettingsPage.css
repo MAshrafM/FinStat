@@ -284,6 +284,93 @@ html[data-fs-theme] .fs-page .settings-page .privacy-toggle-copy span {
   font-size: var(--fs-text-xs);
 }
 
+html[data-fs-theme] .fs-page .settings-page .sms-token-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--fs-surface-raised);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+  margin-top: 12px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-token-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fs-text-2);
+  font-size: var(--fs-text-sm);
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-token-reveal {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border-strong);
+  border-radius: var(--fs-radius-md);
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-token-reveal-label {
+  font-size: var(--fs-text-xs);
+  font-weight: 600;
+  color: var(--fs-text);
+  margin-bottom: 6px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-setup-guide {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-setup-guide h3 {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--fs-text);
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-guide-label {
+  font-size: var(--fs-text-xs);
+  color: var(--fs-text-2);
+  font-weight: 500;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-code-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+html[data-fs-theme] .fs-page .settings-page .sms-code-block {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-sm);
+  font-family: var(--fs-font-mono);
+  font-size: 12px;
+  color: var(--fs-text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 @media (max-width: 768px) {
   html[data-fs-theme] .fs-page .settings-page .privacy-toggle-row {
     flex-direction: column;

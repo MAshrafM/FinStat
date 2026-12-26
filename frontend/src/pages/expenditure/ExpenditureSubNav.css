@@ -75,6 +75,22 @@
   display: inline;
 }
 
+.fs-sms-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.35rem;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border-strong);
+  background: var(--fs-surface);
+  color: var(--fs-text);
+  font-family: var(--fs-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
 @media (max-width: 768px) {
   .expenditure-subnav-container {
     margin-bottom: 1.25rem;

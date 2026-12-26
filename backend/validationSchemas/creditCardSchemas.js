@@ -5,9 +5,15 @@ const ALLOWED_TX_TYPES = ['Purchase', 'Installment'];
 const ALLOWED_TX_STATUS = ['Due', 'Paid', 'Partial'];
 const ALLOWED_PAYMENT_SOURCES = ['Bank', 'Cash', 'Prepaid'];
 
+const requiredCardLast4Schema = z
+  .string({ message: 'Card last 4 digits (last4) is required' })
+  .trim()
+  .regex(/^\d{4}$/, 'Card last 4 digits (last4) must be exactly 4 digits');
+
 const createCardSchema = z.object({
   name: z.string({ message: 'Card name is required' }).trim().min(1, 'Card name cannot be empty'),
   bank: z.string({ message: 'Bank is required' }).trim().min(1, 'Bank cannot be empty'),
+  last4: requiredCardLast4Schema,
   limit: z.number({ message: 'Limit is required and must be a valid number' }).positive('Limit must be positive'),
   billingCycleDay: z
     .number({ message: 'Billing cycle day is required' })
@@ -24,6 +30,7 @@ const createCardSchema = z.object({
 const updateCardSchema = z.object({
   name: optionalString('Card name'),
   bank: optionalString('Bank'),
+  last4: requiredCardLast4Schema.optional(),
   limit: z.number({ message: 'Limit must be a valid number' }).positive('Limit must be positive').optional(),
   billingCycleDay: z
     .number({ message: 'Billing cycle day must be a number' })

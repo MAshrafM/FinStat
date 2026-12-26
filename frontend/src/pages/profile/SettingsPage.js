@@ -1,8 +1,9 @@
 // frontend/src/pages/profile/SettingsPage.js
 import React, { useState, useEffect, useCallback } from 'react';
-import { Sliders, Save, CheckCircle, HelpCircle, ArrowLeft, Trash2, Palette, Eye, EyeOff } from 'lucide-react';
+import { Sliders, Save, CheckCircle, HelpCircle, ArrowLeft, Trash2, Palette, Eye, EyeOff, Smartphone, KeyRound, Copy, RefreshCw, Inbox } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getUserProfile, updateUserProfile } from '../../services/userService';
+import smsIngestService from '../../services/smsIngestService';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Loading } from '../../components/ui';
@@ -33,13 +34,25 @@ const SettingsPage = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [costBasisMethod, setCostBasisMethod] = useState('average');
+  const [smsTokenStatus, setSmsTokenStatus] = useState({ enabled: false, createdAt: null });
+  const [newSmsToken, setNewSmsToken] = useState('');
+  const [smsTokenBusy, setSmsTokenBusy] = useState(false);
 
   const fetchSettings = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await getUserProfile();
+      const [res, smsStatus] = await Promise.all([
+        getUserProfile(),
+        smsIngestService.getSmsTokenStatus({ suppressToast: true }).catch(() => ({ enabled: false, createdAt: null })),
+      ]);
       if (res && res.user) {
         setCostBasisMethod(res.user.costBasisMethod || 'average');
+      }
+      if (smsStatus) {
+        setSmsTokenStatus({
+          enabled: Boolean(smsStatus.enabled),
+          createdAt: smsStatus.createdAt || null,
+        });
       }
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to load user settings', 'error');
@@ -47,6 +60,43 @@ const SettingsPage = () => {
       setLoading(false);
     }
   }, [addToast]);
+
+  const handleGenerateSmsToken = async () => {
+    try {
+      setSmsTokenBusy(true);
+      const res = await smsIngestService.generateSmsToken();
+      setNewSmsToken(res.token || '');
+      setSmsTokenStatus({ enabled: true, createdAt: res.createdAt || new Date().toISOString() });
+      addToast('Scoped SMS Ingest Token generated. Copy it now — it will not be shown again.', 'success');
+    } catch (err) {
+      addToast(err.response?.data?.msg || err.response?.data?.message || 'Failed to generate SMS token', 'error');
+    } finally {
+      setSmsTokenBusy(false);
+    }
+  };
+
+  const handleRevokeSmsToken = async () => {
+    try {
+      setSmsTokenBusy(true);
+      await smsIngestService.revokeSmsToken();
+      setNewSmsToken('');
+      setSmsTokenStatus({ enabled: false, createdAt: null });
+      addToast('SMS Ingest Token revoked.', 'success');
+    } catch (err) {
+      addToast(err.response?.data?.msg || err.response?.data?.message || 'Failed to revoke SMS token', 'error');
+    } finally {
+      setSmsTokenBusy(false);
+    }
+  };
+
+  const handleCopyText = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      addToast(`${label} copied to clipboard`, 'success');
+    } catch {
+      addToast(`Unable to copy ${label}. Please select and copy manually.`, 'error');
+    }
+  };
 
   useEffect(() => {
     fetchSettings();
@@ -290,6 +340,156 @@ const SettingsPage = () => {
               </button>
             </div>
           </form>
+
+          <div className="settings-card settings-card--spaced" data-testid="sms-capture-settings-card">
+            <div className="settings-section">
+              <div className="section-title">
+                <Smartphone size={20} className="section-icon" aria-hidden="true" />
+                <h2>Mobile SMS &amp; Notification Capture (Android)</h2>
+              </div>
+              <p className="section-description">
+                Forward incoming bank SMS (NBE, Vodafone Cash) and Android app notifications (InstaPay, Telda, myFawry) from MacroDroid or Tasker directly into your FinStat Pending SMS Inbox. This token can only queue pending items and can never read balances or modify your ledger.
+              </p>
+
+              <div className="sms-token-bar">
+                <div className="sms-token-status">
+                  <KeyRound size={16} aria-hidden="true" />
+                  <span>
+                    Status:{' '}
+                    <strong>{smsTokenStatus.enabled ? 'Active Token Configured' : 'Not Configured'}</strong>
+                  </span>
+                </div>
+                <div className="sms-token-actions">
+                  <button
+                    type="button"
+                    className="fs-btn fs-btn-primary"
+                    onClick={handleGenerateSmsToken}
+                    disabled={smsTokenBusy}
+                    data-testid="sms-generate-token-btn"
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    {smsTokenStatus.enabled ? 'Rotate Token' : 'Generate Ingest Token'}
+                  </button>
+                  {smsTokenStatus.enabled && (
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary"
+                      onClick={handleRevokeSmsToken}
+                      disabled={smsTokenBusy}
+                      data-testid="sms-revoke-token-btn"
+                    >
+                      Revoke Token
+                    </button>
+                  )}
+                  <Link
+                    to="/expenditures/sms-inbox"
+                    className="fs-btn fs-btn-secondary settings-nav-link"
+                    data-testid="link-sms-inbox"
+                  >
+                    <Inbox size={15} aria-hidden="true" /> Open SMS Inbox
+                  </Link>
+                </div>
+              </div>
+
+              {newSmsToken && (
+                <div className="sms-token-reveal" role="status" data-testid="sms-token-reveal">
+                  <div className="sms-token-reveal-label">
+                    Copy this token now (shown once):
+                  </div>
+                  <div className="sms-code-row">
+                    <code className="sms-code-block">{newSmsToken}</code>
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary"
+                      onClick={() => handleCopyText(newSmsToken, 'Ingest Token')}
+                    >
+                      <Copy size={14} aria-hidden="true" /> Copy
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="sms-setup-guide">
+                <h3>MacroDroid Quick Setup</h3>
+                <div className="sms-guide-item">
+                  <span className="sms-guide-label">1. Webhook URL (HTTP POST)</span>
+                  <div className="sms-code-row">
+                    <code className="sms-code-block">{smsIngestService.getSmsWebhookUrl()}</code>
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary"
+                      onClick={() => handleCopyText(smsIngestService.getSmsWebhookUrl(), 'Webhook URL')}
+                    >
+                      <Copy size={14} aria-hidden="true" /> Copy
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sms-guide-item">
+                  <span className="sms-guide-label">2. Required HTTP Headers</span>
+                  <div className="sms-code-row">
+                    <code className="sms-code-block">
+                      {`Content-Type: application/json\nX-SMS-Ingest-Token: ${newSmsToken || '<YOUR_INGEST_TOKEN>'}`}
+                    </code>
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary"
+                      onClick={() =>
+                        handleCopyText(
+                          `Content-Type: application/json\nX-SMS-Ingest-Token: ${newSmsToken || '<YOUR_INGEST_TOKEN>'}`,
+                          'HTTP Headers'
+                        )
+                      }
+                    >
+                      <Copy size={14} aria-hidden="true" /> Copy
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sms-guide-item">
+                  <span className="sms-guide-label">3. JSON Body (SMS Trigger — NBE, Vodafone Cash)</span>
+                  <div className="sms-code-row">
+                    <code className="sms-code-block">
+                      {'{"source":"sms","sender":"{sms_number}","body":"{sms_message}"}'}
+                    </code>
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary"
+                      onClick={() =>
+                        handleCopyText(
+                          '{"source":"sms","sender":"{sms_number}","body":"{sms_message}"}',
+                          'SMS JSON Body'
+                        )
+                      }
+                    >
+                      <Copy size={14} aria-hidden="true" /> Copy
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sms-guide-item">
+                  <span className="sms-guide-label">4. JSON Body (App Notification Trigger — InstaPay, Telda, myFawry)</span>
+                  <div className="sms-code-row">
+                    <code className="sms-code-block">
+                      {'{"source":"notification","appName":"{not_app_name}","body":"{notification}"}'}
+                    </code>
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary"
+                      onClick={() =>
+                        handleCopyText(
+                          '{"source":"notification","appName":"{not_app_name}","body":"{notification}"}',
+                          'Notification JSON Body'
+                        )
+                      }
+                    >
+                      <Copy size={14} aria-hidden="true" /> Copy
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
           <div className="settings-card settings-card--spaced">
             <div className="settings-section">

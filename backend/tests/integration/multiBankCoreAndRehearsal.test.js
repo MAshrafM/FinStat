@@ -161,7 +161,7 @@ describe('Audit v3 Phase 3a (W3a) — Multi-Bank Core, Dual-Write, Migration & M
     const prepaidRes = await request(app)
       .post('/api/bank-accounts')
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ name: 'Telda Card', accountType: 'Prepaid', isDefault: true });
+      .send({ name: 'Telda Card', accountType: 'Prepaid', last4: '4321', isDefault: true });
     expect(prepaidRes.status).toBe(201);
     expect(prepaidRes.body.data.legacyBucket).toBe('prepaid');
 
@@ -177,7 +177,7 @@ describe('Audit v3 Phase 3a (W3a) — Multi-Bank Core, Dual-Write, Migration & M
     const viewerCreate = await request(app)
       .post('/api/bank-accounts')
       .set('Authorization', `Bearer ${viewerToken}`)
-      .send({ name: 'Blocked', accountType: 'Bank' });
+      .send({ name: 'Blocked', accountType: 'Bank', last4: '9999' });
     expect(viewerCreate.status).toBe(403);
 
     const idorGet = await request(app)
@@ -450,7 +450,7 @@ describe('Audit v3 Phase 3a (W3a) — Multi-Bank Core, Dual-Write, Migration & M
     const accRes = await request(app)
       .post('/api/bank-accounts')
       .set('Authorization', `Bearer ${token}`)
-      .send({ name: 'QNB Main', accountType: 'Bank', isDefault: true });
+      .send({ name: 'QNB Main', accountType: 'Bank', last4: '2468', isDefault: true });
     expect(accRes.status).toBe(201);
 
     await request(app)

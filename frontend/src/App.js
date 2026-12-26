@@ -49,6 +49,7 @@ const RulesPage = React.lazy(() => import('./pages/expenditure/RulesPage'));
 const RecurringSuggestionsPage = React.lazy(() => import('./pages/expenditure/RecurringSuggestionsPage'));
 const RecurringBills = React.lazy(() => import('./pages/expenditure/RecurringBills'));
 const BudgetsPage = React.lazy(() => import('./pages/expenditure/BudgetsPage'));
+const SmsInboxPage = React.lazy(() => import('./pages/expenditure/SmsInboxPage'));
 
 // Trades
 const TradeLogPage = React.lazy(() => import('./pages/trades/TradeLogPage'));
@@ -187,6 +188,7 @@ function App() {
                 <Route path="/expenditures/budgets" element={<BudgetsPage />} />
                 <Route path="/expenditures/recurring" element={<RecurringSuggestionsPage />} />
                 <Route path="/expenditures/bills" element={<RecurringBills />} />
+                <Route path="/expenditures/sms-inbox" element={<SmsInboxPage />} />
                 <Route path="/expenditure-analysis" element={<ExpenditureAnalysisPage />} />
 
                 {/* Investment Asset Classes (Canonical & Legacy Redirects) */}
