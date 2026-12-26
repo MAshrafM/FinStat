@@ -1,6 +1,6 @@
 const { createSchema: certCreate } = require('../../../validationSchemas/certificateSchemas');
 const { createSchema: currCreate } = require('../../../validationSchemas/currencySchemas');
-const { createCardSchema, createTransactionSchema, createPaymentSchema } = require('../../../validationSchemas/creditCardSchemas');
+const { createCardSchema, createTransactionSchema } = require('../../../validationSchemas/creditCardSchemas');
 const { updateSchema: taxUpdate } = require('../../../validationSchemas/taxSchemas');
 const { createSchema: insCreate } = require('../../../validationSchemas/insuranceSchemas');
 
@@ -60,6 +60,7 @@ describe('Additional Validation Schemas (Unit Tests)', () => {
       const valid = {
         name: 'Platinum Card',
         bank: 'CIB',
+        last4: '4321',
         limit: 150000,
         billingCycleDay: 25,
       };

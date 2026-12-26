@@ -252,6 +252,7 @@ describe('AUD2-FE-004: Double-Submit Protection Across All 9 Financial Forms & M
 
     fireEvent.change(screen.getByLabelText(/card name/i), { target: { value: 'Visa Gold' } });
     fireEvent.change(screen.getByLabelText(/^bank$/i), { target: { value: 'CIB' } });
+    fireEvent.change(screen.getByLabelText(/card last 4 digits/i), { target: { value: '4455' } });
     fireEvent.change(screen.getByLabelText(/credit limit/i), { target: { value: '50000' } });
     fireEvent.change(screen.getByLabelText(/billing cycle day/i), { target: { value: '25' } });
 
@@ -276,7 +277,7 @@ describe('AUD2-FE-004: Double-Submit Protection Across All 9 Financial Forms & M
         isOpen={true}
         onClose={jest.fn()}
         onCardUpdated={jest.fn()}
-        card={{ _id: 'c1', name: 'Visa Gold', bank: 'CIB', limit: 50000, billingCycleDay: 25 }}
+        card={{ _id: 'c1', name: 'Visa Gold', bank: 'CIB', last4: '4455', limit: 50000, billingCycleDay: 25 }}
       />
     );
 

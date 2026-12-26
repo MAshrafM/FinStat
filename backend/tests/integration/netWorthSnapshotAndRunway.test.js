@@ -211,6 +211,7 @@ describe('Phase A2-8b-2 (FEAT2-006): NetWorthSnapshot & 30/90-Day Cash Flow Runw
         user: userA._id,
         name: 'CIB Titanium',
         bank: 'CIB',
+        last4: '5566',
         limit: 50000,
         billingCycleDay: 25,
         dueDay: 15,
@@ -218,7 +219,7 @@ describe('Phase A2-8b-2 (FEAT2-006): NetWorthSnapshot & 30/90-Day Cash Flow Runw
       await CardTransaction.create({
         user: userA._id,
         card: card._id,
-        date: minusDays(10),
+        date: now,
         description: 'Electronics',
         amount: 2000,
         amountInPiastres: 200000,

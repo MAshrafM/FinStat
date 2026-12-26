@@ -129,6 +129,7 @@ describe('Audit v3 Phase 3b (T6a-UI & T6a-Pickers): AccountsPage, AccountSelecto
     const createDialog = screen.getByRole('dialog');
     await userEvent.type(within(createDialog).getByLabelText(/Account Name/i), 'Telda Card');
     await userEvent.selectOptions(within(createDialog).getByLabelText(/Account Type/i), 'Prepaid');
+    await userEvent.type(within(createDialog).getByLabelText(/Last 4 Digits/i), '7788');
     await userEvent.click(within(createDialog).getByRole('button', { name: /Create Account/i }));
 
     await waitFor(() => {
