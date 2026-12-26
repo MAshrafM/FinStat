@@ -16,6 +16,7 @@ const Certificate = require('../../models/Certificate');
 const Person = require('../../models/Person');
 const Loan = require('../../models/Loan');
 const Goal = require('../../models/Goal');
+const PendingSmsTransaction = require('../../models/PendingSmsTransaction');
 const { loadAllModels } = require('../../scripts/syncIndexes');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-a2-8c-2';
@@ -158,6 +159,42 @@ describe('Phase A2-8c-2: Proactive Due-Date Notifications & Financial Goals (Rea
         ],
       });
 
+      // 5. Pending SMS transaction awaiting review (and one for User B that must be excluded)
+      const pendingSms = await PendingSmsTransaction.create({
+        user: userAId,
+        source: 'sms',
+        sender: 'NBE',
+        dedupHash: 'notif-test-sms-a',
+        status: 'pending',
+        parsed: {
+          provider: 'nbe',
+          direction: 'debit',
+          amount: 179.99,
+          amountInPiastres: 17999,
+          currency: 'EGP',
+          last4: '7721',
+          merchant: 'Google One',
+          transactionDate: now,
+        },
+      });
+      await PendingSmsTransaction.create({
+        user: userBId,
+        source: 'sms',
+        sender: 'NBE',
+        dedupHash: 'notif-test-sms-b',
+        status: 'pending',
+        parsed: {
+          provider: 'nbe',
+          direction: 'debit',
+          amount: 50,
+          amountInPiastres: 5000,
+          currency: 'EGP',
+          last4: '9999',
+          merchant: 'Other Tenant Merchant',
+          transactionDate: now,
+        },
+      });
+
       const res = await request(app)
         .get('/api/notifications/upcoming?days=7')
         .set('x-auth-token', tokenA);
@@ -188,6 +225,14 @@ describe('Phase A2-8c-2: Proactive Due-Date Notifications & Financial Goals (Rea
       expect(loanAlert.severity).toBe('info');
       expect(loanAlert.link).toBe(`/lending/loans/${loan._id}`);
       expect(loanAlert.amount).toBe(5000);
+
+      const smsAlert = items.find((i) => i.type === 'pending_sms');
+      expect(smsAlert).toBeDefined();
+      expect(smsAlert.severity).toBe('upcoming');
+      expect(smsAlert.amount).toBe(179.99);
+      expect(smsAlert.title).toContain('Google One');
+      expect(smsAlert.link).toBe(`/expenditures/sms-inbox?review=${pendingSms._id}`);
+      expect(items.some((i) => i.title.includes('Other Tenant Merchant'))).toBe(false);
 
       // Overdue items must come before upcoming & info
       const severities = items.map((i) => i.severity);

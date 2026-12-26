@@ -5,6 +5,7 @@ const CreditCard = require('../models/CreditCard');
 const Certificate = require('../models/Certificate');
 const Loan = require('../models/Loan');
 const FractionalProperty = require('../models/FractionalProperty');
+const PendingSmsTransaction = require('../models/PendingSmsTransaction');
 require('../models/Person'); // Ensure Person schema is registered for populate
 const { computeAllCardSummaries } = require('./creditCardService');
 const { fromPiastres } = require('../utils/currencyUtils');
@@ -46,7 +47,7 @@ async function getUpcomingNotifications(userId, days = 7, now = new Date()) {
   const windowEnd = new Date(addDays(todayStart, days).getTime() + MS_PER_DAY - 1);
   const certWindowEnd = new Date(addDays(todayStart, CERT_LOOKAHEAD_DAYS).getTime() + MS_PER_DAY - 1);
 
-  const [bills, cards, certificates, loans, fractionalProps] = await Promise.all([
+  const [bills, cards, certificates, loans, fractionalProps, pendingSmsItems] = await Promise.all([
     RecurringBill.find({
       user: userObjectId,
       isActive: true,
@@ -82,6 +83,16 @@ async function getUpcomingNotifications(userId, days = 7, now = new Date()) {
           status: { $ne: 'exited' },
         })
           .select('propertyName installments')
+          .lean()
+      : Promise.resolve([]),
+    typeof PendingSmsTransaction?.find === 'function'
+      ? PendingSmsTransaction.find({
+          user: userObjectId,
+          status: 'pending',
+        })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .select('source parsed.provider parsed.merchant parsed.amount parsed.amountInPiastres parsed.last4 parsed.transactionDate createdAt')
           .lean()
       : Promise.resolve([]),
   ]);
@@ -195,6 +206,25 @@ async function getUpcomingNotifications(userId, days = 7, now = new Date()) {
         link: `/real-estate/fractional/${prop._id}`,
       });
     }
+  }
+
+  // 6. Pending Mobile SMS / App Notification Transactions awaiting review
+  for (const sms of Array.isArray(pendingSmsItems) ? pendingSmsItems : []) {
+    const p = sms.parsed || {};
+    const txDate = new Date(p.transactionDate || sms.createdAt || now);
+    const amount = p.amountInPiastres ? fromPiastres(p.amountInPiastres) : (p.amount || 0);
+    const providerLabel = (p.provider || sms.source || 'SMS').toUpperCase();
+    const last4Suffix = p.last4 ? ` •••• ${p.last4}` : '';
+    items.push({
+      id: `sms-${sms._id}`,
+      type: 'pending_sms',
+      severity: 'upcoming',
+      title: `Review ${sms.source === 'notification' ? 'notification' : 'SMS'}: ${p.merchant || 'Transaction'}`,
+      subtitle: `${providerLabel}${last4Suffix} · Tap to log`,
+      amount,
+      dueDate: Number.isNaN(txDate.getTime()) ? now.toISOString() : txDate.toISOString(),
+      link: `/expenditures/sms-inbox?review=${sms._id}`,
+    });
   }
 
   items.sort((a, b) => {
