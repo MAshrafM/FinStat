@@ -18,6 +18,7 @@ const { evaluateRules } = require('../utils/ruleEngine');
 const { validateSplits } = require('../utils/splitValidator');
 const { resolveExchangeRate } = require('../utils/exchangeRateResolver');
 const { isBridgeRecord } = require('../utils/incomeBridge');
+const { createExpenditureFromCardTransaction } = require('../utils/cardPaymentBridge');
 const { escapeRegex } = require('../utils/requestHelpers');
 const {
   BadRequestError,
@@ -705,12 +706,18 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeComm
         amountInPiastres: bill.amountInPiastres,
         date: paymentDate,
         type: 'Purchase',
-        createExpenditure: false,
+        createExpenditure: true,
         status: 'Due',
         paidAmount: 0,
         paidAmountInPiastres: 0,
       });
       await cardTransaction.save({ session });
+      const linkedExpenditure = await createExpenditureFromCardTransaction(
+        cardTransaction,
+        card,
+        userId,
+        session
+      );
 
       const updatedBill = await RecurringBill.findOneAndUpdate(
         { _id: bill._id, user: userId, deletedAt: null, nextDueDate: expectedNextDue },
@@ -718,6 +725,7 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeComm
           $set: {
             lastPaidDate: paymentDate,
             lastCardTransactionId: cardTransaction._id,
+            lastExpenditureId: linkedExpenditure?._id || null,
             nextDueDate: advanceNextDueDate(bill.nextDueDate, bill.frequency, bill.dueDay),
           },
         },
@@ -728,7 +736,7 @@ const payRecurringBill = async ({ userId, id, data = {}, canModify, onBeforeComm
         throw new ConflictError('Recurring bill was already paid for this cycle');
       }
 
-      const payload = { expenditure: null, cardTransaction, bill: updatedBill };
+      const payload = { expenditure: linkedExpenditure || null, cardTransaction, bill: updatedBill };
       if (onBeforeCommit) {
         await onBeforeCommit(session, { msg: 'Bill bridged to credit card successfully', ...payload });
       }

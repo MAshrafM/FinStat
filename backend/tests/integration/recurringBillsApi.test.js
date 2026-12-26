@@ -580,7 +580,7 @@ describe('Step 7C.1a: [FEAT-005, GAP-009] Recurring Bills & Scheduler API Integr
       expect(createRes.body.bill.paymentMethod).toBe('CreditCard');
       expect(createRes.body.bill.autoPay).toBe(true);
 
-      // Run auto-pay cron on 2026-12-15 -> posts 1 CardTransaction, 0 Expenditures, advances nextDueDate to 2027-01-10
+      // Run auto-pay cron on 2026-12-15 -> posts 1 CardTransaction + 1 linked unsettled Credit Card Expenditure (0 Bank deduction), advances nextDueDate to 2027-01-10
       const cronRes1 = await runAutoPayCreditCardBills(new Date('2026-12-15T02:00:00Z'));
       expect(cronRes1.processedCount).toBe(1);
       expect(cronRes1.errors).toEqual([]);
@@ -589,23 +589,30 @@ describe('Step 7C.1a: [FEAT-005, GAP-009] Recurring Bills & Scheduler API Integr
       expect(cardTxs).toHaveLength(1);
       expect(cardTxs[0].amountInPiastres).toBe(25000);
       expect(cardTxs[0].status).toBe('Due');
-      expect(cardTxs[0].createExpenditure).toBe(false);
+      expect(cardTxs[0].createExpenditure).toBe(true);
+      expect(cardTxs[0].linkedExpenditureId).toBeTruthy();
 
-      const expCount = await Expenditure.countDocuments({ user: managerUser._id, deletedAt: null });
-      expect(expCount).toBe(0);
+      const linkedExps = await Expenditure.find({ user: managerUser._id, deletedAt: null }).lean();
+      expect(linkedExps).toHaveLength(1);
+      expect(linkedExps[0].paymentMethod).toBe('Credit Card');
+      expect(linkedExps[0].paidWithCreditCard).toBe(true);
+      expect(linkedExps[0].settledFromBank).toBe(false);
+      expect(linkedExps[0].bank).toBe(0);
 
       // Re-running cron on same day is idempotent (nextDueDate already advanced to 2027-01-10)
       const cronRes2 = await runAutoPayCreditCardBills(new Date('2026-12-15T02:00:00Z'));
       expect(cronRes2.processedCount).toBe(0);
 
-      // Manual Pay Now also bridges to CardTransaction
+      // Manual Pay Now also bridges to CardTransaction + linked unsettled Credit Card Expenditure
       const manualPayRes = await request(app)
         .post(`/api/expenditures/bills/${createRes.body.bill._id}/pay`)
         .set('Authorization', managerAuth)
         .send({});
       expect(manualPayRes.status).toBe(200);
       expect(manualPayRes.body.cardTransaction).toBeDefined();
-      expect(manualPayRes.body.expenditure).toBeNull();
+      expect(manualPayRes.body.expenditure).toBeDefined();
+      expect(manualPayRes.body.expenditure.paymentMethod).toBe('Credit Card');
+      expect(manualPayRes.body.expenditure.settledFromBank).toBe(false);
     });
   });
 });
