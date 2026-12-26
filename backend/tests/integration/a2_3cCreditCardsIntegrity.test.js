@@ -63,6 +63,7 @@ describe('Phase A2-3c: Credit Cards Service, Payments, Cycles & Cascade Integrit
         .send({
           name: 'CIB Platinum',
           bank: 'CIB',
+          last4: '3101',
           limit: 20000,
           billingCycleDay: 25,
           statementCloseDay: 25,
@@ -186,6 +187,7 @@ describe('Phase A2-3c: Credit Cards Service, Payments, Cycles & Cascade Integrit
         .send({
           name: 'NBK World',
           bank: 'NBK',
+          last4: '3102',
           limit: 30000,
           billingCycleDay: 25,
           statementCloseDay: 25,
@@ -321,7 +323,7 @@ describe('Phase A2-3c: Credit Cards Service, Payments, Cycles & Cascade Integrit
       const cardRes = await request(app)
         .post('/api/credit-cards/cards')
         .set(authHeader())
-        .send({ name: 'Cascade Card', bank: 'CIB', limit: 10000, billingCycleDay: 25 })
+        .send({ name: 'Cascade Card', bank: 'CIB', last4: '3103', limit: 10000, billingCycleDay: 25 })
         .expect(201);
       const cardId = cardRes.body._id;
 

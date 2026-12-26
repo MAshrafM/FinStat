@@ -119,6 +119,7 @@ app.use('/api/fractional-real-estate', require('./routes/fractionalRealEstate'))
 app.use('/api/bank-accounts', require('./routes/bankAccounts'));
 app.use('/api/analytics', require('./routes/analytics'));
 app.use('/api/stocks', require('./routes/stocks'));
+app.use('/api/sms-ingest', require('./routes/smsIngest'));
 
 
 let serverInstance = null;

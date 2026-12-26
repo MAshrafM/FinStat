@@ -10,6 +10,7 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
   const [formData, setFormData] = useState({
     name: '',
     bank: '',
+    last4: '',
     limit: '',
     billingCycleDay: '',
   });
@@ -24,6 +25,12 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
     e.preventDefault();
     setError('');
 
+    const trimmedLast4 = (formData.last4 || '').trim();
+    if (!/^\d{4}$/.test(trimmedLast4)) {
+      setError('Card Last 4 Digits must be exactly 4 numbers.');
+      return;
+    }
+
     const day = parseInt(formData.billingCycleDay, 10);
     if (Number.isNaN(day) || day < 1 || day > 28) {
       setError('Billing Cycle Day must be between 1 and 28.');
@@ -33,6 +40,7 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
     try {
       const dataToSubmit = {
         ...formData,
+        last4: trimmedLast4,
         limit: parseFloat(formData.limit),
         billingCycleDay: day,
       };
@@ -73,6 +81,22 @@ const AddCardModal = ({ isOpen, onClose, onCardAdded }) => {
             className="cc-modal-input"
             placeholder="e.g., CIB, NBE"
             value={formData.bank}
+            onChange={handleChange}
+            required
+          />
+        </div>
+        <div className="cc-modal-field">
+          <label htmlFor="cc-add-last4">Card Last 4 Digits</label>
+          <input
+            id="cc-add-last4"
+            type="text"
+            name="last4"
+            inputMode="numeric"
+            pattern="\d{4}"
+            maxLength={4}
+            className="cc-modal-input fs-num"
+            placeholder="e.g., 7721"
+            value={formData.last4}
             onChange={handleChange}
             required
           />

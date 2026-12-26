@@ -1,7 +1,8 @@
 // frontend/src/pages/expenditure/ExpenditureSubNav.js
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FaListAlt, FaSlidersH, FaChartPie, FaSyncAlt } from 'react-icons/fa';
+import { FaListAlt, FaSlidersH, FaChartPie, FaSyncAlt, FaSms } from 'react-icons/fa';
+import { getPendingSmsCount } from '../../services/smsIngestService';
 import './ExpenditureSubNav.css';
 
 const TABS = [
@@ -35,12 +36,35 @@ const TABS = [
     labelShort: 'Recurring',
     icon: FaSyncAlt,
     isActive: (pathname) => pathname.startsWith('/expenditures/recurring')
+  },
+  {
+    path: '/expenditures/sms-inbox',
+    labelFull: 'SMS Inbox',
+    labelShort: 'SMS',
+    icon: FaSms,
+    showSmsBadge: true,
+    isActive: (pathname) => pathname.startsWith('/expenditures/sms-inbox')
   }
 ];
 
 const ExpenditureSubNav = () => {
   const location = useLocation();
   const currentPath = location.pathname;
+  const [pendingSmsCount, setPendingSmsCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    getPendingSmsCount({ suppressToast: true })
+      .then((res) => {
+        if (active && typeof res?.count === 'number') {
+          setPendingSmsCount(res.count);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentPath]);
 
   return (
     <nav className="expenditure-subnav-container" aria-label="Expenditure Navigation">
@@ -58,6 +82,11 @@ const ExpenditureSubNav = () => {
               <Icon className="subnav-icon" />
               <span className="subnav-label-full">{tab.labelFull}</span>
               <span className="subnav-label-short">{tab.labelShort}</span>
+              {tab.showSmsBadge && pendingSmsCount > 0 && (
+                <span className="fs-sms-nav-badge" data-testid="sms-inbox-badge">
+                  {pendingSmsCount}
+                </span>
+              )}
             </Link>
           );
         })}

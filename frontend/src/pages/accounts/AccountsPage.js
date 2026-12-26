@@ -148,7 +148,13 @@ const AccountsPage = () => {
       setFormError('Account name is required.');
       return;
     }
-    if (form.last4 && !/^\d{4}$/.test(form.last4.trim())) {
+    const trimmedLast4 = (form.last4 || '').trim();
+    const requiresLast4 = form.accountType === 'Bank' || form.accountType === 'Prepaid';
+    if (requiresLast4 && !/^\d{4}$/.test(trimmedLast4)) {
+      setFormError(`Last 4 digits (4 numbers) is required for ${TYPE_LABELS[form.accountType]} accounts.`);
+      return;
+    }
+    if (trimmedLast4 && !/^\d{4}$/.test(trimmedLast4)) {
       setFormError('Last 4 digits must be empty or exactly 4 numbers.');
       return;
     }
@@ -534,14 +540,20 @@ const AccountsPage = () => {
                 </div>
 
                 <div className="accounts-field">
-                  <label htmlFor="acc-last4">Last 4 Digits (Optional)</label>
+                  <label htmlFor="acc-last4">
+                    {form.accountType === 'Bank' || form.accountType === 'Prepaid'
+                      ? 'Card Last 4 Digits (Required)'
+                      : 'Last 4 Digits (Optional — e.g. wallet phone last 4)'}
+                  </label>
                   <input
                     id="acc-last4"
                     type="text"
+                    inputMode="numeric"
                     value={form.last4}
                     onChange={(e) => setForm((f) => ({ ...f, last4: e.target.value }))}
                     placeholder="1234"
                     maxLength={4}
+                    required={form.accountType === 'Bank' || form.accountType === 'Prepaid'}
                   />
                 </div>
               </div>

@@ -25,6 +25,8 @@ const last4Schema = z
   })
   .optional();
 
+const LAST4_REQUIRED_ACCOUNT_TYPES = ['Bank', 'Prepaid'];
+
 const createBankAccountSchema = z
   .object({
     name: z
@@ -44,7 +46,19 @@ const createBankAccountSchema = z
     isDefault: z.boolean().optional(),
     notes: optionalString('Notes', 500),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (LAST4_REQUIRED_ACCOUNT_TYPES.includes(data.accountType)) {
+      const normalized = typeof data.last4 === 'string' ? data.last4.trim() : '';
+      if (!/^\d{4}$/.test(normalized)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['last4'],
+          message: `last4 (4 digits) is required for ${data.accountType} accounts`,
+        });
+      }
+    }
+  });
 
 const updateBankAccountSchema = z
   .object({

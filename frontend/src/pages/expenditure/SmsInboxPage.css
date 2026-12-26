@@ -1,0 +1,128 @@
+/* frontend/src/pages/expenditure/SmsInboxPage.css */
+/* Dark Graphite design system: [data-fs-theme] prefix, tokens.json vars only */
+
+[data-fs-theme] .fs-sms-inbox-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-sms-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+[data-fs-theme] .fs-sms-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1.25rem;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-lg);
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-sms-empty h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-sms-empty p {
+  margin: 0;
+  font-size: 0.875rem;
+  max-width: 480px;
+}
+
+[data-fs-theme] .fs-sms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-sms-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--fs-surface);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+}
+
+[data-fs-theme] .fs-sms-card-main {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+[data-fs-theme] .fs-sms-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+[data-fs-theme] .fs-sms-card-merchant {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-sms-card-amount {
+  font-family: var(--fs-font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--fs-text);
+}
+
+[data-fs-theme] .fs-sms-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+[data-fs-theme] .fs-sms-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border-strong);
+  background: var(--fs-bg);
+  color: var(--fs-text-2);
+  font-size: 0.75rem;
+}
+
+[data-fs-theme] .fs-sms-card-date {
+  font-size: 0.75rem;
+  color: var(--fs-text-3);
+  font-family: var(--fs-font-mono);
+}
+
+[data-fs-theme] .fs-sms-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  [data-fs-theme] .fs-sms-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  [data-fs-theme] .fs-sms-card-main {
+    min-width: 0;
+  }
+}

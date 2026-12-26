@@ -203,6 +203,7 @@ describe('Data Integrity, Piastre Conversions & Soft Delete System (Integration 
         .send({
           name: 'CIB Titanium Card',
           bank: 'CIB',
+          last4: '4101',
           limit: 35000.5,
           billingCycleDay: 15,
         });

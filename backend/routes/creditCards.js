@@ -37,6 +37,7 @@ const { getStatementPeriod, getStatementCycles } = require('../utils/statementCy
 const { checkPortfolioUtilization } = require('../utils/utilizationMonitor');
 const { reconcileCycle } = require('../utils/reconciliationEngine');
 const { executeInTransaction, withSession } = require('../utils/ledgerHelpers');
+const { assertUniqueLast4ForUser } = require('../utils/last4Guard');
 const {
   getCardCycleBoundary,
   needsCycleReset,
@@ -58,6 +59,11 @@ router.post('/cards', auth, validate({ body: createCardSchema }), asyncHandler(a
     throw new ForbiddenError('Viewers have read-only access');
   }
   const validatedBody = getValidated(req, 'body');
+  await assertUniqueLast4ForUser({
+    userId: req.effectiveUserId,
+    last4: validatedBody.last4,
+    excludeModel: 'CreditCard',
+  });
   const newCard = new CreditCard({
     ...validatedBody,
     user: req.effectiveUserId,
@@ -80,6 +86,14 @@ router.put('/cards/:id', auth, validate({ params: paramsSchema, body: updateCard
   const validatedBody = getValidated(req, 'body');
 
   const updateData = { ...validatedBody };
+  if (validatedBody.last4 !== undefined) {
+    await assertUniqueLast4ForUser({
+      userId: req.effectiveUserId,
+      last4: validatedBody.last4,
+      excludeModel: 'CreditCard',
+      excludeId: id,
+    });
+  }
   if (validatedBody.limit !== undefined) {
     updateData.limitInPiastres = toPiastres(validatedBody.limit);
   }

@@ -1,0 +1,107 @@
+/* frontend/src/pages/expenditure/SmsQuickLogModal.css */
+/* Dark Graphite tokens only, [data-fs-theme] scoped */
+
+[data-fs-theme] .fs-sms-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+[data-fs-theme] .fs-sms-meta-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-md);
+}
+
+[data-fs-theme] .fs-sms-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+[data-fs-theme] .fs-sms-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--fs-radius-pill);
+  border: 1px solid var(--fs-border-strong);
+  background: var(--fs-surface);
+  color: var(--fs-text-2);
+  font-family: var(--fs-font-mono);
+  font-size: 0.75rem;
+}
+
+[data-fs-theme] .fs-sms-fee-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-sms-form-error {
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--fs-radius-sm);
+  border: 1px solid var(--fs-border-strong);
+  background: var(--fs-bg);
+  color: var(--fs-text);
+  font-size: 0.8125rem;
+}
+
+[data-fs-theme] .fs-sms-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+[data-fs-theme] .fs-sms-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+[data-fs-theme] .fs-sms-field label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--fs-text-2);
+}
+
+[data-fs-theme] .fs-sms-field input,
+[data-fs-theme] .fs-sms-field select {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  background: var(--fs-bg);
+  border: 1px solid var(--fs-border);
+  border-radius: var(--fs-radius-sm);
+  color: var(--fs-text);
+  font-size: 0.875rem;
+}
+
+[data-fs-theme] .fs-sms-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--fs-text-2);
+  cursor: pointer;
+}
+
+[data-fs-theme] .fs-sms-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--fs-border);
+}
+
+@media (max-width: 640px) {
+  [data-fs-theme] .fs-sms-field-grid {
+    grid-template-columns: 1fr;
+  }
+}

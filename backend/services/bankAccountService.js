@@ -8,6 +8,7 @@ const {
   resolveLiquidBalanceInPiastres,
 } = require('../utils/ledgerHelpers');
 const { BadRequestError, ForbiddenError, NotFoundError } = require('../utils/errors');
+const { assertUniqueLast4ForUser } = require('../utils/last4Guard');
 const { logger } = require('../utils/logger');
 
 const ACCOUNT_TYPE_TO_BUCKET = Object.freeze({
@@ -385,6 +386,15 @@ const createAccount = async ({ userId, data, canModify }) => {
   const openingPiastres = toPiastres(data.openingBalance || 0);
 
   return executeInTransaction(async (session) => {
+    if (data.last4) {
+      await assertUniqueLast4ForUser({
+        userId,
+        last4: data.last4,
+        excludeModel: 'BankAccount',
+        session,
+      });
+    }
+
     const existingDefault = await BankAccount.findOne({
       user: userId,
       legacyBucket,
@@ -503,7 +513,23 @@ const updateAccount = async ({ userId, id, data, canModify }) => {
       account.legacyBucket = targetBucket;
     }
     if (data.institution !== undefined) account.institution = data.institution;
-    if (data.last4 !== undefined) account.last4 = data.last4;
+    if (data.last4 !== undefined) {
+      const nextType = data.accountType !== undefined ? data.accountType : account.accountType;
+      const trimmedLast4 = String(data.last4).trim();
+      if ((nextType === 'Bank' || nextType === 'Prepaid') && !/^\d{4}$/.test(trimmedLast4)) {
+        throw new BadRequestError(`last4 (4 digits) is required for ${nextType} accounts`);
+      }
+      if (trimmedLast4) {
+        await assertUniqueLast4ForUser({
+          userId,
+          last4: trimmedLast4,
+          excludeModel: 'BankAccount',
+          excludeId: account._id,
+          session,
+        });
+      }
+      account.last4 = trimmedLast4;
+    }
     if (data.notes !== undefined) account.notes = data.notes;
     account.isArchived = nextArchived;
     account.isDefault = nextDefault;

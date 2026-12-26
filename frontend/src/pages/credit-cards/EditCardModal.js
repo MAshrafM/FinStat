@@ -9,6 +9,7 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
   const [formData, setFormData] = useState({
     name: '',
     bank: '',
+    last4: '',
     limit: '',
     billingCycleDay: '',
   });
@@ -19,6 +20,7 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
       setFormData({
         name: card.name || '',
         bank: card.bank || '',
+        last4: card.last4 || '',
         limit: card.limit !== undefined ? card.limit.toString() : '',
         billingCycleDay: card.billingCycleDay !== undefined ? card.billingCycleDay.toString() : '',
       });
@@ -36,6 +38,12 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
     if (!card || !card._id) return;
     setError('');
 
+    const trimmedLast4 = (formData.last4 || '').trim();
+    if (!/^\d{4}$/.test(trimmedLast4)) {
+      setError('Card Last 4 Digits must be exactly 4 numbers.');
+      return;
+    }
+
     const day = parseInt(formData.billingCycleDay, 10);
     if (Number.isNaN(day) || day < 1 || day > 31) {
       setError('Billing Cycle Day must be between 1 and 31.');
@@ -52,6 +60,7 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
       const dataToSubmit = {
         name: formData.name,
         bank: formData.bank,
+        last4: trimmedLast4,
         limit: limitVal,
         billingCycleDay: day,
       };
@@ -98,6 +107,22 @@ const EditCardModal = ({ isOpen, onClose, card, onCardUpdated }) => {
             className="cc-modal-input"
             placeholder="e.g., CIB, NBE"
             value={formData.bank}
+            onChange={handleChange}
+            required
+          />
+        </div>
+        <div className="cc-modal-field">
+          <label htmlFor="cc-edit-last4">Card Last 4 Digits</label>
+          <input
+            id="cc-edit-last4"
+            type="text"
+            name="last4"
+            inputMode="numeric"
+            pattern="\d{4}"
+            maxLength={4}
+            className="cc-modal-input fs-num"
+            placeholder="e.g., 7721"
+            value={formData.last4}
             onChange={handleChange}
             required
           />
