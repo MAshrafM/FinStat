@@ -118,6 +118,7 @@ jobs:
         run: npx jest --runInBand --coverage --coverageReporters=text-summary
         env:
           NODE_ENV: test
+          NODE_OPTIONS: --max-old-space-size=4096
           MONGO_URI: mongodb://127.0.0.1:27017/finstat_ci_test?replicaSet=rs0&directConnection=true
           JWT_SECRET: test_jwt_secret_must_be_at_least_32_characters_long_for_security
           CRON_SECRET: test_cron_secret_min_16_chars
