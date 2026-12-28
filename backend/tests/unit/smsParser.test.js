@@ -11,6 +11,8 @@ describe('smsParser (Bilingual Egyptian SMS & App Notification Parser)', () => {
       'تم خصم 387.6 EGP من بطاقة المدفوعة مقدما رقم 2222 عند WE-FBB-Pre يوم 25/12/26 الساعه 13:04 المتاح 68.92EGP للمزيد إتصل ب ١٩٦٢٣',
     nbeDebitNoSpaces:
       'تم خصم 1000 EGP من بطاقة الخصم المباشر رقم3333 عندBDC BACOUS              A يوم25/12/26 الساعة11:46 المتاح206401.08EGP  للمزيد اتصل ب ١٩٦٢٣',
+    nbeInstantTransfer:
+      'تم تنفيذ تحويل لحظي من حسابكم رقم 5555 بمبلغ 150.00 جم إلى احمد ح*** ح**** ا****** رقم مرجعي 299160340004 يوم 12-27 الساعة 14:45 للمزيد اتصل بـ 19623',
     vfRechargeWithPromo:
       'تم شحن رصيد موبايلك ب 115 ج بنجاح وخصم 164.29 ج من محفظتك شاملة الضريبة; رصيد حسابك في فودافون كاش الحالي 52.35.فودافون كاش خدمات متعدهاش، اعمل أي معاملة دفع بفودافون كاش وهتكسب موتوسيكل ,جنيه دهب أوهدايا تانية كتير! https://vf.eg/p?id=paymentspromo',
     vfEnglishBill:
@@ -141,5 +143,21 @@ describe('smsParser (Bilingual Egyptian SMS & App Notification Parser)', () => {
     const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
     const avgPerSmsMs = elapsedMs / (iterations * samples.length);
     expect(avgPerSmsMs).toBeLessThan(10);
+  });
+
+  test('10. parses NBE Arabic instant transfer (تحويل لحظي) with account last4, recipient, reference number, and date/time', () => {
+    const res = parseSmsMessage({ body: FIXTURES.nbeInstantTransfer, sender: 'NBE', receivedAt: '2026-12-28T06:00:00.000Z' });
+    expect(res.status).toBe('parsed');
+    expect(res.parsed.provider).toBe('nbe');
+    expect(res.parsed.template).toBe('nbe_arabic_instant_transfer');
+    expect(res.parsed.direction).toBe('debit');
+    expect(res.parsed.accountTypeHint).toBe('Bank');
+    expect(res.parsed.amount).toBe(150);
+    expect(res.parsed.amountInPiastres).toBe(15000);
+    expect(res.parsed.currency).toBe('EGP');
+    expect(res.parsed.last4).toBe('5555');
+    expect(res.parsed.externalTxId).toBe('299160340004');
+    expect(res.parsed.merchant).toContain('Instant Transfer to احمد');
+    expect(res.parsed.transactionDate.toISOString().slice(0, 10)).toBe('2026-12-27');
   });
 });

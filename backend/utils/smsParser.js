@@ -161,44 +161,87 @@ const buildParsedResult = ({
  * Handles optional missing spaces (e.g., رقم0003, عندBDC BACOUS, يوم25/12/26, الساعة11:46, المتاح206401.08EGP).
  */
 function parseNbeArabic(text, receivedAt) {
+  // 1a. NBE Arabic Credit / Prepaid / Debit card SMS
   const debitMatch = text.match(
     /تم\s*(خصم|سحب|إيداع|ايداع|إضافة|اضافة|استرداد)\s*([\d,]+(?:\.\d+)?)\s*(جم|ج\.?م\.?|جنيه|EGP|USD|EUR|GBP|SAR|AED)\s*(?:من|إلى|الى|على)\s*بطاقة\s*(الائتمان|المدفوعة\s*مقدما|الخصم\s*المباشر)\s*رقم\s*(\d{4})\s*(?:عند|من|لدى)\s*(.+?)\s*يوم\s*([\d/-]+)(?:\s*الساع[ةه]\s*(\d{1,2}:\d{2}))?/i
   );
-  if (!debitMatch) return null;
+  if (debitMatch) {
+    const verb = debitMatch[1];
+    const amount = parseAmount(debitMatch[2]);
+    if (amount) {
+      const currency = debitMatch[3];
+      const cardPhrase = debitMatch[4];
+      const last4 = debitMatch[5];
+      const merchant = debitMatch[6];
+      const dateStr = debitMatch[7];
+      const timeStr = debitMatch[8];
 
-  const verb = debitMatch[1];
-  const amount = parseAmount(debitMatch[2]);
-  if (!amount) return null;
+      const availMatch = text.match(/المتاح\s*([\d,]+(?:\.\d+)?)/);
+      const availableBalance = availMatch ? parseAmount(availMatch[1]) : null;
 
-  const currency = debitMatch[3];
-  const cardPhrase = debitMatch[4];
-  const last4 = debitMatch[5];
-  const merchant = debitMatch[6];
-  const dateStr = debitMatch[7];
-  const timeStr = debitMatch[8];
+      let accountTypeHint = 'Bank';
+      if (/الائتمان/.test(cardPhrase)) accountTypeHint = 'CreditCard';
+      else if (/المدفوعة/.test(cardPhrase)) accountTypeHint = 'Prepaid';
 
-  const availMatch = text.match(/المتاح\s*([\d,]+(?:\.\d+)?)/);
-  const availableBalance = availMatch ? parseAmount(availMatch[1]) : null;
+      const isCredit = /(إيداع|ايداع|إضافة|اضافة|استرداد)/.test(verb);
 
-  let accountTypeHint = 'Bank';
-  if (/الائتمان/.test(cardPhrase)) accountTypeHint = 'CreditCard';
-  else if (/المدفوعة/.test(cardPhrase)) accountTypeHint = 'Prepaid';
+      return buildParsedResult({
+        provider: 'nbe',
+        template: `nbe_arabic_${accountTypeHint.toLowerCase()}`,
+        direction: isCredit ? 'credit' : 'debit',
+        amount,
+        currency,
+        last4,
+        merchant,
+        transactionDate: parseFlexibleDate(dateStr, timeStr, receivedAt),
+        availableBalance,
+        accountTypeHint,
+        confidence: 'high',
+      });
+    }
+  }
 
-  const isCredit = /(إيداع|ايداع|إضافة|اضافة|استرداد)/.test(verb);
+  // 1b. NBE Arabic Instant Transfer (تحويل لحظي / InstaPay) from/to bank account
+  // e.g. "تم تنفيذ تحويل لحظي من حسابكم رقم 0180 بمبلغ 150.00 جم إلى احمد ح*** ح**** ا****** رقم مرجعي 299160340004 يوم 12-27 الساعة 14:45 للمزيد اتصل بـ 19623"
+  const instantTransferMatch = text.match(
+    /تم\s*(تنفيذ|استلام|إضافة|اضافة|إيداع|ايداع)\s*تحويل\s*لحظي\s*(من|إلى|الى|على)\s*حسابكم\s*رقم\s*(\d{4})\s*بمبلغ\s*([\d,]+(?:\.\d+)?)\s*(جم|ج\.?م\.?|جنيه|EGP|USD|EUR|GBP|SAR|AED)(?:\s*(?:إلى|الى|من)\s*(.+?))?(?=\s*(?:رقم\s*مرجعي|يوم|المتاح|للمزيد|$))/i
+  );
+  if (instantTransferMatch) {
+    const verb = instantTransferMatch[1];
+    const prep = instantTransferMatch[2];
+    const last4 = instantTransferMatch[3];
+    const amount = parseAmount(instantTransferMatch[4]);
+    if (amount) {
+      const currency = instantTransferMatch[5];
+      const counterparty = instantTransferMatch[6] || '';
+      const refMatch = text.match(/رقم\s*مرجعي\s*:?\s*([A-Za-z0-9]+)/i);
+      const dtMatch = text.match(/يوم\s*([\d/-]+)(?:\s*الساع[ةه]\s*(\d{1,2}:\d{2}))?/i);
+      const availMatch = text.match(/المتاح\s*([\d,]+(?:\.\d+)?)/);
 
-  return buildParsedResult({
-    provider: 'nbe',
-    template: `nbe_arabic_${accountTypeHint.toLowerCase()}`,
-    direction: isCredit ? 'credit' : 'debit',
-    amount,
-    currency,
-    last4,
-    merchant,
-    transactionDate: parseFlexibleDate(dateStr, timeStr, receivedAt),
-    availableBalance,
-    accountTypeHint,
-    confidence: 'high',
-  });
+      const isCredit = /(استلام|إضافة|اضافة|إيداع|ايداع)/.test(verb) || /^(إلى|الى|على)$/.test(prep);
+      const cleanCounterparty = cleanMerchant(counterparty);
+      const merchant = cleanCounterparty
+        ? `Instant Transfer ${isCredit ? 'from' : 'to'} ${cleanCounterparty}`
+        : 'Instant Transfer';
+
+      return buildParsedResult({
+        provider: 'nbe',
+        template: 'nbe_arabic_instant_transfer',
+        direction: isCredit ? 'credit' : 'debit',
+        amount,
+        currency,
+        last4,
+        merchant,
+        transactionDate: parseFlexibleDate(dtMatch?.[1], dtMatch?.[2], receivedAt),
+        externalTxId: refMatch?.[1] || '',
+        availableBalance: availMatch ? parseAmount(availMatch[1]) : null,
+        accountTypeHint: 'Bank',
+        confidence: 'high',
+      });
+    }
+  }
+
+  return null;
 }
 
 /**
