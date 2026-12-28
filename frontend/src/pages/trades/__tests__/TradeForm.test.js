@@ -121,10 +121,45 @@ describe('TradeForm', () => {
     expect(screen.queryByLabelText(/^Shares$/i)).not.toBeInTheDocument();
   });
 
-  test('8. renders dividend fields when type is Dividend', () => {
-    renderComponent({ initialData: { type: 'Dividend' } });
-    expect(screen.getByLabelText(/Dividend Amount Cash/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Dividend Amount Shares/i)).toBeInTheDocument();
+  test('8. renders Cash Dividend calculator with held position, % and EGP fee modes, net broker credit, and submits shares: 0', async () => {
+    const handleSubmit = jest.fn();
+    const { container } = renderComponent({ onFormSubmit: handleSubmit, initialData: { type: 'Dividend' } });
+
+    const posSelect = screen.getByLabelText(/Select Held Position/i);
+    fireEvent.change(posSelect, { target: { value: 'COMI.CA' } });
+
+    expect(screen.getByTestId('dividend-position-info')).toHaveTextContent('500');
+    expect(screen.getByLabelText(/Eligible Shares Held/i)).toHaveValue(500);
+
+    // 500 shares * 2.00 EGP = 1,000.00 gross; 10% tax = 100.00 -> net = 900.00
+    fireEvent.change(screen.getByLabelText(/Dividend per Share/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Fees \/ Withholding Tax/i), { target: { value: '10' } });
+    expect(screen.getByTestId('dividend-net-wallet')).toHaveTextContent('900.00');
+
+    // Switch to fixed EGP fee = 25 -> net = 975.00
+    fireEvent.click(screen.getByRole('button', { name: /EGP Amount/i }));
+    fireEvent.change(screen.getByLabelText(/Fees \/ Withholding Tax/i), { target: { value: '25' } });
+    expect(screen.getByTestId('dividend-net-wallet')).toHaveTextContent('975.00');
+
+    const results = await axe(container);
+    expect(results).toHaveNoViolations();
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Trade/i }));
+    expect(handleSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'Dividend',
+        broker: 'Thndr',
+        stockCode: 'COMI.CA',
+        shares: 0,
+        price: 2,
+        fees: 25,
+        totalValue: 975,
+        iteration: 1,
+      }),
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+      })
+    );
   });
 
   test('9. pre-fills initialData when isEdit is true', () => {

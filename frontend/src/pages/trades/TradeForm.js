@@ -44,6 +44,18 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
         iteration: initialData?.iteration || '',
     });
 
+    // Cash Dividend calculator state (kept local so strict trade payload stays clean)
+    const [dividendManualTicker, setDividendManualTicker] = useState(Boolean(isEdit));
+    const [dividendEligibleShares, setDividendEligibleShares] = useState('');
+    const [dividendPerShare, setDividendPerShare] = useState(() =>
+        initialData?.type === 'Dividend' && Number(initialData?.price) > 0 ? String(initialData.price) : ''
+    );
+    const [dividendFeeMode, setDividendFeeMode] = useState('percent'); // 'percent' | 'amount'
+    const [dividendFeeInput, setDividendFeeInput] = useState(() =>
+        initialData?.type === 'Dividend' && Number(initialData?.fees) > 0 ? String(initialData.fees) : ''
+    );
+    const [dividendDirty, setDividendDirty] = useState(false);
+
     // Get stock info for selected stock code (filtered by broker)
     const getSelectedStockInfo = (stockCode) => {
         if (!stockCode || !openPosData) return null;
@@ -55,6 +67,9 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
     };
 
     const selectedStockInfo = getSelectedStockInfo(formData.stockCode);
+    const brokerOpenPositions = (openPosData || []).filter(
+        position => position._id.broker === formData.broker && parseFloat(position.currentShares || 0) > 0
+    );
 
     useEffect(() => {
         if (initialData && Object.keys(initialData).length > 0) {
@@ -126,12 +141,66 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
         }
     }, [formData.type, formData.shares, formData.price, formData.fees]);
 
+    // Auto-fill eligible shares & iteration when a held position is chosen for Cash Dividend
+    useEffect(() => {
+        if (formData.type !== 'Dividend' || isEdit) return;
+        if (selectedStockInfo) {
+            setDividendEligibleShares(String(parseFloat(selectedStockInfo.currentShares || 0)));
+            setFormData(prev => ({
+                ...prev,
+                iteration: selectedStockInfo._id.iteration,
+            }));
+        }
+    }, [formData.type, formData.stockCode, formData.broker, isEdit, selectedStockInfo]);
+
+    // Auto-calculate gross dividend, fee/tax amount, and net broker wallet credit for Cash Dividend
+    const dividendCalc = (() => {
+        const eligible = parseFloat(dividendEligibleShares) || 0;
+        const dps = parseFloat(dividendPerShare) || 0;
+        const gross = Number((eligible * dps).toFixed(2));
+        const feeRaw = parseFloat(dividendFeeInput) || 0;
+        const feeAmount =
+            dividendFeeMode === 'percent'
+                ? Number(((gross * feeRaw) / 100).toFixed(2))
+                : Number(feeRaw.toFixed(2));
+        const net = Number(Math.max(0, gross - feeAmount).toFixed(2));
+        return { eligible, dps, gross, feeRaw, feeAmount, net };
+    })();
+
+    useEffect(() => {
+        if (formData.type !== 'Dividend') return;
+        if (isEdit && !dividendDirty) return;
+        setFormData(prev => ({
+            ...prev,
+            shares: '0',
+            price: dividendPerShare !== '' ? String(dividendCalc.dps) : '0',
+            fees: String(dividendCalc.feeAmount),
+            totalValue: dividendCalc.net,
+        }));
+    }, [
+        formData.type,
+        isEdit,
+        dividendDirty,
+        dividendPerShare,
+        dividendCalc.dps,
+        dividendCalc.feeAmount,
+        dividendCalc.net,
+    ]);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
 
-        // If changing transaction type to/from Sell or broker, clear stockCode
-        if (name === 'type' || (name === 'broker' && formData.type === 'Sell')) {
+        // If changing transaction type or broker on position-bound types, clear stockCode
+        if (name === 'type' || (name === 'broker' && ['Sell', 'Dividend'].includes(formData.type))) {
             setFormData(prev => ({ ...prev, [name]: value, stockCode: '' }));
+            if (name === 'type' && value === 'Dividend') {
+                setDividendEligibleShares('');
+                setDividendPerShare('');
+                setDividendFeeMode('percent');
+                setDividendFeeInput('');
+                setDividendManualTicker(false);
+                setDividendDirty(true);
+            }
         } else {
             setFormData(prev => ({ ...prev, [name]: value }));
         }
@@ -145,6 +214,7 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
     const isStockTrade = ['Buy', 'Sell', 'Dividend', 'Split'].includes(formData.type);
     const isCashTrade = ['TopUp', 'Withdraw'].includes(formData.type);
     const isSellTransaction = formData.type === 'Sell';
+    const isDividendTransaction = formData.type === 'Dividend';
 
     const handleBrokerDropdownChange = (e) => {
         const value = e.target.value;
@@ -182,10 +252,21 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
             }
         }
 
+        if (isDividendTransaction && (!isEdit || dividendDirty)) {
+            if (dividendCalc.eligible <= 0 || dividendCalc.dps <= 0) {
+                if (notify) notify('Please enter eligible shares and a positive dividend per share.', 'error');
+                return;
+            }
+            if (dividendCalc.feeAmount > dividendCalc.gross) {
+                if (notify) notify('Dividend fees/tax cannot exceed the gross dividend amount.', 'error');
+                return;
+            }
+        }
+
         const payload = {
             ...formData,
             broker: resolvedBroker,
-            shares: parseFloat(formData.shares) || 0,
+            shares: isDividendTransaction && (!isEdit || dividendDirty) ? 0 : (parseFloat(formData.shares) || 0),
             price: parseFloat(formData.price) || 0,
             fees: parseFloat(formData.fees) || 0,
             totalValue: parseFloat(formData.totalValue) || 0,
@@ -251,7 +332,7 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                     <option value="Sell">Sell</option>
                     <option value="TopUp">Top-up (Cash Deposit)</option>
                     <option value="Withdraw">Withdraw (Cash)</option>
-                    <option value="Dividend">Dividend</option>
+                    <option value="Dividend">Dividend (Cash)</option>
                     <option value="Split">Stock Split</option>
                 </select>
             </div>
@@ -275,10 +356,62 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                 />
             )}
 
-            {isStockTrade && (!isSellTransaction || isEdit) && (
+            {isStockTrade && ((!isSellTransaction && !isDividendTransaction) || isEdit || (isDividendTransaction && dividendManualTicker)) && (
                 <div className="form-group">
                     <label htmlFor="trade-stock-code">Stock Code</label>
                     <input id="trade-stock-code" type="text" name="stockCode" placeholder="e.g., AAPL, COMI.CA" value={formData.stockCode} onChange={handleChange} required />
+                </div>
+            )}
+
+            {isDividendTransaction && !isEdit && (
+                <div className="form-group">
+                    {!dividendManualTicker ? (
+                        <>
+                            <label htmlFor="trade-div-stock">Select Held Position</label>
+                            <select
+                                id="trade-div-stock"
+                                name="stockCode"
+                                value={formData.stockCode}
+                                onChange={handleChange}
+                                required
+                            >
+                                <option value="">-- Select a stock position --</option>
+                                {brokerOpenPositions.map(position => (
+                                    <option
+                                        key={`${position._id.stockCode}-${position._id.iteration}`}
+                                        value={position._id.stockCode}
+                                    >
+                                        {position._id.stockCode} ({parseFloat(position.currentShares || 0).toLocaleString()} shares held · Iteration {position._id.iteration})
+                                    </option>
+                                ))}
+                            </select>
+                        </>
+                    ) : null}
+
+                    <div className="form-field-hint">
+                        <button
+                            type="button"
+                            className="trade-link-btn"
+                            onClick={() => {
+                                setDividendManualTicker(prev => !prev);
+                                setFormData(prev => ({ ...prev, stockCode: '' }));
+                                setDividendEligibleShares('');
+                            }}
+                        >
+                            {dividendManualTicker
+                                ? 'Choose from currently held positions instead'
+                                : 'Stock not listed (e.g. closed after ex-dividend date)? Enter ticker manually'}
+                        </button>
+                    </div>
+
+                    {selectedStockInfo && (
+                        <div className="trade-stock-info" data-testid="dividend-position-info">
+                            <div><strong>Stock:</strong> {selectedStockInfo._id.stockCode}</div>
+                            <div><strong>Current Shares Held:</strong> <span className="fs-num">{parseFloat(selectedStockInfo.currentShares || 0).toLocaleString()}</span></div>
+                            <div><strong>Current Iteration:</strong> <span className="fs-num">{selectedStockInfo._id.iteration}</span></div>
+                            <div><strong>Average Price:</strong> <span className="fs-num fs-privacy-mask">{formatCurrency(selectedStockInfo.avgPrice)}</span></div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -317,12 +450,110 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                 </div>
             )}
 
-            {formData.type === 'Dividend' && (
-                <div className="form-group">
-                    <label htmlFor="trade-div-cash">Dividend Amount Cash</label>
-                    <input id="trade-div-cash" type="number" step="0.01" name="totalValue" placeholder="Enter total dividend received" value={formData.totalValue} onChange={handleCashChange} required />
-                    <label htmlFor="trade-div-shares">Dividend Amount Shares</label>
-                    <input id="trade-div-shares" type="number" name="shares" placeholder="Enter total dividend received" value={formData.shares} onChange={handleChange} required />
+            {isDividendTransaction && (
+                <div className="trade-dividend-panel" data-testid="cash-dividend-calculator">
+                    <div className="form-field-hint trade-dividend-ca-note">
+                        Receiving bonus / stock dividend shares instead of cash? Use the{' '}
+                        <a href="/corporate-actions/wizard" className="trade-inline-link">
+                            Corporate Action Wizard (Bonus Issue)
+                        </a>.
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="trade-div-eligible-shares">Eligible Shares Held</label>
+                        <input
+                            id="trade-div-eligible-shares"
+                            type="number"
+                            step="any"
+                            min="0.0001"
+                            placeholder="Number of shares eligible for dividend"
+                            value={dividendEligibleShares}
+                            onChange={(e) => {
+                                setDividendEligibleShares(e.target.value);
+                                setDividendDirty(true);
+                            }}
+                            required={!isEdit || dividendDirty}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label htmlFor="trade-div-per-share">Dividend per Share (EGP)</label>
+                        <input
+                            id="trade-div-per-share"
+                            type="number"
+                            step="any"
+                            min="0.0001"
+                            placeholder="e.g., 1.25"
+                            value={dividendPerShare}
+                            onChange={(e) => {
+                                setDividendPerShare(e.target.value);
+                                setDividendDirty(true);
+                            }}
+                            required={!isEdit || dividendDirty}
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <div className="trade-fee-header">
+                            <label htmlFor="trade-div-fee">Fees / Withholding Tax</label>
+                            <div className="trade-fee-mode-toggle" role="group" aria-label="Dividend fee mode">
+                                <button
+                                    type="button"
+                                    className={`fs-btn ${dividendFeeMode === 'percent' ? 'fs-btn-primary' : 'fs-btn-secondary'}`}
+                                    aria-pressed={dividendFeeMode === 'percent'}
+                                    onClick={() => {
+                                        setDividendFeeMode('percent');
+                                        setDividendDirty(true);
+                                    }}
+                                >
+                                    % Percent
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`fs-btn ${dividendFeeMode === 'amount' ? 'fs-btn-primary' : 'fs-btn-secondary'}`}
+                                    aria-pressed={dividendFeeMode === 'amount'}
+                                    onClick={() => {
+                                        setDividendFeeMode('amount');
+                                        setDividendDirty(true);
+                                    }}
+                                >
+                                    EGP Amount
+                                </button>
+                            </div>
+                        </div>
+                        <input
+                            id="trade-div-fee"
+                            type="number"
+                            step="any"
+                            min="0"
+                            placeholder={dividendFeeMode === 'percent' ? 'e.g., 5 or 10 (%)' : 'e.g., 25.00 (EGP)'}
+                            value={dividendFeeInput}
+                            onChange={(e) => {
+                                setDividendFeeInput(e.target.value);
+                                setDividendDirty(true);
+                            }}
+                        />
+                    </div>
+
+                    <div className="trade-dividend-summary" data-testid="dividend-calc-summary">
+                        <div className="trade-dividend-summary-row">
+                            <span>Gross Dividend</span>
+                            <span className="fs-num fs-privacy-mask">{formatCurrency(dividendCalc.gross)}</span>
+                        </div>
+                        <div className="trade-dividend-summary-row">
+                            <span>
+                                Fees / Tax Deducted
+                                {dividendFeeMode === 'percent' && dividendCalc.feeRaw > 0 ? ` (${dividendCalc.feeRaw}%)` : ''}
+                            </span>
+                            <span className="fs-num fs-privacy-mask">-{formatCurrency(dividendCalc.feeAmount)}</span>
+                        </div>
+                        <div className="trade-dividend-summary-row trade-dividend-summary-net">
+                            <span>Net Added to {formData.broker} Wallet</span>
+                            <strong className="fs-num fs-privacy-mask" data-testid="dividend-net-wallet">
+                                {formatCurrency(dividendCalc.net)}
+                            </strong>
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -376,10 +607,12 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                 </>
             )}
 
-            <div className="form-group">
-                <label htmlFor="trade-fees">Fees</label>
-                <input id="trade-fees" type="number" step="any" name="fees" value={formData.fees} onChange={handleChange} />
-            </div>
+            {!isDividendTransaction && (
+                <div className="form-group">
+                    <label htmlFor="trade-fees">Fees</label>
+                    <input id="trade-fees" type="number" step="any" name="fees" value={formData.fees} onChange={handleChange} />
+                </div>
+            )}
             {isStockTrade && (
                 <div className="form-group">
                     <label htmlFor="trade-iteration">Iteration</label>
