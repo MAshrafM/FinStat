@@ -25,6 +25,15 @@ const { logger } = require('../utils/logger');
 
 const DEDUP_WINDOW_MS = 2 * 60 * 1000;
 
+const UTILITIES_KEYWORD_PATTERN =
+  /\b(water|electric|electrical|electricity|gas|petrotrade|natgas|taqa|we|telecom|internet|adsl|fiber)\b|مياه|كهرباء|غاز|إنترنت|انترنت/i;
+
+function suggestDefaultCategory(merchant = '') {
+  if (!merchant) return '';
+  if (UTILITIES_KEYWORD_PATTERN.test(merchant)) return 'Utilities';
+  return '';
+}
+
 function computeDedupHash({ userId, parsed, sender, receivedAt }) {
   if (parsed.externalTxId) {
     return crypto
@@ -119,6 +128,18 @@ async function matchAccountOrCard(userId, parsed) {
         matchedTargetType: 'BankAccount',
         matchedCreditCardId: null,
         matchedBankAccountId: fawryAcc._id,
+        paymentMethodHint: 'Prepaid',
+      };
+    }
+  } else if (parsed.accountTypeHint === 'Prepaid') {
+    const defaultPrepaid =
+      accounts.find((a) => a.accountType === 'Prepaid' && a.isDefault) ||
+      accounts.find((a) => a.accountType === 'Prepaid');
+    if (defaultPrepaid) {
+      return {
+        matchedTargetType: 'BankAccount',
+        matchedCreditCardId: null,
+        matchedBankAccountId: defaultPrepaid._id,
         paymentMethodHint: 'Prepaid',
       };
     }
@@ -287,7 +308,7 @@ async function ingestMessage({ userId, payload, requestId = null }) {
     matchedTargetType: matchInfo.matchedTargetType,
     matchedCreditCardId: matchInfo.matchedCreditCardId,
     matchedBankAccountId: matchInfo.matchedBankAccountId,
-    suggestedCategory: ruleMatch?.category || '',
+    suggestedCategory: ruleMatch?.category || suggestDefaultCategory(parsed.merchant),
   });
 
   logger.info(

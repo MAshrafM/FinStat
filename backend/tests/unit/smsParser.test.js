@@ -13,6 +13,8 @@ describe('smsParser (Bilingual Egyptian SMS & App Notification Parser)', () => {
       'تم خصم 1000 EGP من بطاقة الخصم المباشر رقم3333 عندBDC BACOUS              A يوم25/12/26 الساعة11:46 المتاح206401.08EGP  للمزيد اتصل ب ١٩٦٢٣',
     nbeInstantTransfer:
       'تم تنفيذ تحويل لحظي من حسابكم رقم 5555 بمبلغ 150.00 جم إلى احمد ح*** ح**** ا****** رقم مرجعي 299160340004 يوم 12-27 الساعة 14:45 للمزيد اتصل بـ 19623',
+    nbeIpnPrepaid:
+      'تم خصم مبلغ 278.48 جم لحظيا باستخدام شبكة المدفوعات اللحظية من بطاقتكم (مسبقة الدفع/المرتبات) عند Alexandria Water يوم 12-28 الساعة 23:19 مرجع التاجر 1750794816 للمزيد اتصل بـ 19623.',
     vfRechargeWithPromo:
       'تم شحن رصيد موبايلك ب 115 ج بنجاح وخصم 164.29 ج من محفظتك شاملة الضريبة; رصيد حسابك في فودافون كاش الحالي 52.35.فودافون كاش خدمات متعدهاش، اعمل أي معاملة دفع بفودافون كاش وهتكسب موتوسيكل ,جنيه دهب أوهدايا تانية كتير! https://vf.eg/p?id=paymentspromo',
     vfEnglishBill:
@@ -159,5 +161,20 @@ describe('smsParser (Bilingual Egyptian SMS & App Notification Parser)', () => {
     expect(res.parsed.externalTxId).toBe('299160340004');
     expect(res.parsed.merchant).toContain('Instant Transfer to احمد');
     expect(res.parsed.transactionDate.toISOString().slice(0, 10)).toBe('2026-12-27');
+  });
+
+  test('11. parses NBE Arabic IPN prepaid card payment (شبكة المدفوعات اللحظية / مسبقة الدفع) with merchant ref and Prepaid hint', () => {
+    const res = parseSmsMessage({ body: FIXTURES.nbeIpnPrepaid, sender: 'NBE', receivedAt: '2026-12-28T21:20:00.000Z' });
+    expect(res.status).toBe('parsed');
+    expect(res.parsed.provider).toBe('nbe');
+    expect(res.parsed.template).toBe('nbe_arabic_ipn_prepaid');
+    expect(res.parsed.direction).toBe('debit');
+    expect(res.parsed.accountTypeHint).toBe('Prepaid');
+    expect(res.parsed.amount).toBe(278.48);
+    expect(res.parsed.amountInPiastres).toBe(27848);
+    expect(res.parsed.currency).toBe('EGP');
+    expect(res.parsed.merchant).toBe('Alexandria Water');
+    expect(res.parsed.externalTxId).toBe('1750794816');
+    expect(res.parsed.transactionDate.toISOString().slice(0, 10)).toBe('2026-12-28');
   });
 });

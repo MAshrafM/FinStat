@@ -241,6 +241,51 @@ function parseNbeArabic(text, receivedAt) {
     }
   }
 
+  // 1c. NBE Arabic Instant Payment Network (شبكة المدفوعات اللحظية / IPN) card debit/bill payment
+  // e.g. "تم خصم مبلغ 278.48 جم لحظيا باستخدام شبكة المدفوعات اللحظية من بطاقتكم (مسبقة الدفع/المرتبات) عند Alexandria Water يوم 12-28 الساعة 23:19 مرجع التاجر 1750794816 للمزيد اتصل بـ 19623."
+  const ipnCardMatch = text.match(
+    /تم\s*(خصم|سحب|إيداع|ايداع|استرداد)\s*(?:مبلغ\s*)?([\d,]+(?:\.\d+)?)\s*(جم|ج\.?م\.?|جنيه|EGP|USD|EUR|GBP|SAR|AED)\s*(?:لحظيا\s*)?باستخدام\s*شبكة\s*المدفوعات\s*اللحظية\s*(?:من|إلى|الى|على)\s*بطاقتكم\s*(?:\(([^)]+)\)|([^\s]+))?(?:\s*رقم\s*(\d{4}))?\s*(?:عند|من|لدى)\s*(.+?)\s*يوم\s*([\d/-]+)(?:\s*الساع[ةه]\s*(\d{1,2}:\d{2}))?/i
+  );
+  if (ipnCardMatch) {
+    const verb = ipnCardMatch[1];
+    const amount = parseAmount(ipnCardMatch[2]);
+    if (amount) {
+      const currency = ipnCardMatch[3];
+      const cardDescriptor = `${ipnCardMatch[4] || ''} ${ipnCardMatch[5] || ''}`;
+      const last4 = ipnCardMatch[6] || '';
+      const merchant = ipnCardMatch[7];
+      const dateStr = ipnCardMatch[8];
+      const timeStr = ipnCardMatch[9];
+
+      const refMatch = text.match(/(?:مرجع\s*التاجر|رقم\s*مرجعي)\s*:?\s*([A-Za-z0-9]+)/i);
+      const availMatch = text.match(/المتاح\s*([\d,]+(?:\.\d+)?)/);
+
+      let accountTypeHint = 'Bank';
+      if (/مسبقة\s*الدفع|مدفوعة\s*مقدما/i.test(cardDescriptor)) {
+        accountTypeHint = 'Prepaid';
+      } else if (/الائتمان|ائتمان/i.test(cardDescriptor)) {
+        accountTypeHint = 'CreditCard';
+      }
+
+      const isCredit = /(إيداع|ايداع|استرداد)/.test(verb);
+
+      return buildParsedResult({
+        provider: 'nbe',
+        template: `nbe_arabic_ipn_${accountTypeHint.toLowerCase()}`,
+        direction: isCredit ? 'credit' : 'debit',
+        amount,
+        currency,
+        last4,
+        merchant,
+        transactionDate: parseFlexibleDate(dateStr, timeStr, receivedAt),
+        externalTxId: refMatch?.[1] || '',
+        availableBalance: availMatch ? parseAmount(availMatch[1]) : null,
+        accountTypeHint,
+        confidence: 'high',
+      });
+    }
+  }
+
   return null;
 }
 
