@@ -188,8 +188,12 @@ describe('TradeForm', () => {
     expect(results).toHaveNoViolations();
   });
 
-  test('11. renders split ratio field when transaction type is Split', () => {
-    renderComponent({ initialData: { type: 'Split' } });
+  test('11. omits Stock Split from new trade dropdown but preserves split ratio field when editing legacy Split trade', () => {
+    renderComponent();
+    const typeSelect = screen.getByLabelText(/^Transaction Type$/i);
+    expect(typeSelect).not.toHaveTextContent('Stock Split');
+
+    renderComponent({ initialData: { type: 'Split', splitRatio: 2 }, isEdit: true });
     expect(screen.getByLabelText(/Split Ratio/i)).toBeInTheDocument();
   });
 

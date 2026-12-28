@@ -333,7 +333,9 @@ const TradeForm = ({ initialData = {}, onFormSubmit, isEdit = false }) => {
                     <option value="TopUp">Top-up (Cash Deposit)</option>
                     <option value="Withdraw">Withdraw (Cash)</option>
                     <option value="Dividend">Dividend (Cash)</option>
-                    <option value="Split">Stock Split</option>
+                    {isEdit && formData.type === 'Split' && (
+                        <option value="Split">Stock Split (Legacy)</option>
+                    )}
                 </select>
             </div>
 
