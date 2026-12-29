@@ -229,4 +229,117 @@ describe('Phase 5a (W5a U4): /api/corporate-actions/rights/* Real-RS Integration
     expect(otherPos.status).toBe(200);
     expect(otherPos.body.data).toEqual([]);
   });
+
+  test('T10b-API-3: Grant stores ratio & subscriptionFees, positions consolidate Grant+Buy-Sell, and Exercise deducts broker wallet + increases held shares', async () => {
+    await Trade.create([
+      {
+        user: owner._id,
+        date: new Date('2026-01-01T00:00:00Z'),
+        broker: 'Thndr',
+        type: 'TopUp',
+        totalValue: 20000,
+        totalValueInPiastres: 2000000,
+      },
+      {
+        user: owner._id,
+        date: new Date('2026-01-05T00:00:00Z'),
+        broker: 'Thndr',
+        stockCode: 'COMI',
+        type: 'Buy',
+        shares: 160,
+        price: 50,
+        priceInPiastres: 5000,
+        totalValue: 8000,
+        totalValueInPiastres: 800000,
+      },
+    ]);
+
+    // Grant with ratio 0.35 -> ceil(160 * 0.35) = 56 rights, subPrice 10, total subscriptionFees 25
+    const grantRes = await request(app)
+      .post('/api/corporate-actions/rights/grant')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        date: '2026-02-01',
+        broker: 'Thndr',
+        underlyingStockCode: 'COMI',
+        rightsTicker: 'COMI_R1',
+        ratio: 0.35,
+        rightsUnits: 56,
+        subscriptionPrice: 10,
+        subscriptionFees: 25,
+      });
+    expect(grantRes.status).toBe(201);
+    expect(grantRes.body.corporateAction.subscriptionFees).toBe(25);
+
+    // Buy 14 more rights, Sell 20 -> remaining = 56 + 14 - 20 = 50
+    await request(app)
+      .post('/api/corporate-actions/rights/buy')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        date: '2026-02-02',
+        broker: 'Thndr',
+        underlyingStockCode: 'COMI',
+        rightsTicker: 'COMI_R1',
+        rightsUnits: 14,
+        price: 2,
+        fees: 2,
+      });
+    await request(app)
+      .post('/api/corporate-actions/rights/sell')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        date: '2026-02-03',
+        broker: 'Thndr',
+        underlyingStockCode: 'COMI',
+        rightsTicker: 'COMI_R1',
+        rightsUnits: 20,
+        price: 3,
+        fees: 5,
+        rightsSource: 'granted',
+      });
+
+    const posBefore = await request(app)
+      .get('/api/corporate-actions/rights/positions')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(posBefore.status).toBe(200);
+    expect(posBefore.body.data[0]).toMatchObject({
+      underlyingStockCode: 'COMI',
+      broker: 'Thndr',
+      grantRatio: 0.35,
+      subscriptionPrice: 10,
+      subscriptionFees: 25,
+      grantedRights: 56,
+      purchasedRights: 14,
+      soldRights: 20,
+      remainingRights: 50,
+      underlyingCurrentShares: 160,
+    });
+
+    // Exercise remaining 50 rights (omitting newShares -> defaults to 50) @ 10 + 25 fees = 525 EGP
+    const cashBefore = await portfolioService.getNetBrokerCash(owner._id);
+    const exRes = await request(app)
+      .post('/api/corporate-actions/rights/exercise')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        date: '2026-02-10',
+        broker: 'Thndr',
+        underlyingStockCode: 'COMI',
+        rightsTicker: 'COMI_R1',
+        rightsUnits: 50,
+        subscriptionPrice: 10,
+        fees: 25,
+      });
+    expect(exRes.status).toBe(201);
+    expect(exRes.body.shares).toBe(50);
+    expect(exRes.body.totalValue).toBe(525);
+
+    const cashAfter = await portfolioService.getNetBrokerCash(owner._id);
+    expect(Number((cashBefore - cashAfter).toFixed(2))).toBe(525);
+
+    const posAfter = await request(app)
+      .get('/api/corporate-actions/rights/positions')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(posAfter.body.data[0].remainingRights).toBe(0);
+    expect(posAfter.body.data[0].underlyingCurrentShares).toBe(210);
+  });
 });

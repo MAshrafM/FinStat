@@ -60,6 +60,14 @@ const CorporateActionSchema = new mongoose.Schema({
     type: Number,
     default: null,
   },
+  subscriptionFees: {
+    type: Number,
+    default: null,
+  },
+  subscriptionFeesInPiastres: {
+    type: Number,
+    default: null,
+  },
   expiryDate: {
     type: Date,
     default: null,

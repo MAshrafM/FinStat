@@ -38,6 +38,7 @@ async function grantRights({ userId, data, canModify, completeIdempotency = null
   const underlying = data.underlyingStockCode.toUpperCase().trim();
   const rightsTicker = data.rightsTicker.toUpperCase().trim();
   const subPriceP = toPiastres(data.subscriptionPrice || 0);
+  const subFeesP = toPiastres(data.subscriptionFees || 0);
 
   const result = await executeInTransaction(
     async (session) => {
@@ -51,6 +52,8 @@ async function grantRights({ userId, data, canModify, completeIdempotency = null
         rightsTicker,
         subscriptionPrice: fromPiastres(subPriceP),
         subscriptionPriceInPiastres: subPriceP,
+        subscriptionFees: fromPiastres(subFeesP),
+        subscriptionFeesInPiastres: subFeesP,
         expiryDate: data.expiryDate ? new Date(data.expiryDate) : null,
         notes: data.notes || '',
         appliedDynamically: false,
@@ -200,9 +203,10 @@ async function exerciseRights({ userId, data, canModify, completeIdempotency = n
   }
 
   const underlying = data.underlyingStockCode.toUpperCase().trim();
+  const newShares = Number(data.newShares || data.rightsUnits);
   const subPriceP = toPiastres(data.subscriptionPrice);
   const feesP = toPiastres(data.fees || 0);
-  const totalP = Math.round(data.newShares * subPriceP) + feesP;
+  const totalP = Math.round(newShares * subPriceP) + feesP;
 
   const trade = await executeInTransaction(
     async (session) => {
@@ -221,7 +225,7 @@ async function exerciseRights({ userId, data, canModify, completeIdempotency = n
         underlyingStockCode: underlying,
         type: 'RightsExercise',
         rightsUnits: data.rightsUnits,
-        shares: data.newShares,
+        shares: newShares,
         price: fromPiastres(subPriceP),
         priceInPiastres: subPriceP,
         subscriptionPrice: fromPiastres(subPriceP),
@@ -303,6 +307,18 @@ async function getRightsPositions({ userId, broker = null, underlyingStockCode =
 
   const allTrades = await Trade.find(match).sort({ date: 1, _id: 1 }).lean();
 
+  const caMatch = { user: userObjectId, type: 'rights_issue', deletedAt: null };
+  if (broker) caMatch.broker = broker;
+  if (underlyingStockCode) caMatch.stockCode = underlyingStockCode.toUpperCase().trim();
+  const rightsActions = await CorporateAction.find(caMatch).sort({ effectiveDate: -1, _id: -1 }).lean();
+  const latestActionByGroup = new Map();
+  for (const act of rightsActions) {
+    const key = `${act.broker}::${(act.stockCode || '').toUpperCase().trim()}`;
+    if (!latestActionByGroup.has(key)) {
+      latestActionByGroup.set(key, act);
+    }
+  }
+
   // Identify (broker, underlyingStockCode) groups that have at least one rights trade
   const groupsWithRights = new Set();
   const rightsTickerByGroup = new Map();
@@ -331,12 +347,52 @@ async function getRightsPositions({ userId, broker = null, underlyingStockCode =
   for (const key of groupsWithRights) {
     const group = tradesByGroup.get(key);
     const costRes = calculateCostBasis(group.trades, 'fifo');
+    const latestAction = latestActionByGroup.get(key) || null;
+
+    let grantedRights = 0;
+    let purchasedRights = 0;
+    let soldRights = 0;
+    let exercisedRights = 0;
+    let expiredRights = 0;
+    let fallbackSubPrice = 0;
+
+    for (const t of group.trades) {
+      const u = Number(t.rightsUnits || t.shares || 0);
+      if (t.type === 'RightsGrant') {
+        grantedRights += u;
+        if (typeof t.subscriptionPrice === 'number') fallbackSubPrice = t.subscriptionPrice;
+      } else if (t.type === 'RightsBuy') {
+        purchasedRights += u;
+      } else if (t.type === 'RightsSell') {
+        soldRights += u;
+      } else if (t.type === 'RightsExercise') {
+        exercisedRights += u;
+      } else if (t.type === 'RightsExpire') {
+        expiredRights += u;
+      }
+    }
+
+    const subscriptionPrice =
+      latestAction && typeof latestAction.subscriptionPrice === 'number'
+        ? latestAction.subscriptionPrice
+        : fallbackSubPrice;
+    const subscriptionFees =
+      latestAction && typeof latestAction.subscriptionFees === 'number' ? latestAction.subscriptionFees : 0;
+
     positions.push({
       broker: group.broker,
       underlyingStockCode: group.underlyingStockCode,
-      rightsTicker: rightsTickerByGroup.get(key) || `${group.underlyingStockCode}_R1`,
+      rightsTicker: latestAction?.rightsTicker || rightsTickerByGroup.get(key) || `${group.underlyingStockCode}_R1`,
       underlyingCurrentShares: costRes.currentShares,
       underlyingRemainingCostBasis: costRes.remainingCostBasis,
+      grantRatio: latestAction?.ratio ?? null,
+      subscriptionPrice,
+      subscriptionFees,
+      grantedRights,
+      purchasedRights,
+      soldRights,
+      exercisedRights,
+      expiredRights,
       ...costRes.rightsSummary,
     });
   }

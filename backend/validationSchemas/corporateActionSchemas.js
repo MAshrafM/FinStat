@@ -66,6 +66,7 @@ const rightsGrantSchema = z
     rightsUnits: z.coerce.number().positive('Rights units must be greater than 0'),
     ratio: z.coerce.number().positive('Ratio must be greater than 0').optional().default(1),
     subscriptionPrice: z.coerce.number().min(0, 'Subscription price cannot be negative').optional().default(0),
+    subscriptionFees: z.coerce.number().min(0, 'Subscription fees cannot be negative').optional().default(0),
     expiryDate: z.preprocess(
       (val) => (val === '' || val === null || val === undefined ? undefined : val),
       dateStringSchema.optional()
@@ -108,7 +109,7 @@ const rightsExerciseSchema = z
     underlyingStockCode: tickerField('Underlying stock code'),
     rightsTicker: tickerField('Rights ticker'),
     rightsUnits: z.coerce.number().positive('Rights units must be greater than 0'),
-    newShares: z.coerce.number().positive('New shares must be greater than 0'),
+    newShares: z.coerce.number().positive('New shares must be greater than 0').optional(),
     subscriptionPrice: z.coerce.number().min(0, 'Subscription price cannot be negative'),
     fees: z.coerce.number().min(0, 'Fees cannot be negative').optional().default(0),
     notes: optionalNotes,
