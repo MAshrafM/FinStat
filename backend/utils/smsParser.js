@@ -474,6 +474,82 @@ function parseAppNotificationOrWallet(text, sender, appName, receivedAt) {
 }
 
 /**
+ * Template 3b: Ride-Hailing Trip Fare Notifications (Careem, Uber, inDrive — English + Arabic)
+ * Filters out promos, discounts, and arrival-only alerts without a completed trip fare.
+ */
+function parseRideHailingNotification(text, sender, appName, receivedAt) {
+  const combinedSource = `${sender || ''} ${appName || ''} ${text}`.toLowerCase();
+
+  let provider = null;
+  let displayName = null;
+  if (/careem|كريم/.test(combinedSource)) {
+    provider = 'careem';
+    displayName = 'Careem';
+  } else if (/\buber\b|أوبر|اوبر/.test(combinedSource)) {
+    provider = 'uber';
+    displayName = 'Uber';
+  } else if (/indrive|indriver|إن\s*درايف|ان\s*درايف|اندرايف/.test(combinedSource)) {
+    provider = 'indrive';
+    displayName = 'inDrive';
+  }
+
+  if (!provider) return null;
+
+  // Guard against OTPs and promotional/discount notifications
+  if (OTP_PATTERN.test(text)) return null;
+
+  const hasTripFareSignal =
+    /(fare|trip|ride|receipt|total|charged|paid|completed|ended|thanks?\s+(?:for\s+)?riding|your\s+bill|amount\s+due|رحلتك|الرحلة|تكلفة|أجرة|اجرة|الإجمالي|الاجمالي|فاتورة|المبلغ|تم\s*خصم|تم\s*دفع|انتهت)/i.test(
+      text
+    );
+  const hasPromoSignal =
+    /(promo|voucher|coupon|cashback|\b\d+%\s*off\b|discount\s+up\s+to|save\s+up\s+to|get\s+\d+%|خصم\s*\d+%|كود\s*خصم|برومو|كوبون|عرض\s*خاص)/i.test(
+      text
+    );
+
+  if (hasPromoSignal && !/(receipt|charged|paid|completed|ended|فاتورة|تم\s*خصم|تم\s*دفع|انتهت)/i.test(text)) {
+    return null;
+  }
+  if (!hasTripFareSignal) {
+    return null;
+  }
+
+  const amtMatch =
+    text.match(/(?:EGP|LE|L\.E\.?|USD|EUR|GBP|SAR|AED|ج\.?م\.?|جنيه|جم)\s*([\d,]+(?:\.\d+)?)/i) ||
+    text.match(/([\d,]+(?:\.\d+)?)\s*(EGP|LE|L\.E\.?|USD|EUR|GBP|SAR|AED|جم|ج\.?م\.?|جنيه|ج\b)/i);
+  if (!amtMatch) return null;
+
+  const isPrefixCurrency = /^(?:EGP|LE|L\.E\.?|USD|EUR|GBP|SAR|AED|ج\.?م\.?|جنيه|جم)/i.test(amtMatch[0]);
+  const amount = parseAmount(amtMatch[1]);
+  const currency = isPrefixCurrency
+    ? amtMatch[0].replace(/[\d,.\s]+$/g, '').trim()
+    : amtMatch[2];
+  if (!amount) return null;
+
+  let accountTypeHint = null;
+  if (/\bcash\b|كاش|نقد(?:اً|ا|يا|ي)?/i.test(text)) {
+    accountTypeHint = 'Cash';
+  } else if (/(card|visa|mastercard|credit|بطاقة|ائتمان)/i.test(text)) {
+    accountTypeHint = 'CreditCard';
+  }
+
+  const last4Match = text.match(/(?:card|ending|••••|\*{2,4}|رقم)\s*(\d{4})\b/i);
+
+  return buildParsedResult({
+    provider,
+    template: `${provider}_trip_fare`,
+    direction: 'debit',
+    amount,
+    currency,
+    last4: last4Match?.[1] || '',
+    merchant: `${displayName} Trip`,
+    transactionDate: parseFlexibleDate(null, null, receivedAt),
+    accountTypeHint,
+    confidence: 'high',
+  });
+}
+
+/**
  * Template 4: Generic English / Arabic transaction fallback
  */
 function parseGenericTransaction(text, receivedAt) {
@@ -534,6 +610,9 @@ function parseSmsMessage({ body = '', sender = '', appName = '', receivedAt = nu
 
   const appResult = parseAppNotificationOrWallet(normalized, sender, appName, receivedAt);
   if (appResult) return appResult;
+
+  const rideResult = parseRideHailingNotification(normalized, sender, appName, receivedAt);
+  if (rideResult) return rideResult;
 
   // 2. OTP / Verification noise filter (after specific transaction templates)
   if (OTP_PATTERN.test(normalized)) {

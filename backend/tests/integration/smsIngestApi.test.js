@@ -403,6 +403,26 @@ describe('SMS & Notification Ingest API + Unified last4 Integration Tests (R1-R1
       expect(dismissedList.status).toBe(200);
       expect(dismissedList.body.items).toHaveLength(1);
       expect(dismissedList.body.items[0].status).toBe('dismissed');
+
+      // 5. Ride-hailing notification (Careem/Uber/inDrive) auto-sets category = 'Transportation' and matches Cash account
+      const rideIngest = await request(app)
+        .post('/api/sms-ingest/receive')
+        .set('X-SMS-Ingest-Token', token)
+        .send({
+          source: 'notification',
+          appName: 'Careem',
+          body: 'Thanks for riding with Careem! Your trip total is EGP 145.50 paid by Cash.',
+          receivedAt: '2026-12-31T20:00:00Z',
+        });
+      expect(rideIngest.status).toBe(201);
+      const ridePending = await request(app)
+        .get('/api/sms-ingest/pending?status=pending&limit=10')
+        .set('Authorization', managerAuth);
+      const rideItem = ridePending.body.items.find((i) => String(i._id) === String(rideIngest.body.id));
+      expect(rideItem).toBeDefined();
+      expect(rideItem.suggestedCategory).toBe('Transportation');
+      expect(rideItem.matchedTargetType).toBe('BankAccount');
+      expect(String(rideItem.matchedBankAccountId?._id)).toBe(String(cashAcc._id));
     });
   });
 });

@@ -28,8 +28,17 @@ const DEDUP_WINDOW_MS = 2 * 60 * 1000;
 const UTILITIES_KEYWORD_PATTERN =
   /\b(water|electric|electrical|electricity|gas|petrotrade|natgas|taqa|we|telecom|internet|adsl|fiber)\b|مياه|كهرباء|غاز|إنترنت|انترنت/i;
 
-function suggestDefaultCategory(merchant = '') {
+const TRANSPORTATION_KEYWORD_PATTERN =
+  /\b(careem|uber|indrive|indriver|didi|swvl|taxi)\b|كريم|أوبر|اوبر|إن\s*درايف|ان\s*درايف|اندرايف|ديدي|سويفل/i;
+
+const RIDE_HAILING_PROVIDERS = new Set(['careem', 'uber', 'indrive']);
+
+function suggestDefaultCategory(merchant = '', provider = '') {
+  if (RIDE_HAILING_PROVIDERS.has(String(provider || '').toLowerCase())) {
+    return 'Transportation';
+  }
   if (!merchant) return '';
+  if (TRANSPORTATION_KEYWORD_PATTERN.test(merchant)) return 'Transportation';
   if (UTILITIES_KEYWORD_PATTERN.test(merchant)) return 'Utilities';
   return '';
 }
@@ -129,6 +138,18 @@ async function matchAccountOrCard(userId, parsed) {
         matchedCreditCardId: null,
         matchedBankAccountId: fawryAcc._id,
         paymentMethodHint: 'Prepaid',
+      };
+    }
+  } else if (parsed.accountTypeHint === 'Cash') {
+    const defaultCash =
+      accounts.find((a) => a.accountType === 'Cash' && a.isDefault) ||
+      accounts.find((a) => a.accountType === 'Cash');
+    if (defaultCash) {
+      return {
+        matchedTargetType: 'BankAccount',
+        matchedCreditCardId: null,
+        matchedBankAccountId: defaultCash._id,
+        paymentMethodHint: 'Cash',
       };
     }
   } else if (parsed.accountTypeHint === 'Prepaid') {
@@ -308,7 +329,7 @@ async function ingestMessage({ userId, payload, requestId = null }) {
     matchedTargetType: matchInfo.matchedTargetType,
     matchedCreditCardId: matchInfo.matchedCreditCardId,
     matchedBankAccountId: matchInfo.matchedBankAccountId,
-    suggestedCategory: ruleMatch?.category || suggestDefaultCategory(parsed.merchant),
+    suggestedCategory: ruleMatch?.category || suggestDefaultCategory(parsed.merchant, parsed.provider),
   });
 
   logger.info(

@@ -177,4 +177,56 @@ describe('smsParser (Bilingual Egyptian SMS & App Notification Parser)', () => {
     expect(res.parsed.externalTxId).toBe('1750794816');
     expect(res.parsed.transactionDate.toISOString().slice(0, 10)).toBe('2026-12-28');
   });
+
+  test('12. parses Careem, Uber, and inDrive trip fare notifications (English & Arabic) and ignores promos/arrival alerts', () => {
+    const careem = parseSmsMessage({
+      appName: 'Careem',
+      body: 'Thanks for riding with Careem! Your trip total is EGP 145.50 paid by Cash.',
+      receivedAt: REF_DATE,
+    });
+    expect(careem.status).toBe('parsed');
+    expect(careem.parsed.provider).toBe('careem');
+    expect(careem.parsed.merchant).toBe('Careem Trip');
+    expect(careem.parsed.amountInPiastres).toBe(14550);
+    expect(careem.parsed.accountTypeHint).toBe('Cash');
+
+    const uber = parseSmsMessage({
+      appName: 'Uber',
+      body: 'Your Uber trip receipt: Total 92.00 EGP charged to Visa ending 1111.',
+      receivedAt: REF_DATE,
+    });
+    expect(uber.status).toBe('parsed');
+    expect(uber.parsed.provider).toBe('uber');
+    expect(uber.parsed.merchant).toBe('Uber Trip');
+    expect(uber.parsed.amountInPiastres).toBe(9200);
+    expect(uber.parsed.accountTypeHint).toBe('CreditCard');
+    expect(uber.parsed.last4).toBe('1111');
+
+    const indrive = parseSmsMessage({
+      appName: 'inDrive',
+      body: 'انتهت رحلتك بنجاح. أجرة الرحلة 75 جنيه كاش.',
+      receivedAt: REF_DATE,
+    });
+    expect(indrive.status).toBe('parsed');
+    expect(indrive.parsed.provider).toBe('indrive');
+    expect(indrive.parsed.merchant).toBe('inDrive Trip');
+    expect(indrive.parsed.amountInPiastres).toBe(7500);
+    expect(indrive.parsed.accountTypeHint).toBe('Cash');
+
+    // Promo & driver-arrival alerts should be ignored
+    expect(
+      parseSmsMessage({
+        appName: 'Uber',
+        body: 'Get 50% off up to 40 EGP on your next ride with promo code SAVE50!',
+        receivedAt: REF_DATE,
+      }).status
+    ).toBe('ignored');
+    expect(
+      parseSmsMessage({
+        appName: 'Careem',
+        body: 'Your captain Ahmed is arriving in 3 minutes.',
+        receivedAt: REF_DATE,
+      }).status
+    ).toBe('ignored');
+  });
 });
