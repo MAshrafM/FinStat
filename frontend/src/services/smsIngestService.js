@@ -1,5 +1,5 @@
 // frontend/src/services/smsIngestService.js
-import apiClient from './apiClient';
+import apiClient, { clearApiCache } from './apiClient';
 
 const BASE = '/api/sms-ingest';
 
@@ -33,7 +33,12 @@ export const revokeSmsToken = async () => {
 };
 
 export const listPendingSms = async (params = {}, options = {}) => {
-  const res = await apiClient.get(`${BASE}/pending`, { ...options, params });
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', String(params.status));
+  if (params.limit !== undefined && params.limit !== null) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  const url = query ? `${BASE}/pending?${query}` : `${BASE}/pending`;
+  const res = await apiClient.get(url, options);
   return unwrap(res);
 };
 
@@ -44,11 +49,13 @@ export const getPendingSmsCount = async (options = {}) => {
 
 export const approvePendingSms = async (id, payload) => {
   const res = await apiClient.post(`${BASE}/pending/${id}/approve`, payload);
+  clearApiCache();
   return unwrap(res);
 };
 
 export const dismissPendingSms = async (id) => {
   const res = await apiClient.post(`${BASE}/pending/${id}/dismiss`, {});
+  clearApiCache();
   return unwrap(res);
 };
 

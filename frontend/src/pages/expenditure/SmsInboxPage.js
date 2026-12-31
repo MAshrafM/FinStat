@@ -176,8 +176,19 @@ const SmsInboxPage = () => {
                     {item.suggestedCategory && (
                       <span className="fs-sms-chip">Category: {item.suggestedCategory}</span>
                     )}
+                    {item.status === 'approved' && (
+                      <span className="fs-sms-chip">
+                        {item.loggedTargetType === 'CreditCard'
+                          ? 'Logged to Credit Card'
+                          : 'Logged to Expenditure'}
+                      </span>
+                    )}
+                    {item.status === 'dismissed' && (
+                      <span className="fs-sms-chip">Dismissed</span>
+                    )}
                     <span className="fs-sms-card-date">
                       {formatDate(p.transactionDate || item.createdAt)}
+                      {item.reviewedAt ? ` · Reviewed ${formatDate(item.reviewedAt)}` : ''}
                     </span>
                   </div>
                 </div>

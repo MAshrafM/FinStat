@@ -384,6 +384,25 @@ describe('SMS & Notification Ingest API + Unified last4 Integration Tests (R1-R1
       expect(dismissRes.status).toBe(200);
       expect(dismissRes.body.pending.status).toBe('dismissed');
       expect(dismissRes.body.pending.rawBody).toBeNull();
+      expect(dismissRes.body.pending.expiresAt).toBeNull();
+      expect(approveCc.body.pending.expiresAt).toBeNull();
+      expect(atmApprove.body.pending.expiresAt).toBeNull();
+
+      // 4. Approved & Dismissed history lists return permanently retained records
+      const [approvedList, dismissedList] = await Promise.all([
+        request(app)
+          .get('/api/sms-ingest/pending?status=approved&limit=50')
+          .set('Authorization', managerAuth),
+        request(app)
+          .get('/api/sms-ingest/pending?status=dismissed&limit=50')
+          .set('Authorization', managerAuth),
+      ]);
+      expect(approvedList.status).toBe(200);
+      expect(approvedList.body.items).toHaveLength(2);
+      expect(approvedList.body.items.every((i) => i.status === 'approved')).toBe(true);
+      expect(dismissedList.status).toBe(200);
+      expect(dismissedList.body.items).toHaveLength(1);
+      expect(dismissedList.body.items[0].status).toBe('dismissed');
     });
   });
 });

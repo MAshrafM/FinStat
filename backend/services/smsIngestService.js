@@ -338,8 +338,13 @@ async function listPending({ userId, status = 'pending', limit = 50 }) {
     query.status = status;
   }
 
+  const sortOrder =
+    status === 'approved' || status === 'dismissed'
+      ? { reviewedAt: -1, createdAt: -1 }
+      : { createdAt: -1 };
+
   return PendingSmsTransaction.find(query)
-    .sort({ createdAt: -1 })
+    .sort(sortOrder)
     .limit(limit)
     .populate('matchedCreditCardId', 'name bank last4')
     .populate('matchedBankAccountId', 'name accountType legacyBucket last4')
@@ -387,6 +392,7 @@ async function approvePending({ userId, id, data, userRole = 'manager', canModif
               rawBody: null,
               reviewedAt: new Date(),
               loggedTargetType: 'CreditCard',
+              expiresAt: null,
             },
           },
           { returnDocument: 'after' }
@@ -517,6 +523,7 @@ async function approvePending({ userId, id, data, userRole = 'manager', canModif
               reviewedAt: new Date(),
               loggedTargetType: 'Expenditure',
               loggedRecordId: createdExp._id,
+              expiresAt: null,
             },
           },
           { returnDocument: 'after' }
@@ -563,6 +570,7 @@ async function dismissPending({ userId, id, canModify, requestId = null }) {
         status: 'dismissed',
         rawBody: null,
         reviewedAt: new Date(),
+        expiresAt: null,
       },
     },
     { returnDocument: 'after' }
