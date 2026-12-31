@@ -9,6 +9,7 @@ const User = require('../../models/User');
 const Currency = require('../../models/Currency');
 const ForexRateHistory = require('../../models/ForexRateHistory');
 const Expenditure = require('../../models/Expenditure');
+const marketPriceService = require('../../utils/marketPriceService');
 
 jest.setTimeout(60000);
 
@@ -17,9 +18,20 @@ describe('Currency API Integration Tests (Phase 7)', () => {
   let managerToken;
   let testViewer;
   let viewerToken;
+  let currencyRatesSpy;
 
   beforeAll(async () => {
     await testDbReplSet.connect();
+
+    currencyRatesSpy = jest.spyOn(marketPriceService, 'getCurrencyRates').mockResolvedValue({
+      data: [
+        { currencyID: 'USD', buyRate: 48.5, sellRate: 48.75 },
+        { currencyID: 'EUR', buyRate: 52.1, sellRate: 52.4 },
+        { currencyID: 'SAR', buyRate: 12.9, sellRate: 13.0 },
+      ],
+      isStale: false,
+      timestamp: Date.now(),
+    });
 
     const mUsername = 'curr_test_manager';
     const vUsername = 'curr_test_viewer';
@@ -56,6 +68,7 @@ describe('Currency API Integration Tests (Phase 7)', () => {
   });
 
   afterAll(async () => {
+    if (currencyRatesSpy) currencyRatesSpy.mockRestore();
     if (testManager) {
       await Currency.deleteMany({ user: testManager._id });
       await Expenditure.deleteMany({ user: testManager._id });

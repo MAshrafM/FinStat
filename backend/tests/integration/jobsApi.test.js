@@ -2,15 +2,27 @@
 const request = require('supertest');
 const app = require('../../server');
 const testDbReplSet = require('../helpers/testDbReplSet');
+const marketPriceService = require('../../utils/marketPriceService');
 
 jest.setTimeout(60000);
 
 describe('Jobs API Integration Tests (Cron)', () => {
+  let currencyRatesSpy;
+
   beforeAll(async () => {
     await testDbReplSet.connect();
+    currencyRatesSpy = jest.spyOn(marketPriceService, 'getCurrencyRates').mockResolvedValue({
+      data: [
+        { currencyID: 'USD', buyRate: 48.5, sellRate: 48.75 },
+        { currencyID: 'EUR', buyRate: 52.1, sellRate: 52.4 },
+      ],
+      isStale: false,
+      timestamp: Date.now(),
+    });
   });
 
   afterAll(async () => {
+    if (currencyRatesSpy) currencyRatesSpy.mockRestore();
     await testDbReplSet.closeDatabase();
   });
 
